@@ -17,6 +17,7 @@ Window {
     readonly property bool wide: width > height
     visible: true
     color: Theme.background
+    Shade { anchors.fill: parent; pattern: "scan"; color: Theme.surface }
     LayerShell.Window.scope: "elios-lock"
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
@@ -41,8 +42,8 @@ Window {
         x: root.wide ? 72 : (root.width - width) / 2
         y: root.wide ? (root.height - height) / 2 : root.height * 0.12
         spacing: 6
-        Label { text: Clock.bigTime; font { pixelSize: 104; weight: Font.Light } height: 108 }
-        Label { text: Clock.longDate; font.pixelSize: Theme.title }
+        BigText { text: Clock.bigTime; block: 19; height: 158 }
+        Label { text: Clock.longDate; size: Theme.title }
         Label { text: root.unread ? qsTr("%n notification(s)", "", root.unread) : " "; color: Theme.muted }
         Item { width: 1; height: 10 }
         NowBar { width: 360; visible: NowPlaying.available }
@@ -62,7 +63,7 @@ Window {
     Row {
         anchors { right: parent.right; top: parent.top; margins: 16 }
         spacing: 10
-        Label { height: 20; text: Device.battery + "%"; visible: Device.hasBattery; font.pixelSize: 14; color: Theme.muted }
+        Label { height: 20; text: Device.battery + "%"; visible: Device.hasBattery; size: 14; color: Theme.muted }
         Battery { visible: Device.hasBattery; y: 3 }
     }
     Row {

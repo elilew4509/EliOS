@@ -3,7 +3,7 @@
 // sandbox (shell/src/document.cpp): no network, no files; the document is the open file 3.
 // It answers one command at a time, from its standard input:
 //   password TEXT                     tries it: info or locked
-//   render PAGE WIDTH NIGHT X Y W H   the page WIDTH pixels wide, or a part of that: image W H, then the pixels
+//   render PAGE WIDTH X Y W H         the page WIDTH pixels wide, or a part of that: image W H, then the pixels
 //   find FROM TEXT                    a few pages: found PAGE [[x,y,w,h],...] for each, then next PAGE or end
 //   links PAGE                        links [[x,y,w,h,page],...]
 // Places on a page are fractions of its size. "pages --cover WIDTH" writes the first page and ends.
@@ -57,19 +57,6 @@ static QImage draw(const Poppler::Document &d, int number, int width, QRect part
     if (qint64(part.width()) * part.height() > MOST)
         return {};
     return page->renderToImage(dots, dots, part.x(), part.y(), part.width(), part.height()).convertToFormat(QImage::Format_RGB32);
-}
-
-static void darken(QImage *image) // light becomes dark, and colours keep their hue
-{
-    for (int y = 0; y < image->height(); y++) {
-        auto *line = reinterpret_cast<QRgb *>(image->scanLine(y));
-        for (int x = 0; x < image->width(); x++) {
-            const int r = qRed(line[x]), g = qGreen(line[x]), b = qBlue(line[x]);
-            const int turn = 255 - std::max({r, g, b}) - std::min({r, g, b});
-            const auto soft = [&](int v) { return 22 + (v + turn) * 210 / 255; }; // not black, not white
-            line[x] = qRgb(soft(r), soft(g), soft(b));
-        }
-    }
 }
 
 static void send(const QImage &image)
@@ -142,14 +129,11 @@ int main(int argc, char *argv[])
             say("failed");
         } else if (command == "render") {
             const QList<QByteArray> n = rest.split(' ');
-            if (n.size() != 7) {
+            if (n.size() != 6) {
                 say("failed");
                 continue;
             }
-            QImage image = draw(*d, n[0].toInt(), n[1].toInt(), QRect(n[3].toInt(), n[4].toInt(), n[5].toInt(), n[6].toInt()));
-            if (n[2] == "1")
-                darken(&image);
-            send(image);
+            send(draw(*d, n[0].toInt(), n[1].toInt(), QRect(n[2].toInt(), n[3].toInt(), n[4].toInt(), n[5].toInt())));
         } else if (command == "find") {
             int at = std::max(0, rest.left(rest.indexOf(' ')).toInt());
             const QString text = QString::fromUtf8(rest.mid(rest.indexOf(' ') + 1));

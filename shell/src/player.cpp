@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "player.h"
+#include "images.h"
 #include "../media/media.h"
 #include <QBuffer>
 #include <QCollator>
@@ -627,7 +628,7 @@ QVariantMap Songs::describe(const QString &file) const
 
 QImage CoverProvider::requestImage(const QString &id, QSize *size, const QSize &requested)
 {
-    const QString file = QUrl::fromPercentEncoding(id.toUtf8());
+    const QString file = QUrl::fromPercentEncoding(id.section('/', 1).toUtf8()); // RRGGBB/PATH
     const auto read = [&](QIODevice *from) {
         QImageReader reader(from);
         reader.setDecideFormatFromContent(true);
@@ -653,6 +654,8 @@ QImage CoverProvider::requestImage(const QString &id, QSize *size, const QSize &
     if (out.isNull()) { // no picture is not an error: a dot, which Cover.qml knows
         out = QImage(1, 1, QImage::Format_ARGB32_Premultiplied);
         out.fill(Qt::transparent);
+    } else {
+        out = inDots(out, QColor('#' + id.section('/', 0, 0)));
     }
     if (size)
         *size = out.size();

@@ -69,9 +69,9 @@ AppWindow {
                 width: alarms.cellWidth; height: alarms.cellHeight
                 Rectangle {
                     anchors { fill: parent; rightMargin: 12; bottomMargin: 12 }
-                    radius: Theme.radius; color: tap.pressed ? Theme.pressed : Theme.surface
+                    color: tap.pressed ? Theme.pressed : Theme.surface
                     TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.edit(cell.modelData) }
-                    Label { x: 18; y: 14; height: 52; text: Theme.time(cell.modelData.time); color: cell.modelData.on ? Theme.text : Theme.muted; font { pixelSize: 46; weight: Font.Light } }
+                    Label { x: 18; y: 14; height: 52; text: Theme.time(cell.modelData.time); color: cell.modelData.on ? Theme.text : Theme.muted; size: 46 }
                     Label { x: 18; y: 76; width: parent.width - 36; color: Theme.muted; text: (cell.modelData.label ? cell.modelData.label + "  ·  " : "") + root.daysText(cell.modelData.days) }
                     Toggle { anchors { right: parent.right; rightMargin: 18 } y: 24; checked: cell.modelData.on; onToggled: on => Alarms.save(Object.assign({}, cell.modelData, { on: on })) }
                 }
@@ -81,7 +81,7 @@ AppWindow {
         Label {
             id: zone
             anchors { bottom: parent.bottom; bottomMargin: 10 }
-            x: 22; width: parent.width - 44; height: 40; color: Theme.muted; font.pixelSize: Theme.small; wrapMode: Text.Wrap; maximumLineCount: 2
+            x: 22; width: parent.width - 44; height: 40; color: Theme.muted; size: Theme.small; wrapMode: Text.Wrap; maximumLineCount: 2
             readonly property string where: { Config.timeZone; return Config.currentZone(); }
             text: (where ? qsTr("Time zone: %1.").arg(where.replace(/_/g, " ")) : qsTr("No time zone is set, so times are UTC. Choose yours in Settings, Date and time.")) + " " + qsTr("Alarms can't ring while the iPad sleeps or is off.")
         }
@@ -97,7 +97,7 @@ AppWindow {
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter; spacing: 10
                 Wheel { id: hour; width: 130; height: 156; count: 24; textSize: 44; format: h => Config.clock24h ? String(h).padStart(2, "0") : (h % 12 || 12) + (h < 12 ? " am" : " pm") }
-                Label { height: 156; text: ":"; font.pixelSize: 44 }
+                Label { height: 156; text: ":"; size: 44 }
                 Wheel { id: minute; width: 130; height: 156; textSize: 44 }
             }
             Row {
@@ -162,7 +162,7 @@ AppWindow {
                 lit: Math.ceil(60 * timer.remaining / (Config.timerLength * 1000))
                 Column {
                     anchors.centerIn: parent; spacing: 4
-                    Label { anchors.horizontalCenter: parent.horizontalCenter; text: root.span(Math.ceil(timer.remaining / 1000) * 1000, false); font { pixelSize: timer.remaining >= 3600000 ? 56 : 72; weight: Font.Light; features: { "tnum": 1 } } }
+                    Label { anchors.horizontalCenter: parent.horizontalCenter; text: root.span(Math.ceil(timer.remaining / 1000) * 1000, false); size: timer.remaining >= 3600000 ? 56 : 72; font.features: { "tnum": 1 } }
                     Label { anchors.horizontalCenter: parent.horizontalCenter; color: Theme.muted; text: Config.timerEnd > 0 ? qsTr("until %1").arg(Theme.time(Qt.formatTime(new Date(Config.timerEnd), "HH:mm"))) : qsTr("Paused") }
                 }
             }
@@ -202,7 +202,7 @@ AppWindow {
                 anchors.horizontalCenter: parent.horizontalCenter
                 size: Math.min(400, watch.height - 130, watch.width - 60)
                 lit: Math.floor(watch.elapsed / 1000) % 60 + (watch.elapsed > 0 ? 1 : 0)
-                Label { anchors.centerIn: parent; text: root.span(watch.elapsed, true); font { pixelSize: watch.elapsed >= 3600000 ? 52 : 66; weight: Font.Light; features: { "tnum": 1 } } }
+                Label { anchors.centerIn: parent; text: root.span(watch.elapsed, true); size: watch.elapsed >= 3600000 ? 52 : 66; font.features: { "tnum": 1 } }
             }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter; spacing: 10

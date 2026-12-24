@@ -14,6 +14,7 @@ Window {
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: 0
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityExclusive
+    Shade { anchors.fill: parent; pattern: "scan"; color: Theme.surface }
     TapHandler { onTapped: root.closed() }
     ListView {
         id: list
@@ -37,13 +38,13 @@ Window {
                 Row {
                     height: 52; spacing: 12
                     AppIcon { size: 36; icon: card.app.icon || ""; name: card.app.name || card.modelData.title || "?"; anchors.verticalCenter: parent.verticalCenter }
-                    Label { width: list.cardWidth - 110; height: parent.height; text: card.app.name || card.modelData.title || card.modelData.app_id; font.weight: Font.DemiBold }
+                    Label { width: list.cardWidth - 110; height: parent.height; text: card.app.name || card.modelData.title || card.modelData.app_id; font.weight: Font.Bold }
                 }
                 PushButton { anchors.right: parent.right; glyph: "close"; color: Theme.background; onClicked: Compositor.send("close " + card.modelData.id) }
                 Rectangle {
                     y: 56; width: parent.width; height: parent.height - 56
-                    color: Theme.raised
-                    border { width: 2; color: Theme.pressed }
+                    color: Theme.surface
+                    border { width: 2; color: Theme.muted }
                     Image { anchors { fill: parent; margins: 2 } source: card.modelData.thumbnail ? "file://" + card.modelData.thumbnail : ""; fillMode: Image.PreserveAspectCrop; verticalAlignment: Image.AlignTop; cache: false }
                     TapHandler { onTapped: { Compositor.send("show " + card.modelData.id); root.closed(); } }
                 }
@@ -59,5 +60,5 @@ Window {
             }
         }
     }
-    Label { anchors.centerIn: parent; visible: !list.count; text: qsTr("No open apps"); color: Theme.muted; font.pixelSize: Theme.title }
+    Label { anchors.centerIn: parent; visible: !list.count; text: qsTr("No open apps"); color: Theme.muted; size: Theme.title }
 }

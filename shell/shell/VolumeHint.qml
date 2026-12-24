@@ -4,6 +4,7 @@ import org.kde.layershell as LayerShell
 import EliOS.Ui
 import EliOS.System
 Panel {
+    title: qsTr("Volume")
     takesKeyboard: false
     edge: LayerShell.Window.AnchorTop
     width: 300; height: 84

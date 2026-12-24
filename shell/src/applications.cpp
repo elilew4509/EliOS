@@ -2,6 +2,7 @@
 #include "applications.h"
 #include "catalogue.h"
 #include "config.h"
+#include "look.h"
 #include <QCollator>
 #include <QDir>
 #include <QDirIterator>
@@ -10,6 +11,7 @@
 #include <QLocale>
 #include <QMimeDatabase>
 #include <QProcess>
+#include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <QUrl>
@@ -259,10 +261,13 @@ QStringList Applications::sandbox(const QString &id, const QStringList &command,
     a << "--bind" << display << runtime + "/wayland-0" << "--setenv" << "WAYLAND_DISPLAY" << "wayland-0";
     for (const char *name : {"ELIOS_SOCKET", "ELIOS_GUEST_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "DISPLAY"})
         a << "--unsetenv" << name;
-    // GTK apps look like EliOS: its theme and font, and no buttons for windows that can't be minimized.
+    // GTK apps look like EliOS: its colours and font, and no buttons for windows that can't be minimized.
     const QString look = limits.light ? "light" : "dark";
     a << "--setenv" << "XDG_CONFIG_DIRS" << "/usr/share/elios/look/" + look + ":/etc/xdg"
       << "--setenv" << "ADW_DEBUG_COLOR_SCHEME" << "prefer-" + look;
+    if (!limits.css.isEmpty())
+        for (const char *version : {"3", "4"})
+            a << "--ro-bind" << limits.css << home + "/.config/gtk-" + version + ".0/gtk.css";
     a << "--setenv" << "GSETTINGS_BACKEND" << "keyfile" << "--setenv" << "SDL_VIDEODRIVER" << "wayland"
       << "--setenv" << "QT_QPA_PLATFORM" << "wayland" << "--chdir" << home << "--";
     return a + command;
@@ -338,15 +343,58 @@ QByteArray Applications::soundFilter()
     return QByteArray(reinterpret_cast<const char *>(f.data()), qsizetype(f.size() * sizeof(sock_filter)));
 }
 
+// The terminal in the shell's colours and dots, unless the user has a configuration of their own.
+static QStringList terminalLook(const Look &look, bool dark)
+{
+    if (QFile::exists(QDir::homePath() + "/.config/foot/foot.ini"))
+        return {};
+    const auto hex = [](const QColor &c) { return c.name().mid(1); };
+    QStringList a{"-o", "font=EliOS Phosphor 16:pixelsize=16", "-o", "pad=10x8", "-o", "cursor.style=block",
+                  "-o", "colors-dark.background=" + hex(look.ground), "-o", "colors-dark.foreground=" + hex(look.at(0.9)),
+                  "-o", "colors-dark.cursor=" + hex(look.ground) + ' ' + hex(look.ink)};
+    // Sixteen colours on a tube that has one: steps of brightness. Red stays red, as it does in the shell.
+    const double steps[] = {0.11, 0, 0.75, 0.82, 0.55, 0.62, 0.7, 0.9, 0.4, 0, 0.9, 1, 0.7, 0.78, 0.85, 1};
+    for (int i = 0; i < 16; i++)
+        a << "-o" << QString("colors-dark.%1%2=").arg(i < 8 ? "regular" : "bright").arg(i % 8) +
+             (steps[i] > 0 ? hex(look.at(steps[i])) : dark ? "ff7059" : "a3200f");
+    return a;
+}
+
+// Colours for GTK 3 and 4 and libadwaita, as a style sheet that the sandbox puts where they look for one.
+static QString styleSheet(const Look &look)
+{
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/elios/gtk.css";
+    QByteArray css;
+    const auto define = [&](std::initializer_list<const char *> names, const QColor &c) {
+        for (const char *name : names)
+            css += QByteArray("@define-color ") + name + ' ' + c.name().toUtf8() + ";\n";
+    };
+    define({"window_bg_color", "view_bg_color", "theme_bg_color", "theme_base_color", "headerbar_bg_color", "headerbar_backdrop_color", "sidebar_bg_color", "secondary_sidebar_bg_color"}, look.ground);
+    define({"card_bg_color", "popover_bg_color", "dialog_bg_color"}, look.at(0.05));
+    define({"window_fg_color", "view_fg_color", "headerbar_fg_color", "sidebar_fg_color", "card_fg_color", "popover_fg_color", "dialog_fg_color", "theme_fg_color", "theme_text_color"}, look.at(0.9));
+    define({"accent_color", "accent_bg_color", "theme_selected_bg_color"}, look.ink);
+    define({"accent_fg_color", "theme_selected_fg_color"}, look.ground);
+    define({"borders", "headerbar_border_color"}, look.at(0.4));
+    css += "* { border-radius: 0; box-shadow: none; text-shadow: none; }\n"
+           "window, dialog, headerbar, .titlebar, popover > contents { background-image: none; background-color: @window_bg_color; color: @window_fg_color; }\n"
+           "headerbar, .titlebar { border-bottom: 1px solid @borders; }\n";
+    QDir().mkpath(QFileInfo(path).path());
+    QSaveFile f(path);
+    return f.open(QIODevice::WriteOnly) && f.write(css) == css.size() && f.commit() ? path : QString();
+}
+
 bool Applications::launch(const QString &id, const QString &file)
 {
     const QVariantMap app = find(id);
     const bool trusted = app["trusted"].toBool();
     Limits limits;
+    const bool dark = Config::shared()->value("darkTheme").toBool();
+    const Look look(Config::shared()->value("phosphor").toString(), dark);
     if (!trusted) {
         const QString name = app["id"].toString();
         limits.network = !Config::shared()->value("offlineApps").toStringList().contains(name);
-        limits.light = !Config::shared()->value("darkTheme").toBool();
+        limits.light = !dark;
+        limits.css = styleSheet(look);
         limits.files = Config::shared()->value("fileApps").toStringList().contains(name);
         // What it can see anyway keeps its real place, and can be changed there.
         const auto shared = [&](const char *folder) { return file.startsWith(QDir::homePath() + '/' + folder + '/'); };
@@ -358,6 +406,8 @@ bool Applications::launch(const QString &id, const QString &file)
         return false;
     if (app["terminal"].toBool())
         args = QStringList{"foot", "--app-id", app["id"].toString(), "--title", app["name"].toString()} + args;
+    if (args.first() == "foot")
+        args = args.first(1) + terminalLook(look, dark) + args.mid(1);
     if (!trusted) {
         const QString name = app["id"].toString(), display = qEnvironmentVariable("ELIOS_GUEST_DISPLAY");
         // The name becomes a folder. Without the sandbox's parts the app isn't started at all.

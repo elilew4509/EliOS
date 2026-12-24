@@ -22,7 +22,7 @@ Item {
             list.highlightMoveDuration = 150;
         }
     }
-    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 52; radius: Theme.radius; color: Theme.raised }
+    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 52; color: Theme.surface; Frame { color: Theme.muted } }
     ListView {
         id: list
         anchors.fill: parent; clip: true
@@ -39,7 +39,7 @@ Item {
             width: list.width; height: 52; horizontalAlignment: Text.AlignHCenter
             text: root.format((index % root.count) * root.step)
             color: ListView.isCurrentItem ? Theme.text : Theme.muted
-            font { pixelSize: ListView.isCurrentItem ? root.textSize : root.textSize * 0.72; weight: Font.Medium }
+            size: ListView.isCurrentItem ? root.textSize : root.textSize * 0.72; font.weight: Font.Bold
             TapHandler { onTapped: if (number.index !== list.currentIndex) { list.tapped = true; list.currentIndex = number.index; } }
         }
     }

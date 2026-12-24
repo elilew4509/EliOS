@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-// Digits for a PIN: large keys, dots instead of the digits, also usable from a keyboard.
+// Digits for a PIN: large keys, blocks instead of the digits, also usable from a keyboard.
 Column {
     id: root
     property string message
@@ -36,7 +36,7 @@ Column {
         if (key)
             press(key);
     }
-    Label { width: parent.width; height: 40; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; maximumLineCount: 2; text: root.message; font.pixelSize: Theme.small + 1 }
+    Label { width: parent.width; height: 40; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; maximumLineCount: 2; text: root.message; size: Theme.small + 1 }
     Row {
         anchors.horizontalCenter: parent.horizontalCenter
         height: 14; spacing: 10
@@ -44,7 +44,7 @@ Column {
             model: Math.max(root.least, root.digits.length)
             Rectangle {
                 required property int index
-                width: 14; height: 14; radius: 7
+                width: 14; height: 14
                 color: index < root.digits.length ? Theme.accent : Theme.pressed
             }
         }

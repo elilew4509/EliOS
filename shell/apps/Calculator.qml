@@ -33,8 +33,8 @@ AppWindow {
         Column {
             anchors { fill: parent; margins: 20; topMargin: 0 }
             spacing: 12
-            Label { id: line; width: parent.width; height: 76; horizontalAlignment: Text.AlignRight; elide: Text.ElideLeft; text: root.expression || "0"; font { pixelSize: 52; weight: Font.Light } }
-            Label { id: result; width: parent.width; height: 34; horizontalAlignment: Text.AlignRight; text: root.answer; color: Theme.muted; font.pixelSize: 24 }
+            Label { id: line; width: parent.width; height: 76; horizontalAlignment: Text.AlignRight; elide: Text.ElideLeft; text: root.expression || "0"; size: 52 }
+            Label { id: result; width: parent.width; height: 34; horizontalAlignment: Text.AlignRight; text: root.answer; color: Theme.muted; size: 24 }
             Grid {
                 id: keys
                 width: parent.width; height: parent.height - line.height - result.height - 24

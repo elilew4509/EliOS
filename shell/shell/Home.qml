@@ -9,25 +9,21 @@ Window {
     property bool searching: false
     property var menuApp: null
     signal launch(string id)
-    readonly property var paper: Theme.wallpapers[Config.wallpaper] || Theme.wallpapers.dusk
-    readonly property color ink: Theme.luminance(Qt.color(paper[0])) > 0.3 ? "#1c1510" : "#ffffff"
+    readonly property color ink: Theme.text
     readonly property var dockApps: Config.dock.map(id => Applications.find(id)).filter(a => a.id !== undefined)
     readonly property var gridApps: Applications.list
     function closeSearch() { searching = false; search.text = ""; menuApp = null; }
     function inDock(id) { return Config.dock.indexOf(id) >= 0; }
 
     visible: true
-    color: paper[1]
+    color: Theme.background
     LayerShell.Window.scope: "elios-home"
     LayerShell.Window.layer: LayerShell.Window.LayerBottom
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: searching ? LayerShell.Window.KeyboardInteractivityExclusive : LayerShell.Window.KeyboardInteractivityNone
 
-    Rectangle {
-        anchors.fill: parent
-        gradient: Gradient { GradientStop { position: 0; color: root.paper[0] } GradientStop { position: 1; color: root.paper[1] } }
-    }
+    Shade { anchors.fill: parent; visible: Config.wallpaper !== "blank"; pattern: Theme.wallpapers.includes(Config.wallpaper) ? Config.wallpaper : "scan"; color: pattern === "dots" ? Theme.raised : Theme.surface }
 
     Item {
         id: header
@@ -35,27 +31,27 @@ Window {
         height: root.searching ? 56 : 132
         Column {
             visible: !root.searching
-            Label { text: Clock.bigTime; color: root.ink; font { pixelSize: 88; weight: Font.Light } height: 92 }
-            Label { text: Clock.longDate; color: root.ink; font.pixelSize: Theme.title }
+            BigText { text: Clock.bigTime; block: 13; height: 106 }
+            Label { text: Clock.longDate; size: Theme.title }
         }
         Rectangle {
             id: searchBox
             anchors { right: parent.right; bottom: root.searching ? undefined : parent.bottom }
-            width: root.searching ? parent.width : 220; height: 48; radius: 24
-            color: Theme.surface
-            Glyph { x: 15; anchors.verticalCenter: parent.verticalCenter; name: "search"; size: 20; color: Theme.muted }
-            Label { x: 46; height: parent.height; text: qsTr("Search apps"); color: Theme.muted; visible: !search.text }
+            width: root.searching ? parent.width : 220; height: 48
+            color: Theme.background; border { width: 1; color: root.searching ? Theme.accent : Theme.line }
+            Label { x: 16; height: parent.height; text: ">"; color: Theme.accent; font.weight: Font.Bold }
+            Label { x: 34; height: parent.height; text: qsTr("Search apps"); color: Theme.muted; visible: !search.text }
             TextInput {
                 id: search
                 enabled: root.searching
-                anchors { fill: parent; leftMargin: 46; rightMargin: 56 }
+                anchors { fill: parent; leftMargin: 34; rightMargin: 56 }
                 verticalAlignment: TextInput.AlignVCenter; clip: true
-                color: Theme.text; font { family: Theme.font; pixelSize: Theme.body }
+                color: Theme.text; font { family: Theme.face(Theme.body); pixelSize: Theme.snap(Theme.body) }
                 onAccepted: if (results.count) { root.launch(results.model[0].id); }
                 Keys.onEscapePressed: root.closeSearch()
             }
             TapHandler { enabled: !root.searching; onTapped: { root.searching = true; search.forceActiveFocus(); } }
-            PushButton { visible: root.searching; anchors.right: parent.right; glyph: "close"; color: Theme.surface; onClicked: root.closeSearch() }
+            PushButton { visible: root.searching; anchors.right: parent.right; glyph: "close"; color: "transparent"; onClicked: root.closeSearch() }
         }
     }
 
@@ -101,7 +97,7 @@ Window {
         height: 8; spacing: 8
         Repeater {
             model: pages.count
-            Rectangle { required property int index; width: index === pages.currentIndex ? 20 : 8; height: 8; radius: 4; color: root.ink }
+            Rectangle { required property int index; width: index === pages.currentIndex ? 20 : 8; height: 8; color: index === pages.currentIndex ? Theme.accent : Theme.line }
         }
     }
 
@@ -109,8 +105,9 @@ Window {
         id: dock
         visible: !root.searching && root.dockApps.length > 0
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 20 }
-        width: dockRow.width + 28; height: 92; radius: 26
+        width: dockRow.width + 28; height: 92
         color: Theme.surface
+        Frame { title: qsTr("Dock"); color: Theme.muted }
         Row {
             id: dockRow
             anchors.centerIn: parent

@@ -36,16 +36,16 @@ AppWindow {
         property string detail: song.artist
         signal chosen()
         readonly property bool current: song.path === Player.file
-        width: ListView.view ? ListView.view.width : 0; height: 60; radius: Theme.radius
+        width: ListView.view ? ListView.view.width : 0; height: 60
         color: tap.pressed ? Theme.pressed : Theme.background
         TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: row.chosen() }
         Label { visible: row.number; x: 6; width: 34; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter; text: row.number; color: Theme.muted }
         Column {
             x: row.number ? 56 : 14; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - 80; spacing: 2
-            Label { width: parent.width; text: row.song.title; color: row.current ? Theme.accent : Theme.text; font.weight: row.current ? Font.DemiBold : Font.Normal }
-            Label { width: parent.width; visible: text; text: row.detail; color: Theme.muted; font.pixelSize: Theme.small }
+            Label { width: parent.width; text: row.song.title; color: row.current ? Theme.accent : Theme.text; font.weight: row.current ? Font.Bold : Font.Normal }
+            Label { width: parent.width; visible: text; text: row.detail; color: Theme.muted; size: Theme.small }
         }
-        Label { anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } visible: row.song.seconds > 0; text: root.clock(row.song.seconds); color: Theme.muted; font.pixelSize: 14 }
+        Label { anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } visible: row.song.seconds > 0; text: root.clock(row.song.seconds); color: Theme.muted; size: 14 }
         Accessible.role: Accessible.Button
         Accessible.name: song.title
     }
@@ -68,8 +68,8 @@ AppWindow {
                 width: grid.cellWidth; height: grid.cellHeight
                 Cover { id: picture; width: parent.width - 12; height: width; path: cell.modelData.path; name: cell.modelData.name }
                 Rectangle { anchors.fill: picture; visible: press.pressed; color: "transparent"; border { width: 4; color: Theme.accent } }
-                Label { y: picture.height + 6; width: picture.width; text: cell.modelData.name; font { pixelSize: 14; weight: Font.DemiBold } }
-                Label { y: picture.height + 25; width: picture.width; text: cell.modelData.artist; color: Theme.muted; font.pixelSize: Theme.small }
+                Label { y: picture.height + 6; width: picture.width; text: cell.modelData.name; size: 14; font.weight: Font.Bold }
+                Label { y: picture.height + 25; width: picture.width; text: cell.modelData.artist; color: Theme.muted; size: Theme.small }
                 TapHandler { id: press; gesturePolicy: TapHandler.DragThreshold; onTapped: root.album = cell.modelData }
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData.name
@@ -124,14 +124,14 @@ AppWindow {
         id: bar
         visible: Player.file !== "" && !root.large
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12 }
-        height: 68; radius: Theme.radius; color: Theme.surface
+        height: 68; color: Theme.surface
         TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.large = true }
         Cover { x: 8; y: 8; width: 52; height: 52; path: bar.visible ? Player.file : ""; name: Player.album }
         Column {
             anchors { left: parent.left; leftMargin: 74; right: keys.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
             spacing: 2
-            Label { width: parent.width; text: Player.title; font.weight: Font.DemiBold }
-            Label { width: parent.width; visible: text; text: Player.problem || Player.artist; color: Player.problem ? Theme.danger : Theme.muted; font.pixelSize: Theme.small }
+            Label { width: parent.width; text: Player.title; font.weight: Font.Bold }
+            Label { width: parent.width; visible: text; text: Player.problem || Player.artist; color: Player.problem ? Theme.danger : Theme.muted; size: Theme.small }
         }
         Row {
             id: keys
@@ -158,7 +158,7 @@ AppWindow {
             id: panel
             x: stage.beside ? art.x + art.width + 44 : 60; width: parent.width - x - (stage.beside ? 40 : 60); y: stage.beside ? art.y : art.height + 20
             spacing: 4
-            Label { width: parent.width; text: Player.title; font { pixelSize: Theme.heading; weight: Font.DemiBold } }
+            Label { width: parent.width; text: Player.title; size: Theme.heading; font.weight: Font.Bold }
             Label { width: parent.width; text: [Player.artist, Player.album].filter(t => t).join(" · ") || " "; color: Theme.muted }
             Label { width: parent.width; visible: text; text: Player.problem; color: Theme.danger; wrapMode: Text.Wrap }
             Item { // a thin line, but as high as a finger
@@ -169,11 +169,9 @@ AppWindow {
                 Timer { running: stage.visible && root.active && !line.held; interval: 500; repeat: true; triggeredOnStart: true; onTriggered: line.at = Player.position() }
                 Connections { target: Player; function onChanged() { if (!line.held) line.at = Player.position(); } }
                 readonly property real part: Player.duration > 0 ? Math.min(1, at / Player.duration) : 0
-                Rectangle { y: 18; width: parent.width; height: 6; radius: 3; color: Theme.raised }
-                Rectangle { y: 18; width: Math.round(parent.width * line.part); height: 6; radius: 3; color: Theme.accent }
-                Rectangle { x: Math.round((parent.width - width) * line.part); y: 21 - height / 2; width: line.held ? 24 : 16; height: width; radius: width / 2; color: Theme.accent }
-                Label { y: 34; text: root.clock(line.at); color: Theme.muted; font.pixelSize: Theme.small }
-                Label { y: 34; anchors.right: parent.right; text: Player.duration > 0 ? root.clock(Player.duration) : ""; color: Theme.muted; font.pixelSize: Theme.small }
+                Bars { y: line.held ? 10 : 14; width: parent.width; height: line.held ? 22 : 14; value: line.part }
+                Label { y: 34; text: root.clock(line.at); color: Theme.muted; size: Theme.small }
+                Label { y: 34; anchors.right: parent.right; text: Player.duration > 0 ? root.clock(Player.duration) : ""; color: Theme.muted; size: Theme.small }
                 MouseArea {
                     anchors.fill: parent; enabled: Player.duration > 0; preventStealing: true
                     function set(x) { line.at = Math.max(0, Math.min(1, x / width)) * Player.duration; }
@@ -188,17 +186,17 @@ AppWindow {
             Item { width: 1; height: 6 }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter; spacing: 12
-                PushButton { glyph: "shuffle"; color: Player.shuffle ? Theme.raised : Theme.background; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.shuffle = !Player.shuffle }
+                PushButton { glyph: "shuffle"; primary: Player.shuffle; anchors.verticalCenter: parent.verticalCenter; onClicked: Player.shuffle = !Player.shuffle }
                 PushButton { glyph: "previous"; implicitWidth: 60; implicitHeight: 60; onClicked: Player.previous() }
                 PushButton { glyph: Player.playing ? "pause" : "play"; primary: true; implicitWidth: 76; implicitHeight: 60; onClicked: Player.toggle() }
                 PushButton { glyph: "next"; implicitWidth: 60; implicitHeight: 60; onClicked: Player.next() }
                 PushButton {
-                    glyph: "repeat"; text: Player.repeat === "one" ? "1" : ""; color: Player.repeat ? Theme.raised : Theme.background; anchors.verticalCenter: parent.verticalCenter
+                    glyph: "repeat"; text: Player.repeat === "one" ? "1" : ""; primary: Player.repeat !== ""; anchors.verticalCenter: parent.verticalCenter
                     onClicked: Player.repeat = { "": "all", "all": "one", "one": "" }[Player.repeat]
                 }
             }
         }
-        Label { id: heading; visible: next.count > 0; x: panel.x; y: panel.y + panel.height + 22; text: qsTr("Up next"); color: Theme.muted; font { pixelSize: 14; weight: Font.DemiBold } }
+        Label { id: heading; visible: next.count > 0; x: panel.x; y: panel.y + panel.height + 22; text: qsTr("Up next"); color: Theme.muted; size: 14; font.weight: Font.Bold }
         ListView {
             id: next
             anchors { top: heading.bottom; topMargin: 6; bottom: parent.bottom; left: panel.left; right: panel.right; leftMargin: -14; rightMargin: -14 }

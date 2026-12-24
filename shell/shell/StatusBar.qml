@@ -15,24 +15,29 @@ Window {
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: 28
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.pressed }
     Row {
         x: 16; height: parent.height; spacing: 10
-        Label { height: parent.height; text: Clock.time; font { pixelSize: 14; weight: Font.DemiBold } }
-        Label { height: parent.height; text: Clock.shortDate; font.pixelSize: 14; color: Theme.muted }
-        Rectangle { visible: root.unread > 0; width: 8; height: 8; radius: 4; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+        Label { height: parent.height; text: Clock.time; size: 14; font.weight: Font.Bold; color: Theme.accent }
+        Label { height: parent.height; text: "│"; size: 14; color: Theme.line }
+        Label { height: parent.height; text: Clock.shortDate; size: 14; color: Theme.muted }
+        Rectangle {
+            visible: root.unread > 0; width: count.width + 12; height: 18; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter
+            Label { id: count; anchors.centerIn: parent; text: qsTr("%1 new").arg(root.unread); size: 14; color: Theme.inverse }
+        }
     }
     Row {
         anchors { right: parent.right; rightMargin: 16 }
         height: parent.height; spacing: 10
-        Glyph { visible: Alarms.list.some(a => a.on) || Config.timerEnd > 0; name: "alarm"; size: 17; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
-        Glyph { visible: Config.doNotDisturb; name: "bell-off"; size: 17; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
-        Glyph { visible: Bluetooth.connectedCount > 0; name: "bluetooth"; size: 17; anchors.verticalCenter: parent.verticalCenter }
+        Glyph { visible: Alarms.list.some(a => a.on) || Config.timerEnd > 0; name: "alarm"; size: 24; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
+        Glyph { visible: Config.doNotDisturb; name: "bell-off"; size: 24; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
+        Glyph { visible: Bluetooth.connectedCount > 0; name: "bluetooth"; size: 24; anchors.verticalCenter: parent.verticalCenter }
         Glyph {
             visible: Wifi.available && Wifi.powered
-            name: Wifi.network ? "wifi-" + Wifi.bars : "wifi-none"; size: 18
+            name: Wifi.network ? "wifi-" + Wifi.bars : "wifi-none"; size: 24
             color: Wifi.network ? Theme.text : Theme.muted; anchors.verticalCenter: parent.verticalCenter
         }
         Battery { visible: Device.hasBattery; anchors.verticalCenter: parent.verticalCenter }
-        Label { visible: Device.hasBattery; height: parent.height; text: Device.battery + "%"; font.pixelSize: 14 }
+        Label { visible: Device.hasBattery; height: parent.height; text: (Device.charging ? "+" : "") + Device.battery + "%"; size: 14 }
     }
 }

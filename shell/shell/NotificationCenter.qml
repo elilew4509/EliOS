@@ -5,10 +5,11 @@ import EliOS.Ui
 import EliOS.System
 Panel {
     id: root
+    title: qsTr("Messages")
     signal openApp(string id)
     edge: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
     width: 440; height: Math.min(Screen.height - 60, Math.max(190, list.contentHeight + 116))
-    Label { x: 22; y: 18; height: 48; text: Clock.longDate; font { pixelSize: Theme.title; weight: Font.DemiBold } }
+    Label { x: 22; y: 18; height: 48; text: Clock.longDate; size: Theme.title; font.weight: Font.Bold }
     PushButton { anchors { right: parent.right; rightMargin: 14 } y: 18; visible: list.count; text: qsTr("Clear"); onClicked: Notifications.dismissAll() }
     ListView {
         id: list

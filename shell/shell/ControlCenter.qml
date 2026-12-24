@@ -5,6 +5,7 @@ import EliOS.Ui
 import EliOS.System
 Panel {
     id: root
+    title: qsTr("Control")
     signal openSettings(string page)
     signal powerMenu()
     signal openPlayer()
@@ -60,7 +61,7 @@ Panel {
             width: parent.width; spacing: Theme.gap
             Label {
                 width: parent.width - 3 * (Theme.touch + Theme.gap); height: Theme.touch
-                color: Theme.muted; font.pixelSize: Theme.small
+                color: Theme.muted; size: Theme.small
                 text: !Device.hasBattery ? "" : Device.charging ? qsTr("%1% and charging").arg(Device.battery) : qsTr("%1% battery").arg(Device.battery)
             }
             PushButton { glyph: Config.darkTheme ? "sun" : "moon"; onClicked: Config.darkTheme = !Config.darkTheme }

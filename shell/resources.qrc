@@ -1,4 +1,11 @@
 <RCC><qresource prefix="/">
+<file>glyphs/calculator.svg</file>
+<file>glyphs/terminal.svg</file>
+<file>glyphs/monitor.svg</file>
+<file>glyphs/tile-shade.svg</file>
+<file>glyphs/tile-scan.svg</file>
+<file>glyphs/tile-grid.svg</file>
+<file>glyphs/tile-dots.svg</file>
 <file>glyphs/back.svg</file>
 <file>glyphs/backspace.svg</file>
 <file>glyphs/bell.svg</file>

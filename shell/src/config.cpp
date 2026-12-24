@@ -12,8 +12,8 @@ const QVariantMap &Config::defaults()
 {
     static const QVariantMap map{
         {"darkTheme", true},
-        {"accent", "#e08a4f"},
-        {"wallpaper", "dusk"},
+        {"phosphor", "green"},        // Theme.qml
+        {"wallpaper", "scan"},
         {"clock24h", true},
         {"brightness", 0.6},
         {"volume", 0.75},             // of the speakers; about -18 dB, as at the start

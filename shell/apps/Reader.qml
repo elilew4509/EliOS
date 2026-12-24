@@ -11,7 +11,9 @@ AppWindow {
     readonly property string name: Document.file.split("/").pop().replace(/\.pdf$/i, "")
     property var library: Arguments[0] ? [] : Document.library()
     property bool looking: false     // for a text
-    property bool night: false
+    property bool night: false // in the screen's own colours
+    readonly property string phosphor: Theme.hex(Theme.background) + "-" + Theme.hex(Theme.text)
+    readonly property string colours: night ? phosphor : "0"
     property int match: -1
     title: !reading ? qsTr("Reader") : looking ? "" : name
     canGoBack: looking || (reading && !Arguments[0])
@@ -76,19 +78,20 @@ AppWindow {
             width: shelf.cellWidth; height: shelf.cellHeight
             Rectangle {
                 id: front
-                width: parent.width - 14; height: Math.floor(width * 1.35); color: picture.shown ? "#ffffff" : Theme.surface
+                width: parent.width - 14; height: Math.floor(width * 1.35); color: Theme.surface
                 Glyph { anchors.centerIn: parent; visible: !picture.shown; name: "book"; size: 40; color: Theme.muted }
                 Image {
                     id: picture
                     readonly property bool shown: status === Image.Ready && implicitWidth > 1 // a dot stands for none
                     anchors.fill: parent; clip: true; cache: false; asynchronous: true; fillMode: Image.PreserveAspectCrop; verticalAlignment: Image.AlignTop
                     sourceSize.width: Math.round(front.width * Screen.devicePixelRatio)
-                    source: "image://page/cover/" + encodeURIComponent(book.modelData.path)
+                    source: "image://page/cover/" + root.phosphor + "/" + encodeURIComponent(book.modelData.path)
                 }
+                Rectangle { anchors.fill: parent; color: "transparent"; border { width: 1; color: Theme.line } }
                 Rectangle { visible: book.modelData.pages > 1; y: parent.height - 5; height: 5; width: Math.round(parent.width * (book.modelData.page + 1) / book.modelData.pages); color: Theme.accent }
                 Rectangle { anchors.fill: parent; visible: press.pressed; color: "transparent"; border { width: 4; color: Theme.accent } }
             }
-            Label { y: front.height + 7; width: front.width; height: 40; verticalAlignment: Text.AlignTop; text: book.modelData.name; font.pixelSize: 14; wrapMode: Text.Wrap; maximumLineCount: 2 }
+            Label { y: front.height + 7; width: front.width; height: 40; verticalAlignment: Text.AlignTop; text: book.modelData.name; size: 14; wrapMode: Text.Wrap; maximumLineCount: 2 }
             TapHandler { id: press; gesturePolicy: TapHandler.DragThreshold; onTapped: Document.open(book.modelData.path) }
             Accessible.role: Accessible.Button
             Accessible.name: modelData.name
@@ -99,7 +102,7 @@ AppWindow {
     Column {
         visible: Document.state === "locked"
         anchors.horizontalCenter: parent.horizontalCenter; y: 60; width: 340; spacing: 14
-        Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: qsTr("This document has a password"); font { pixelSize: Theme.title; weight: Font.DemiBold } }
+        Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: qsTr("This document has a password"); size: Theme.title; font.weight: Font.Bold }
         Field { id: password; width: parent.width; secret: true; color: Theme.surface; placeholder: qsTr("Password"); onAccepted: { Document.unlock(text); text = ""; } }
         Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: Document.wrong ? qsTr("That is not the password.") : " "; color: Theme.danger }
         PushButton { width: parent.width; primary: true; text: qsTr("Open"); onClicked: { Document.unlock(password.text); password.text = ""; } }
@@ -176,11 +179,11 @@ AppWindow {
                 visible: near
                 x: Math.max(0, Math.round((view.width - view.sheet) / 2)); y: there ? Math.round(view.topOf(page)) : 0
                 width: view.sheet; height: there ? Math.round((view.tops[page + 1] - view.tops[page]) * view.sheet) : 0
-                color: root.night ? "#161616" : "#ffffff"
+                color: root.night ? Theme.background : "#ffffff"
                 Image {
                     id: whole
                     anchors.fill: parent; cache: false; asynchronous: true; fillMode: Image.Stretch; retainWhileLoading: false
-                    source: leaf.near ? "image://page/" + leaf.page + "/" + Math.round(view.paper * Screen.devicePixelRatio) + "/" + (root.night ? 1 : 0) : ""
+                    source: leaf.near ? "image://page/" + leaf.page + "/" + Math.round(view.paper * Screen.devicePixelRatio) + "/" + root.colours : ""
                 }
                 Image {
                     readonly property var part: leaf.sharp
@@ -188,7 +191,7 @@ AppWindow {
                     x: part ? part.x / Screen.devicePixelRatio : 0; y: part ? part.y / Screen.devicePixelRatio : 0
                     width: part ? part.w / Screen.devicePixelRatio : 0; height: part ? part.h / Screen.devicePixelRatio : 0
                     cache: false; asynchronous: true
-                    source: part ? ["image://page", leaf.page, part.full, root.night ? 1 : 0, part.x, part.y, part.w, part.h].join("/") : ""
+                    source: part ? ["image://page", leaf.page, part.full, root.colours, part.x, part.y, part.w, part.h].join("/") : ""
                 }
                 Label { anchors.centerIn: parent; visible: whole.status === Image.Ready && whole.implicitWidth <= 1; text: qsTr("This page can't be shown."); color: "#777777" }
                 Repeater {
@@ -196,7 +199,7 @@ AppWindow {
                     Rectangle {
                         required property var modelData
                         x: modelData.f.x * leaf.width - 2; y: modelData.f.y * leaf.height - 2; width: modelData.f.w * leaf.width + 4; height: modelData.f.h * leaf.height + 4
-                        color: "transparent"; radius: 3; border { width: modelData.i === root.match ? 3 : 1; color: Theme.accent }
+                        color: "transparent"; border { width: modelData.i === root.match ? 3 : 1; color: Theme.accent }
                     }
                 }
             }
@@ -237,9 +240,9 @@ AppWindow {
             delegate: Rectangle {
                 id: chapter
                 required property var modelData
-                width: chapters.width; height: 48; radius: Theme.radius; color: tap.pressed ? Theme.pressed : Theme.surface
-                Label { x: 14 + 18 * chapter.modelData.level; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - 56; text: chapter.modelData.title; font.weight: chapter.modelData.level ? Font.Normal : Font.DemiBold }
-                Label { anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: chapter.modelData.page >= 0 ? chapter.modelData.page + 1 : ""; color: Theme.muted; font.pixelSize: 14 }
+                width: chapters.width; height: 48; color: tap.pressed ? Theme.pressed : Theme.surface
+                Label { x: 14 + 18 * chapter.modelData.level; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - 56; text: chapter.modelData.title; font.weight: chapter.modelData.level ? Font.Normal : Font.Bold }
+                Label { anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: chapter.modelData.page >= 0 ? chapter.modelData.page + 1 : ""; color: Theme.muted; size: 14 }
                 TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: if (chapter.modelData.page >= 0) { view.show(chapter.modelData.page, 0); side.visible = false; } }
             }
         }

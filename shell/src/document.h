@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "images.h"
 #include <QHash>
 #include <QImage>
 #include <QObject>
@@ -10,18 +11,19 @@
 #include <QVariantList>
 #include <atomic>
 
-// One page, or part of one, on its way to the screen: image://page/PAGE/WIDTH/NIGHT[/X/Y/W/H].
+// One page, or part of one, on its way to the screen: image://page/PAGE/WIDTH/COLOURS[/X/Y/W/H].
+// COLOURS are the paper's and the ink's, RRGGBB-RRGGBB, or 0 for the document's own.
 class PageResponse : public QQuickImageResponse {
 public:
     int page = 0, width = 0;
-    bool night = false;
+    QString colours;
     QRect part;
     std::atomic<bool> cancelled{false};
     QQuickTextureFactory *textureFactory() const override { return QQuickTextureFactory::textureFactoryForImage(m_image); }
     void cancel() override { cancelled = true; }
     void finish(const QImage &image)
     {
-        m_image = image;
+        m_image = image.isNull() || colours.size() != 13 ? image : asPage(image, QColor('#' + colours.left(6)), QColor('#' + colours.right(6)));
         if (image.isNull()) { // not an error to Qt, which would log it: a dot, which Reader.qml knows
             m_image = QImage(1, 1, QImage::Format_RGB32);
             m_image.fill(Qt::white);

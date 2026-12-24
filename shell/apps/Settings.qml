@@ -27,7 +27,7 @@ AppWindow {
             required property var modelData
             width: menu.width - 24; implicitHeight: 54
             title: modelData.name; glyph: modelData.glyph; pressable: true
-            color: root.wide && root.page === modelData.id ? Theme.raised : Theme.background
+            chosen: root.wide && root.page === modelData.id; color: chosen ? Theme.accent : Theme.background
             onClicked: { root.page = modelData.id; root.showingPage = true; }
         }
     }

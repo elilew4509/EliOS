@@ -74,12 +74,13 @@ AppWindow {
             delegate: Rectangle {
                 id: entry
                 required property var modelData
-                width: list.width; height: 78; radius: Theme.radius
+                width: list.width; height: 78
                 color: tap.pressed ? Theme.pressed : root.wide && root.file === modelData.path ? Theme.raised : Theme.background
+                Rectangle { width: 4; height: parent.height; visible: root.wide && root.file === entry.modelData.path; color: Theme.accent }
                 TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.show(entry.modelData.path) }
-                Label { x: 14; y: 13; width: parent.width - 28 - date.width - 8; text: entry.modelData.title || qsTr("Empty note"); font.weight: Font.DemiBold }
-                Label { id: date; anchors { right: parent.right; rightMargin: 14 } y: 15; text: root.when(entry.modelData.modified); color: Theme.muted; font.pixelSize: Theme.small }
-                Label { x: 14; y: 42; width: parent.width - 28; text: entry.modelData.preview || qsTr("No more text"); color: Theme.muted; font.pixelSize: 14 }
+                Label { x: 14; y: 13; width: parent.width - 28 - date.width - 8; text: entry.modelData.title || qsTr("Empty note"); font.weight: Font.Bold }
+                Label { id: date; anchors { right: parent.right; rightMargin: 14 } y: 15; text: root.when(entry.modelData.modified); color: Theme.muted; size: Theme.small }
+                Label { x: 14; y: 42; width: parent.width - 28; text: entry.modelData.preview || qsTr("No more text"); color: Theme.muted; size: 14 }
             }
         }
         Empty { visible: !list.count; glyph: search.text ? "search" : "text"; title: search.text ? qsTr("Nothing found") : qsTr("No notes yet"); detail: search.text ? "" : qsTr("Tap + to write one. Notes are kept as text files in Documents.") }
@@ -88,7 +89,7 @@ AppWindow {
     Rectangle {
         visible: root.wide || root.open
         x: root.wide ? 330 : 0; width: parent.width - x; height: parent.height
-        color: Theme.surface; radius: root.wide ? Theme.radius : 0
+        color: Theme.surface
         Rectangle { visible: root.wide; anchors { right: parent.right; bottom: parent.bottom; top: parent.top } width: 20; color: Theme.surface }
         Rectangle { visible: root.wide; anchors { left: parent.left; bottom: parent.bottom; right: parent.right } height: 20; color: Theme.surface }
         Label { id: note; visible: text; x: 32; height: visible ? 40 : 0; width: parent.width - 64; text: root.message; color: Theme.danger }
@@ -102,8 +103,8 @@ AppWindow {
                 readonly property real inset: Math.max(28, (flick.width - 680) / 2)
                 width: flick.width; height: Math.max(implicitHeight, flick.height); topPadding: 18; bottomPadding: 60; leftPadding: inset; rightPadding: inset
                 textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
-                color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.onAccent
-                font { family: Theme.font; pixelSize: 18 }
+                color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.inverse
+                font { family: Theme.face(18); pixelSize: Theme.snap(18) }
                 onTextChanged: if (!root.filling) { root.dirty = true; saver.restart(); }
                 onCursorRectangleChanged: {
                     const r = cursorRectangle;
@@ -125,7 +126,7 @@ AppWindow {
                 }
             }
             NoteStyle { document: edit.textDocument; muted: Theme.muted; accent: Theme.accent }
-            Label { visible: root.open && !edit.text && !edit.preeditText; x: edit.inset; y: 18; text: qsTr("Title"); color: Theme.muted; font { pixelSize: 28; weight: Font.DemiBold } }
+            Label { visible: root.open && !edit.text && !edit.preeditText; x: edit.inset; y: 18; text: qsTr("Title"); color: Theme.muted; size: 28; font.weight: Font.Bold }
         }
         Empty { visible: !root.open && root.wide; glyph: "text"; title: qsTr("No note open"); detail: qsTr("Choose one on the left, or tap + to write.") }
     }

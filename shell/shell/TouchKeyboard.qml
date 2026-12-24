@@ -164,26 +164,26 @@ Window {
             readonly property bool on: Object.values(root.held).includes(index) || (key.shift && root.shift > 0) || (key.modifier & root.modifiers) !== 0
             x: key.x * root.unit + 3; y: key.y * root.rowHeight + 3
             width: key.w * root.unit - 6; height: root.rowHeight - 6
-            radius: 10
-            color: on ? Theme.accent : key.text ? Theme.raised : Theme.surface
+            color: on ? Theme.accent : key.text ? Theme.surface : Theme.background
+            border { width: 1; color: on ? Theme.accent : Theme.line }
             Label {
                 anchors.centerIn: parent
                 visible: !cap.key.glyph
                 text: cap.key.label || root.shown(cap.key.text || "")
-                color: cap.on ? Theme.onAccent : Theme.text
-                font.pixelSize: cap.key.label ? 17 : 23
+                color: cap.on ? Theme.inverse : Theme.text
+                size: cap.key.label ? 16 : 24
             }
             Label { // the digit of a long press
                 anchors { top: parent.top; right: parent.right; topMargin: 3; rightMargin: 7 }
                 visible: root.page === 0 && !cap.on && /^[0-9]/.test(cap.key.more || "")
                 text: visible ? cap.key.more[0] : ""
-                color: Theme.muted; font.pixelSize: 12
+                color: Theme.muted; size: 12
             }
-            Glyph { anchors.centerIn: parent; visible: !!cap.key.glyph; name: cap.key.glyph || ""; color: cap.on ? Theme.onAccent : Theme.text }
+            Glyph { anchors.centerIn: parent; visible: !!cap.key.glyph; name: cap.key.glyph || ""; color: cap.on ? Theme.inverse : Theme.text }
             Rectangle { // capitals stay on
                 visible: !!cap.key.shift && root.shift === 2
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 8 }
-                width: 18; height: 3; radius: 1; color: Theme.onAccent
+                width: 18; height: 3; color: Theme.inverse
             }
         }
     }
@@ -191,7 +191,7 @@ Window {
         visible: root.choice !== null
         x: root.choice ? root.choice.x : 0; y: root.choice ? root.choice.y : 0
         width: root.choice ? root.choice.options.length * root.unit : 0; height: root.rowHeight
-        radius: 10; color: Theme.surface
+        color: Theme.surface
         border { width: 2; color: Theme.accent }
         Row {
             Repeater {
@@ -200,9 +200,9 @@ Window {
                     required property string modelData
                     required property int index
                     readonly property bool on: root.choice !== null && root.choice.at === index
-                    width: root.unit; height: root.rowHeight; radius: 10
+                    width: root.unit; height: root.rowHeight
                     color: on ? Theme.accent : "transparent"
-                    Label { anchors.centerIn: parent; text: parent.modelData; font.pixelSize: 23; color: parent.on ? Theme.onAccent : Theme.text }
+                    Label { anchors.centerIn: parent; text: parent.modelData; size: 24; color: parent.on ? Theme.inverse : Theme.text }
                 }
             }
         }

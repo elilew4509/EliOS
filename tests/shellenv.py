@@ -6,6 +6,16 @@ from harness import BUILD, Session
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def mix(a, b, part):
+    return tuple(round(x + (y - x) * part) for x, y in zip(a, b))
+
+
+# As in shell/ui/Theme.qml, for the green phosphor.
+GROUND = mix((0, 0, 0), (0x4D, 0xFF, 0x88), 0.035)
+ACCENT = (0x4D, 0xFF, 0x88)
+SURFACE, LINE = mix(GROUND, ACCENT, 0.05), mix(GROUND, ACCENT, 0.4)
+
+
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:

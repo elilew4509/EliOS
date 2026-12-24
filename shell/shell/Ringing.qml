@@ -19,8 +19,8 @@ Rectangle {
             Column {
                 anchors.centerIn: parent; width: ring.size * 0.72; spacing: 6
                 Glyph { anchors.horizontalCenter: parent.horizontalCenter; name: root.what.kind === "timer" ? "clock" : "alarm"; size: 36; color: Theme.accent }
-                Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.what.kind === "timer" ? "0:00" : Clock.bigTime; font { pixelSize: 84; weight: Font.Light } }
-                Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.what.label || (root.what.kind === "timer" ? qsTr("Time is up") : qsTr("Alarm")); font.pixelSize: Theme.title; wrapMode: Text.Wrap; maximumLineCount: 2 }
+                Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.what.kind === "timer" ? "0:00" : Clock.bigTime; size: 80; color: Theme.accent }
+                Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.what.label || (root.what.kind === "timer" ? qsTr("Time is up") : qsTr("Alarm")); size: Theme.title; wrapMode: Text.Wrap; maximumLineCount: 2 }
             }
         }
         Row {

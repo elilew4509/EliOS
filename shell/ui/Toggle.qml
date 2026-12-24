@@ -5,12 +5,12 @@ Rectangle {
     property bool checked
     signal toggled(bool on)
     implicitWidth: 56; implicitHeight: 32
-    radius: 16
-    color: checked ? Theme.accent : Theme.pressed
+    color: Theme.background
+    border { width: 1; color: checked ? Theme.accent : Theme.line }
     Rectangle {
-        width: 26; height: 26; radius: 13; y: 3
-        x: root.checked ? 27 : 3
-        color: root.checked ? Theme.onAccent : Theme.surface
+        x: root.checked ? 20 : 3; y: 3; width: 33; height: 26
+        color: root.checked ? Theme.accent : Theme.raised
+        Label { anchors.centerIn: parent; text: root.checked ? "ON" : "OFF"; color: root.checked ? Theme.inverse : Theme.muted; font.weight: Font.Bold; size: 14 }
     }
     TapHandler { margin: 10; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.toggled(!root.checked) }
     Accessible.role: Accessible.CheckBox

@@ -7,16 +7,16 @@ Rectangle {
     property var note
     signal opened()
     height: column.implicitHeight + 24
-    radius: Theme.radius
-    color: tap.pressed ? Theme.pressed : Theme.raised
+    color: tap.pressed ? Theme.pressed : Theme.background
+    border { width: 1; color: Theme.line }
     TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.opened() }
     Column {
         id: column
         x: 16; y: 12; width: parent.width - 32 - 40
         spacing: 3
-        Label { width: parent.width; text: root.note.app + "  ·  " + Qt.formatTime(root.note.time, Config.clock24h ? "HH:mm" : "h:mm ap"); color: Theme.muted; font.pixelSize: Theme.small }
-        Label { width: parent.width; text: root.note.summary; font.weight: Font.DemiBold; color: root.note.urgency > 1 ? Theme.danger : Theme.text }
-        Label { width: parent.width; visible: text; text: root.note.body.replace(/<[^>]*>/g, ""); wrapMode: Text.Wrap; maximumLineCount: 4; font.pixelSize: 15 }
+        Label { width: parent.width; text: root.note.app + "  ·  " + Qt.formatTime(root.note.time, Config.clock24h ? "HH:mm" : "h:mm ap"); color: Theme.muted; size: Theme.small }
+        Label { width: parent.width; text: root.note.summary; font.weight: Font.Bold; color: root.note.urgency > 1 ? Theme.danger : Theme.text }
+        Label { width: parent.width; visible: text; text: root.note.body.replace(/<[^>]*>/g, ""); wrapMode: Text.Wrap; maximumLineCount: 4; size: 15 }
         Row {
             spacing: 8; topPadding: root.note.actions.length ? 6 : 0
             Repeater {

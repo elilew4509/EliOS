@@ -4,39 +4,34 @@ import EliOS.Ui
 import EliOS.System
 Column {
     spacing: 8
-    Choice { title: qsTr("Theme"); options: [[true, qsTr("Dark")], [false, qsTr("Light")]]; value: Config.darkTheme; onChosen: v => Config.darkTheme = v }
     Rectangle {
-        width: parent.width; height: 116; radius: Theme.radius; color: Theme.surface
-        Label { x: 18; y: 14; text: qsTr("Accent") }
+        width: parent.width; height: 124; color: Theme.surface
+        Label { x: 18; y: 14; text: qsTr("Phosphor") }
         Row {
             x: 18; y: 50; spacing: 12
             Repeater {
-                model: Theme.accents
+                model: [["green", qsTr("Green")], ["amber", qsTr("Amber")], ["white", qsTr("White")], ["ice", qsTr("Ice")]]
                 Rectangle {
-                    required property string modelData
-                    width: 48; height: 48; radius: 24; color: modelData
-                    border { width: Config.accent === modelData ? 4 : 0; color: Theme.text }
-                    TapHandler { onTapped: Config.accent = parent.modelData }
+                    id: tube
+                    required property var modelData
+                    readonly property bool current: Config.phosphor === modelData[0]
+                    readonly property color glow: Theme.phosphors[modelData[0]]
+                    width: 104; height: 56; color: current ? glow : "#000000"; border { width: current ? 0 : 1; color: glow }
+                    Label { anchors.centerIn: parent; text: tube.modelData[1]; color: tube.current ? "#000000" : tube.glow; font.weight: Font.Bold }
+                    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: Config.phosphor = tube.modelData[0] }
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: modelData[1]
                 }
             }
         }
     }
-    Rectangle {
-        width: parent.width; height: 158; radius: Theme.radius; color: Theme.surface
-        Label { x: 18; y: 14; text: qsTr("Home screen") }
-        Row {
-            x: 18; y: 50; spacing: 12
-            Repeater {
-                model: Object.keys(Theme.wallpapers)
-                Rectangle {
-                    required property string modelData
-                    width: 80; height: 90; radius: 12
-                    gradient: Gradient { GradientStop { position: 0; color: Theme.wallpapers[modelData][0] } GradientStop { position: 1; color: Theme.wallpapers[modelData][1] } }
-                    border { width: Config.wallpaper === modelData ? 4 : 0; color: Theme.text }
-                    TapHandler { onTapped: Config.wallpaper = parent.modelData }
-                }
-            }
-        }
+    Choice {
+        title: qsTr("Screen"); detail: qsTr("Dark letters are easier to read in sunlight.")
+        options: [[true, qsTr("Glowing letters")], [false, qsTr("Dark letters")]]; value: Config.darkTheme; onChosen: v => Config.darkTheme = v
+    }
+    Choice {
+        title: qsTr("Home screen"); value: Theme.wallpapers.includes(Config.wallpaper) ? Config.wallpaper : "scan"; onChosen: v => Config.wallpaper = v
+        options: [["scan", qsTr("Lines")], ["grid", qsTr("Grid")], ["dots", qsTr("Dots")], ["blank", qsTr("Plain")]]
     }
     Row2 { title: qsTr("On-screen keyboard"); detail: qsTr("Opens by itself when you tap a text field."); Toggle { checked: Config.showKeyboard; onToggled: on => Config.showKeyboard = on } }
     Choice {

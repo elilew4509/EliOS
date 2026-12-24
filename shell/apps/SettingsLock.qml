@@ -67,7 +67,7 @@ Column {
     PushButton { visible: root.step !== ""; anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Cancel"); enabled: !pad.busy; onClicked: root.end() }
     Label {
         visible: !root.step
-        width: parent.width; padding: 6; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: Theme.small
+        width: parent.width; padding: 6; wrapMode: Text.Wrap; color: Theme.muted; size: Theme.small
         text: qsTr("The PIN keeps people out of the running system. The storage is not encrypted: someone with a computer, a cable and time can still read it. If you forget the PIN, only a computer that may sign in over USB can remove it.")
     }
 }

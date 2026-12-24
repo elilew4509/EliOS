@@ -27,5 +27,5 @@ Column {
         }
     }
     Label { visible: search.text !== "" && !root.found.length; x: 18; text: qsTr("No time zone is called that."); color: Theme.muted }
-    Label { x: 18; width: parent.width - 36; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: Theme.small; text: qsTr("The time itself comes from the internet. Open apps other than EliOS's own notice a new time zone when they start again.") }
+    Label { x: 18; width: parent.width - 36; wrapMode: Text.Wrap; color: Theme.muted; size: Theme.small; text: qsTr("The time itself comes from the internet. Open apps other than EliOS's own notice a new time zone when they start again.") }
 }

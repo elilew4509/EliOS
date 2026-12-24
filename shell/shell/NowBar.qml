@@ -6,13 +6,13 @@ import EliOS.System
 Rectangle {
     id: root
     signal opened()
-    height: 64; radius: Theme.radius; color: Theme.raised
+    height: 64; color: Theme.background; border { width: 1; color: Theme.line }
     TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.opened() }
     Column {
         anchors { left: parent.left; leftMargin: 16; right: keys.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
         spacing: 2
-        Label { width: parent.width; text: NowPlaying.title; font.weight: Font.DemiBold }
-        Label { width: parent.width; visible: text; text: NowPlaying.artist; color: Theme.muted; font.pixelSize: Theme.small }
+        Label { width: parent.width; text: NowPlaying.title; font.weight: Font.Bold }
+        Label { width: parent.width; visible: text; text: NowPlaying.artist; color: Theme.muted; size: Theme.small }
     }
     Row {
         id: keys

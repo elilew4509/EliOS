@@ -52,7 +52,8 @@ void NoteStyle::highlightBlock(const QString &text)
     QTextCharFormat f;
     if (currentBlock().blockNumber() == 0) {
         f.setProperty(QTextFormat::FontPixelSize, 28);
-        f.setFontWeight(QFont::DemiBold);
+        f.setFontFamilies({"EliOS Phosphor 28"});
+        f.setFontWeight(QFont::Bold);
         setFormat(0, int(text.size()), f);
     } else if (text.startsWith(u'☑')) {
         f.setForeground(m_muted);
@@ -62,6 +63,7 @@ void NoteStyle::highlightBlock(const QString &text)
     if (text.startsWith(u'☐') || text.startsWith(u'☑')) {
         QTextCharFormat box;
         box.setForeground(m_accent);
+        box.setFontFamilies({"EliOS Phosphor 24"});
         box.setProperty(QTextFormat::FontPixelSize, 24);
         setFormat(0, 1, box);
     }

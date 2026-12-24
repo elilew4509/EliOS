@@ -9,14 +9,15 @@ Rectangle {
     property bool on
     signal clicked()
     signal held()
-    readonly property color ink: !enabled ? Theme.muted : on ? Theme.onAccent : Theme.text
-    height: 72; radius: Theme.radius
-    color: on && enabled ? Theme.accent : tap.pressed ? Theme.pressed : Theme.raised
+    readonly property color ink: !enabled ? Theme.muted : on ? Theme.inverse : Theme.text
+    height: 72
+    color: on && enabled ? Theme.accent : tap.pressed ? Theme.pressed : Theme.background
+    border { width: 1; color: on && enabled ? Theme.accent : Theme.line }
     Glyph { x: 14; anchors.verticalCenter: parent.verticalCenter; name: root.glyph; color: root.ink }
     Column {
         anchors { left: parent.left; leftMargin: 48; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-        Label { width: parent.width; text: root.title; color: root.ink; font.weight: Font.Medium }
-        Label { width: parent.width; text: root.detail; color: root.ink; font.pixelSize: Theme.small }
+        Label { width: parent.width; text: root.title; color: root.ink; font.weight: Font.Bold }
+        Label { width: parent.width; text: root.detail; color: root.ink; size: Theme.small }
     }
     TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.clicked(); onLongPressed: root.held() }
     Accessible.role: Accessible.Button

@@ -10,6 +10,7 @@ Window {
     id: root
     property int edge: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorRight
     property bool takesKeyboard: true
+    property string title // in the frame
     default property alias content: body.data
     visible: true
     color: "transparent"
@@ -21,8 +22,7 @@ Window {
     Rectangle {
         id: body
         anchors { fill: parent; margins: 8 }
-        radius: Theme.radius + 6
         color: Theme.surface
-        border { width: 1; color: Theme.line }
+        Frame { title: root.title; color: Theme.muted }
     }
 }

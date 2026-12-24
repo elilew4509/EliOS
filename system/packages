@@ -20,4 +20,4 @@ foot                                  # terminal
 libsndfile faad2-libs libtag                # Music's decoders and tags
 poppler-qt6                           # PDFs, for Reader's sandboxed helper
 font-liberation                       # for PDFs that count on Times, Helvetica and Courier
-font-inter font-dejavu ncurses-terminfo-base
+font-dejavu ncurses-terminfo-base

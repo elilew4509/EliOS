@@ -18,6 +18,8 @@ sys.path.insert(0, str(TOP / "tools"))
 from vmctl import Vm  # noqa: E402
 from pdf import make_pdf  # noqa: E402
 
+GROUND = (3, 9, 5)  # shellenv.py
+
 vm = Vm()
 
 
@@ -139,7 +141,7 @@ def join_wifi():
     picture("wifi-joined")
     width, _, pixels = vm.shot()
     x, y = panel(512, 700)  # where the space bar was
-    assert max(pixels[(y * width + x) * 3:][:3]) < 40, "the keyboard should go with the password field"
+    assert pixels[(y * width + x) * 3:][:3] == bytes(GROUND), "the keyboard should go with the password field"
 
 
 def shell_and_compositor_recover():
@@ -257,7 +259,7 @@ def clock_rings():
     # On the screen, not only started. The middle of the top edge is the status bar; a little below is the window.
     wait(lambda: running("elios-clock"), "the clock app")
     corner = lambda: (lambda w, h, p: p[(h // 2 * w + 116) * 3:][:3])(*vm.shot())
-    wait(lambda: corner() == bytes((0x14, 0x17, 0x1c)), "the clock app's window", 20)
+    wait(lambda: corner() == bytes(GROUND), "the clock app's window", 20)
     time.sleep(1)
     tap(793, 58, 1)
     tap(295, 561, 1)  # 1 min

@@ -170,7 +170,7 @@ void Document::next()
         }
         m_current = r;
         const QRect p = r->part;
-        m_process.write(QString("render %1 %2 %3 %4 %5 %6 %7\n").arg(r->page).arg(r->width).arg(r->night ? 1 : 0).arg(p.x()).arg(p.y()).arg(p.width()).arg(p.height()).toUtf8());
+        m_process.write(QString("render %1 %2 %3 %4 %5 %6\n").arg(r->page).arg(r->width).arg(p.x()).arg(p.y()).arg(p.width()).arg(p.height()).toUtf8());
         m_busy = true;
         m_patience.start();
         return;
@@ -397,7 +397,8 @@ QQuickImageResponse *PageProvider::requestImageResponse(const QString &id, const
 {
     auto *r = new PageResponse;
     if (id.startsWith("cover/")) {
-        const QString file = QUrl::fromPercentEncoding(id.mid(6).toUtf8());
+        const QString file = QUrl::fromPercentEncoding(id.section('/', 2).toUtf8()); // cover/COLOURS/FILE
+        r->colours = id.section('/', 1, 1);
         const int width = std::clamp(requested.width(), 50, 1000);
         m_pool.start([r, file, width] { r->finish(r->cancelled ? QImage() : cover(file, width)); });
         return r;
@@ -405,7 +406,7 @@ QQuickImageResponse *PageProvider::requestImageResponse(const QString &id, const
     const QStringList n = id.split('/');
     r->page = n.value(0).toInt();
     r->width = n.value(1).toInt();
-    r->night = n.value(2) == "1";
+    r->colours = n.value(2);
     if (n.size() >= 7)
         r->part = QRect(n[3].toInt(), n[4].toInt(), n[5].toInt(), n[6].toInt());
     QMetaObject::invokeMethod(Document::shared(), [r] { Document::shared()->enqueue(r); }, Qt::QueuedConnection);

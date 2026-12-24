@@ -69,7 +69,7 @@ AppWindow {
                             required property string modelData
                             readonly property bool chosen: Qt.colorEqual(pad.ink, modelData) && pad.tool !== "eraser"
                             width: bar.tight ? 40 : 48; height: 48
-                            Rectangle { anchors.centerIn: parent; width: swatch.chosen ? 38 : 30; height: width; radius: width / 2; color: swatch.modelData; border { width: swatch.chosen ? 3 : 1; color: swatch.chosen ? Theme.text : Theme.muted } }
+                            Rectangle { anchors.centerIn: parent; width: swatch.chosen ? 38 : 30; height: width; color: swatch.modelData; border { width: swatch.chosen ? 3 : 1; color: swatch.chosen ? Theme.text : Theme.muted } }
                             TapHandler { onTapped: { pad.ink = swatch.modelData; if (pad.tool === "eraser") pad.tool = "pen"; } }
                             Accessible.role: Accessible.Button
                             Accessible.name: modelData
@@ -83,8 +83,8 @@ AppWindow {
                         Rectangle {
                             id: size
                             required property real modelData
-                            width: 48; height: 48; radius: Theme.radius; color: pad.thickness === modelData ? Theme.raised : Theme.background
-                            Rectangle { anchors.centerIn: parent; width: 4 + size.modelData * 1.8; height: width; radius: width / 2; color: Theme.text }
+                            width: 48; height: 48; color: Theme.background; border { width: pad.thickness === modelData ? 2 : 0; color: Theme.accent }
+                            Rectangle { anchors.centerIn: parent; width: 4 + size.modelData * 1.8; height: width; color: Theme.text }
                             TapHandler { onTapped: pad.thickness = size.modelData }
                         }
                     }

@@ -11,21 +11,22 @@ Rectangle {
     visible: false
     anchors.fill: parent
     z: 10
-    color: Theme.dark ? "#0c0e11" : "#cfcac0" // opaque: cheaper than dimming what is behind
+    color: Theme.background // opaque: cheaper than dimming what is behind
+    Shade { anchors.fill: parent }
     MouseArea { anchors.fill: parent; onClicked: { root.close(); root.dismissed(); } }
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         // High up, so that the keyboard doesn't cover it.
         y: Math.max(16, (parent.height - height) * 0.3)
         width: Math.min(parent.width - 24, 440); height: column.implicitHeight + 44
-        radius: Theme.radius + 6
         color: Theme.surface
+        Frame { twice: true; color: Theme.muted }
         MouseArea { anchors.fill: parent }
         Column {
             id: column
             x: 22; y: 22; width: parent.width - 44
             spacing: 16
-            Label { width: parent.width; text: root.title; font { pixelSize: Theme.title; weight: Font.DemiBold } wrapMode: Text.Wrap }
+            Label { width: parent.width; text: root.title; size: Theme.title; font.weight: Font.Bold; wrapMode: Text.Wrap }
         }
     }
 }

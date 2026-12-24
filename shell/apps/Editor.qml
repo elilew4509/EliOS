@@ -33,8 +33,8 @@ AppWindow {
             id: edit
             width: flick.width; height: Math.max(implicitHeight, flick.height); padding: 14
             textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap; focus: true
-            color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.onAccent
-            font { family: Theme.font; pixelSize: 17 }
+            color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.inverse
+            font { family: Theme.face(17); pixelSize: Theme.snap(17) }
             onTextChanged: root.changed = true
             onCursorRectangleChanged: {
                 const r = cursorRectangle;

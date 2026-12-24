@@ -8,20 +8,21 @@ Rectangle {
     property string glyph
     property bool chevron: false
     property bool pressable: chevron
+    property bool chosen: false // turned round, as a terminal marks things
     property color titleColor: Theme.text
     default property alias side: side.data
     signal clicked()
     width: parent ? parent.width : 0
     implicitHeight: Math.max(60, texts.implicitHeight + 22)
-    color: tap.pressed && pressable ? Theme.pressed : Theme.surface
-    radius: Theme.radius
-    Glyph { id: icon; visible: root.glyph; name: root.glyph; x: 16; anchors.verticalCenter: parent.verticalCenter; color: Theme.muted }
+    color: tap.pressed && pressable ? Theme.pressed : chosen ? Theme.accent : Theme.surface
+    Rectangle { width: 3; height: parent.height; visible: tap.pressed && root.pressable; color: Theme.accent }
+    Glyph { id: icon; visible: root.glyph; name: root.glyph; x: 16; anchors.verticalCenter: parent.verticalCenter; color: root.chosen ? Theme.inverse : Theme.muted }
     Column {
         id: texts
         anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: root.glyph ? 54 : 18; right: side.left; rightMargin: 12 }
         spacing: 2
-        Label { width: parent.width; text: root.title; color: root.titleColor }
-        Label { width: parent.width; text: root.detail; visible: text; color: Theme.muted; font.pixelSize: Theme.small; wrapMode: Text.Wrap; maximumLineCount: 3 }
+        Label { width: parent.width; text: root.title; color: root.chosen ? Theme.inverse : root.titleColor; font.weight: root.chosen ? Font.Bold : Font.Normal }
+        Label { width: parent.width; text: root.detail; visible: text; color: Theme.muted; size: Theme.small; wrapMode: Text.Wrap; maximumLineCount: 3 }
     }
     Row {
         id: side

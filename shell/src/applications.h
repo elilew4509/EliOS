@@ -19,7 +19,7 @@ public:
     Q_INVOKABLE QVariantList openers(const QString &file) const; // apps for this kind of file, best first
     Q_INVOKABLE void prefer(const QString &id, const QString &file); // from now on, first for this kind
     // file: one file the user opens with the app, which sees it read-only at inside(file).
-    struct Limits { bool network = true, files = false; QString file = {}; bool light = false; };
+    struct Limits { bool network = true, files = false; QString file = {}; bool light = false; QString css = {}; };
     static QString inside(const QString &file);
     // Puts an app's command into a control group with limits for memory and processes, if the system has them.
     static QStringList confine(const QString &id, const QStringList &command);

@@ -9,12 +9,12 @@ Rectangle {
     property var value
     signal chosen(var value)
     width: parent ? parent.width : 0; height: column.implicitHeight + 28
-    radius: Theme.radius; color: Theme.surface
+    color: Theme.surface
     Column {
         id: column
         x: 18; y: 14; width: parent.width - 36; spacing: 10
         Label { text: root.title; width: parent.width }
-        Label { visible: text; text: root.detail; width: parent.width; color: Theme.muted; font.pixelSize: Theme.small; wrapMode: Text.Wrap }
+        Label { visible: text; text: root.detail; width: parent.width; color: Theme.muted; size: Theme.small; wrapMode: Text.Wrap }
         Flow {
             width: parent.width; spacing: 8
             Repeater {

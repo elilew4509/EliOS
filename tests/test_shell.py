@@ -3,18 +3,16 @@
 import os, subprocess, time
 from harness import pixel, run_all
 from pdf import make_pdf
-from shellenv import ShellSession, write
-
-ACCENT = (0xE0, 0x8A, 0x4F)
+from shellenv import ACCENT, GROUND, LINE, SURFACE, mix, ShellSession, write
 
 
-def near(a, b, by=6):
+def near(a, b, by=4):
     return all(abs(x - y) <= by for x, y in zip(a, b))
 
 
 def ready(s):
     """Wait until the home screen is drawn: its dock is an opaque strip near the bottom."""
-    s.wait(lambda: near(pixel(s.shot(), 760, 1400), (0x1e, 0x23, 0x2b)), "home screen", 15)
+    s.wait(lambda: near(pixel(s.shot(), 760, 1400), SURFACE), "home screen", 15)
     s.pump(0.3)
 
 
@@ -28,7 +26,7 @@ def active_app(s):
 
 def controls(s):
     s.swipe(900, 1, 900, 300)
-    until_pixel(s, 760, 45, (0x1e, 0x23, 0x2b), "control center")
+    until_pixel(s, 760, 45, SURFACE, "control center")
 
 
 def test_tap_opens_an_app_once_and_again_resumes_it():
@@ -43,6 +41,26 @@ def test_tap_opens_an_app_once_and_again_resumes_it():
         s.wait(lambda: s.active == first, "the same window"); assert len(s.apps) == 1
 
 
+def test_the_terminal_looks_like_the_rest():
+    for name, ink in ("green", ACCENT), ("amber", (0xFF, 0xB0, 0x2E)):
+        with ShellSession(config=f"phosphor={name}\n") as s:
+            s.pump(2.5)
+            s.tap(596, 702); s.wait(lambda: active_app(s) == "foot", "the terminal"); s.pump(1.2)
+            shot = s.shot(f"test-terminal-{name}")
+            ground = mix((0, 0, 0), ink, 0.035)
+            assert near(pixel(shot, 1500, 300), ground, 2), (pixel(shot, 1500, 300), ground)
+            assert any(near(pixel(shot, x, y), ink, 8) for x in range(20, 400, 4) for y in range(60, 130, 4)), "no cursor"
+
+
+def test_chosen_things_can_be_read():
+    for dark in "true", "false":
+        with ShellSession(config=f"darkTheme={dark}\n") as s:
+            s.pump(2.5); s.swipe(900, 1, 900, 300); s.pump(1.0); shot = s.shot(f"test-control-{dark}")
+            tile = [pixel(shot, x, y) for x in range(1330, 1620, 2) for y in range(90, 210, 2)]  # Wi-Fi, which is on
+            full = max(set(tile), key=tile.count)
+            assert sum(max(abs(a - b) for a, b in zip(p, full)) > 150 for p in tile) > 100, f"no words on {full}, dark={dark}"
+
+
 def test_control_center():
     with ShellSession() as s:
         ready(s); controls(s)
@@ -53,7 +71,7 @@ def test_control_center():
         s.wait(lambda: "Powered 0" in s.read(f"{s.home}/services.log"), "wifi off")
         # A touch beside the panel closes it and does nothing else.
         s.tap(118, 278); s.pump(0.5)
-        assert s.apps == [] and not near(pixel(s.shot(), 1400, 100), (0x1e, 0x23, 0x2b))
+        assert s.apps == [] and not near(pixel(s.shot(), 1400, 100), SURFACE)
         assert "brightness=" in open(f"{s.home}/.config/elios/settings.conf").read()
 
 
@@ -108,12 +126,12 @@ def test_notifications():
     with ShellSession() as s:
         ready(s)
         s.notify("Mail", "<b>Hi</b>" + "x" * 5000, "<img src='file:///etc/passwd'>" + "y" * 100000)
-        until_pixel(s, 300, 52, (0x2b, 0x32, 0x3d), "banner")
-        s.swipe(100, 1, 100, 300); until_pixel(s, 30, 60, (0x1e, 0x23, 0x2b), "notification center")
+        until_pixel(s, 300, 52, LINE, "the frame of a banner")
+        s.swipe(100, 1, 100, 300); until_pixel(s, 30, 60, SURFACE, "notification center")
         s.tap(390, 76); s.pump(0.5)  # Clear
         s.swipe(900, 1, 900, 300); s.tap(910, 170); s.pump(0.3); s.tap(100, 600); s.pump(0.4)  # Quiet
         s.notify("Mail", "Second", "..."); s.pump(0.5)
-        assert not near(pixel(s.shot(), 600, 104), (0x2b, 0x32, 0x3d)), "a banner in quiet mode"
+        assert not near(pixel(s.shot(), 600, 104), LINE), "a banner in quiet mode"
 
 
 def test_overview_closes_and_opens():
@@ -201,10 +219,10 @@ PAD = (676, 293)
 
 def test_lock_screen():
     with ShellSession(pin="2468") as s:
-        s.wait(lambda: near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), (0x2b, 0x32, 0x3d)), "PIN pad", 15); s.pump(0.3)
+        s.wait(lambda: near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), SURFACE), "PIN pad", 15); s.pump(0.3)
         s.shot("test-lock")
         s.tap(512, 702); s.swipe(500, 766, 500, 450); s.swipe(900, 1, 900, 300); s.pump(0.6)
-        assert s.apps == [] and near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), (0x2b, 0x32, 0x3d))
+        assert s.apps == [] and near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), SURFACE)
         pin_tap(s, "1111k"); s.wait(lambda: ("unlock", "wrong") in s.events, "wrong"); s.pump(0.3); s.shot("test-lock-wrong")
         pin_tap(s, "2468k"); s.wait(lambda: ("locked", "off") in s.events, "open"); ready(s)
         # The power button locks; the shell's crash does not unlock.
@@ -212,11 +230,11 @@ def test_lock_screen():
         s.send("key power"); s.pump(0.5)
         subprocess.run(["pkill", "-9", "-P", str(s.proc.pid)], check=True); s.pump(0.2)
         assert pixel(s.shot(), 760, 1400) == (0, 0, 0)
-        s.wait(lambda: near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), (0x2b, 0x32, 0x3d)), "PIN pad after the crash", 10); s.pump(0.5)
+        s.wait(lambda: near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), SURFACE), "PIN pad after the crash", 10); s.pump(0.5)
         for _ in range(5):
             pin_tap(s, "1111k"); s.pump(0.5)
         s.wait(lambda: any(e[0] == "unlock" and e[1].startswith("wait") for e in s.events), "a pause"); s.pump(0.4); shot = s.shot("test-lock-wait")
-        words = lambda shot: sum(pixel(shot, x, 428)[0] > 150 for x in range(1262, 1822))
+        words = lambda shot: sum(pixel(shot, x, 428)[1] > 150 for x in range(1262, 1822))
         assert words(shot) > 20, "nothing says how long to wait"
         s.events.clear(); pin_tap(s, "2468k"); s.pump(0.5); assert ("locked", "off") not in s.events
 
@@ -315,10 +333,10 @@ def test_clock_alarm_rings():
 
 def test_timer_rings_over_the_lock():
     with ShellSession(pin="2468", config=f"timerEnd={(time.time() + 5) * 1000:.0f}\n") as s:
-        s.wait(lambda: near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), (0x2b, 0x32, 0x3d)), "PIN pad", 15)
+        s.wait(lambda: near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), SURFACE), "PIN pad", 15)
         s.wait(lambda: near(pixel(s.shot(), 1024, 1224), ACCENT), "Stop on the lock screen", 10); s.shot("test-ringing-locked")
         s.tap(512, 612); s.pump(0.6)
-        assert near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), (0x2b, 0x32, 0x3d)) and ("locked", "off") not in s.events, "stopping must not unlock"
+        assert near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), SURFACE) and ("locked", "off") not in s.events, "stopping must not unlock"
 
 
 def test_timer_and_stopwatch():
@@ -327,7 +345,7 @@ def test_timer_and_stopwatch():
         s.tap(512, 482); s.wait(lambda: float(setting(s, "timerEnd") or 0) > time.time() * 1000 + 290000, "five minutes"); s.pump(0.6); s.shot("test-timer")
         s.tap(512, 642); s.wait(lambda: float(setting(s, "timerLeft") or 0) > 290000 and setting(s, "timerEnd") is None, "paused")
         s.tap(372, 642); s.wait(lambda: setting(s, "timerLeft") is None, "cancelled")
-        s.tap(891, 58); s.pump(0.4); s.tap(592, 642); s.pump(1.2); s.tap(432, 642); s.wait(lambda: setting(s, "stopwatchLaps"), "a lap"); s.pump(0.4); s.shot("test-stopwatch")
+        s.tap(950, 58); s.pump(0.4); s.tap(592, 642); s.pump(1.2); s.tap(432, 642); s.wait(lambda: setting(s, "stopwatchLaps"), "a lap"); s.pump(0.4); s.shot("test-stopwatch")
         assert 900 < float(setting(s, "stopwatchLaps")) < 4000, setting(s, "stopwatchLaps")
 
 
@@ -451,6 +469,7 @@ def test_reader():
         s.tap(100, 180); page(RED, "page 1"); s.shot("test-reader")
         args = [l for l in open(f"{s.home}/bwrap.log").read().splitlines() if l.endswith("/usr/libexec/elios/pages")]
         assert args and "--unshare-net" in args[0] and "--clearenv" in args[0] and s.home not in args[0].split(" -- ")[0], args
+        s.tap(929, 58); s.wait(lambda: near(pixel(s.shot(), 1024, 700), GROUND), "the paper in the screen's colour"); s.shot("test-reader-night"); s.tap(929, 58); page(RED, "its own colours")
         s.tap(250, 88 + 235); page(GREEN, "the link to page 8")          # 7 % 3 = 1
         s.tap(986, 58); s.pump(0.5); s.shot("test-reader-contents")
         s.tap(800, 88 + 72 + 24 + 48); page(RED, "the chapter on page 31")

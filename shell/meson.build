@@ -9,9 +9,9 @@ virtual_keyboard = [
     output: 'virtual-keyboard-unstable-v1-protocol.c', command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])]
 
 ui_module = qt.qml_module('EliOS.Ui', version: '1.0',
-  qml_singletons: files('ui/Theme.qml'),
-  qml_sources: files('ui/AppIcon.qml', 'ui/AppWindow.qml', 'ui/Dialog.qml', 'ui/Cover.qml', 'ui/DotRing.qml', 'ui/Empty.qml', 'ui/Field.qml', 'ui/Glyph.qml',
-    'ui/Label.qml', 'ui/LevelSlider.qml', 'ui/PinPad.qml', 'ui/PushButton.qml', 'ui/Row2.qml', 'ui/Segments.qml', 'ui/Toggle.qml', 'ui/Wheel.qml'),
+  qml_singletons: files('ui/Theme.qml', 'ui/Art.qml'),
+  qml_sources: files('ui/AppIcon.qml', 'ui/AppWindow.qml', 'ui/Bars.qml', 'ui/BigText.qml', 'ui/Dialog.qml', 'ui/Cover.qml', 'ui/DotRing.qml', 'ui/Empty.qml', 'ui/Field.qml', 'ui/Frame.qml', 'ui/Glyph.qml',
+    'ui/Label.qml', 'ui/LevelSlider.qml', 'ui/PinPad.qml', 'ui/PushButton.qml', 'ui/Row2.qml', 'ui/Segments.qml', 'ui/Shade.qml', 'ui/Toggle.qml', 'ui/Wheel.qml'),
   dependencies: qt_deps)
 shell_module = qt.qml_module('EliOS.Shell', version: '1.0',
   qml_singletons: files('shell/Clock.qml'),
@@ -51,5 +51,6 @@ names = ['shell', 'settings', 'files', 'monitor', 'calculator', 'text', 'viewer'
 foreach name : names
   install_symlink('elios-' + name, pointing_to: 'elios', install_dir: get_option('bindir'))
 endforeach
+install_subdir('fonts', install_dir: get_option('datadir') / 'fonts/elios', strip_directory: true)
 install_subdir('icons', install_dir: get_option('datadir') / 'icons/hicolor/scalable/apps', strip_directory: true)
 install_subdir('desktop', install_dir: get_option('datadir') / 'applications', strip_directory: true)

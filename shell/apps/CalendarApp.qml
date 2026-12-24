@@ -69,7 +69,7 @@ AppWindow {
                 model: 7
                 Label {
                     required property int index
-                    width: monthView.width / 7; height: 30; horizontalAlignment: Text.AlignHCenter; color: Theme.muted; font.pixelSize: Theme.small
+                    width: monthView.width / 7; height: 30; horizontalAlignment: Text.AlignHCenter; color: Theme.muted; size: Theme.small
                     text: Qt.locale().dayName((index + Qt.locale().firstDayOfWeek) % 7, Locale.ShortFormat)
                 }
             }
@@ -88,23 +88,23 @@ AppWindow {
                     width: monthView.width / 7; height: Math.floor((monthView.height - 32) / 6)
                     Rectangle {
                         anchors { fill: parent; margins: 2 }
-                        radius: 12; color: cell.chosen ? Theme.raised : tap.pressed ? Theme.pressed : cell.inMonth ? Theme.surface : Theme.background
+                        color: cell.chosen ? Theme.raised : tap.pressed ? Theme.pressed : cell.inMonth ? Theme.surface : Theme.background
                         border { width: cell.chosen ? 2 : 0; color: Theme.accent }
                     }
                     Rectangle {
                         id: badge
                         readonly property bool now: cell.name === root.today
-                        x: 8; y: cell.height < 58 ? (cell.height - 30) / 2 : 8; width: 30; height: 30; radius: 15; color: now ? Theme.accent : "transparent"
-                        Label { anchors.centerIn: parent; text: cell.date.getDate(); font { pixelSize: 17; weight: badge.now ? Font.Bold : Font.Normal } color: badge.now ? Theme.onAccent : cell.inMonth ? Theme.text : Theme.muted }
+                        x: 8; y: cell.height < 58 ? (cell.height - 30) / 2 : 8; width: 30; height: 30; color: now ? Theme.accent : "transparent"
+                        Label { anchors.centerIn: parent; text: cell.date.getDate(); size: 17; font.weight: badge.now ? Font.Bold : Font.Normal; color: badge.now ? Theme.inverse : cell.inMonth ? Theme.text : Theme.muted }
                     }
                     Row { // a low cell has room only beside the number
                         visible: cell.height < 58; x: 44; anchors.verticalCenter: badge.verticalCenter; spacing: 4
-                        Repeater { model: parent.visible ? (root.marks[cell.index] || []).slice(0, 4) : []; Rectangle { required property int modelData; width: 8; height: 8; radius: 4; color: Theme.accents[modelData] } }
+                        Repeater { model: parent.visible ? (root.marks[cell.index] || []).slice(0, 4) : []; Rectangle { required property int modelData; width: 8; height: 8; color: Theme.accents[modelData] } }
                     }
                     Column {
                         visible: cell.height >= 58
                         x: 12; anchors { bottom: parent.bottom; bottomMargin: 10 } spacing: 3; width: parent.width - 24
-                        Repeater { model: (root.marks[cell.index] || []).slice(0, cell.height > 80 ? 4 : cell.height > 62 ? 2 : 1); Rectangle { required property int modelData; width: parent.width; height: 5; radius: 2.5; color: Theme.accents[modelData] } }
+                        Repeater { model: (root.marks[cell.index] || []).slice(0, cell.height > 80 ? 4 : cell.height > 62 ? 2 : 1); Rectangle { required property int modelData; width: parent.width; height: 5; color: Theme.accents[modelData] } }
                     }
                     TapHandler { id: tap; gesturePolicy: TapHandler.DragThreshold; onTapped: root.editing ? root.set({ date: cell.name }) || (root.day = cell.name) : cell.inMonth ? root.day = cell.name : root.go(cell.name) }
                     Accessible.role: Accessible.Button
@@ -125,12 +125,12 @@ AppWindow {
         id: pane
         x: root.wide ? monthView.x + monthView.width + 14 : 14; y: root.wide ? 0 : monthView.height + 10
         width: parent.width - x - 14; height: parent.height - y - 14
-        radius: Theme.radius + 4; color: Theme.surface; clip: true
+        color: Theme.surface; clip: true
         // The day.
         Item {
             anchors.fill: parent
             visible: root.editing === null
-            Label { id: dayTitle; x: 20; y: 12; height: 40; width: parent.width - 40; text: root.date(root.day).toLocaleDateString(Qt.locale(), "dddd, d MMMM"); font { pixelSize: Theme.title; weight: Font.DemiBold } }
+            Label { id: dayTitle; x: 20; y: 12; height: 40; width: parent.width - 40; text: root.date(root.day).toLocaleDateString(Qt.locale(), "dddd, d MMMM"); size: Theme.title; font.weight: Font.Bold }
             Label { id: trouble; x: 20; anchors.top: dayTitle.bottom; width: parent.width - 40; visible: text; height: visible ? implicitHeight + 10 : 0; wrapMode: Text.Wrap; text: Calendar.problem; color: Theme.danger }
             ListView {
                 id: list
@@ -139,20 +139,20 @@ AppWindow {
                 delegate: Rectangle {
                     id: event
                     required property var modelData
-                    width: list.width; height: texts.height + 24; radius: Theme.radius; color: press.pressed ? Theme.pressed : Theme.surface
+                    width: list.width; height: texts.height + 24; color: press.pressed ? Theme.pressed : Theme.surface
                     TapHandler { id: press; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.edit(event.modelData) }
-                    Rectangle { x: 8; y: 10; width: 5; height: parent.height - 20; radius: 2.5; color: Theme.accents[event.modelData.colour] }
+                    Rectangle { x: 8; y: 10; width: 5; height: parent.height - 20; color: Theme.accents[event.modelData.colour] }
                     Column {
                         id: texts
                         x: 26; y: 12; width: parent.width - 40; spacing: 3
-                        Label { width: parent.width; text: event.modelData.title; font.weight: Font.DemiBold; wrapMode: Text.Wrap; maximumLineCount: 3 }
+                        Label { width: parent.width; text: event.modelData.title; font.weight: Font.Bold; wrapMode: Text.Wrap; maximumLineCount: 3 }
                         Row {
                             spacing: 6
-                            Label { color: Theme.muted; font.pixelSize: 14; text: event.modelData.allDay ? (event.modelData.days > 1 ? qsTr("%1 days").arg(event.modelData.days) : qsTr("All day")) : Theme.time(event.modelData.start) + (event.modelData.end !== event.modelData.start ? " – " + Theme.time(event.modelData.end) : "") }
+                            Label { color: Theme.muted; size: 14; text: event.modelData.allDay ? (event.modelData.days > 1 ? qsTr("%1 days").arg(event.modelData.days) : qsTr("All day")) : Theme.time(event.modelData.start) + (event.modelData.end !== event.modelData.start ? " – " + Theme.time(event.modelData.end) : "") }
                             Glyph { visible: event.modelData.repeat !== ""; name: "repeat"; size: 15; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
                             Glyph { visible: event.modelData.remind >= 0; name: "bell"; size: 15; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
                         }
-                        Label { width: parent.width; visible: text; text: event.modelData.notes; color: Theme.muted; font.pixelSize: 14; wrapMode: Text.Wrap; maximumLineCount: 3 }
+                        Label { width: parent.width; visible: text; text: event.modelData.notes; color: Theme.muted; size: 14; wrapMode: Text.Wrap; maximumLineCount: 3 }
                     }
                 }
             }
@@ -178,7 +178,7 @@ AppWindow {
                             id: swatch
                             required property int index
                             required property string modelData
-                            width: 40; height: 40; radius: 20; color: modelData; border { width: form.e.colour === index ? 4 : 0; color: Theme.text }
+                            width: 40; height: 40; color: modelData; border { width: form.e.colour === index ? 4 : 0; color: Theme.text }
                             TapHandler { margin: 5; onTapped: root.set({ colour: swatch.index }) }
                         }
                     }
@@ -188,7 +188,7 @@ AppWindow {
                     Column {
                         width: parent.width
                         Label { width: parent.width; text: root.date(form.e.date).toLocaleDateString(Qt.locale(), "dddd, d MMMM yyyy") }
-                        Label { width: parent.width; text: qsTr("Tap another day in the month to move it."); color: Theme.muted; font.pixelSize: Theme.small }
+                        Label { width: parent.width; text: qsTr("Tap another day in the month to move it."); color: Theme.muted; size: Theme.small }
                     }
                 }
                 Item {

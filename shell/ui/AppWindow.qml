@@ -29,10 +29,11 @@ Window {
             }
             Label {
                 anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: root.canGoBack ? 66 : 22; right: actions.left; rightMargin: 12 }
-                text: root.title; font { pixelSize: Theme.title; weight: Font.DemiBold }
+                text: root.title; size: Theme.title; font.weight: Font.Bold
             }
             Row { id: actions; spacing: 8; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } }
         }
+        Rectangle { y: 56; width: parent.width; height: 1; color: Theme.line }
         Item { id: body; anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: parent.bottom } }
     }
 }

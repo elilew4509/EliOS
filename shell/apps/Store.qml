@@ -12,7 +12,7 @@ AppWindow {
         model: Catalogue.list
         header: Column {
             width: list.width; bottomPadding: 10; spacing: 8
-            Label { width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: Theme.small; text: qsTr("From Alpine Linux. Every app runs in a sandbox: it can't see your files or other apps unless you allow it in Settings.") }
+            Label { width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; size: Theme.small; text: qsTr("From Alpine Linux. Every app runs in a sandbox: it can't see your files or other apps unless you allow it in Settings.") }
             Label { width: parent.width; visible: text; wrapMode: Text.Wrap; color: Theme.danger; text: Catalogue.error }
         }
         delegate: Row2 {
