@@ -239,11 +239,12 @@ p = subprocess.Popen(["/usr/libexec/elios/pages"], stdin=subprocess.PIPE, stdout
 t = time.time(); p.stdout.readline(); print("open", round((time.time() - t) * 1000))
 t = time.time()
 for n in range(5):
-    p.stdin.write(b"render %d 1800 0 0 0 0 0\\n" % n); p.stdin.flush()
+    p.stdin.write(b"render %d 1800 0 0 0 0\\n" % n); p.stdin.flush()
     w, h = map(int, p.stdout.readline().split()[1:]); p.stdout.read(w * h * 4)
 print("page", round((time.time() - t) * 200), "ms")
 P
 python3 /tmp/pace.py""")
+    assert " ms" in times, times
     print(times.replace("\n", " "), end="  ")
     app = running("elios-reader").strip()
     print("own memory", [int(line.split()[1]) // 1024 for line in ssh(f"cat /proc/{app}/smaps_rollup /proc/{pid}/smaps_rollup | grep Private_Dirty").splitlines()], "MB", end="  ")

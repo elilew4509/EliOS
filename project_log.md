@@ -388,3 +388,28 @@ then 8 of 8 on the installed release. The whole rehearsal was not repeated after
 Endurance, 30 minutes, 260 rounds with the new apps in turn: shell +100 kB per 100 rounds (its readings swing by 250 kB), compositor +6 kB, no
 files left open. 3,925 damaged PDFs through Reader's helper: no crash, none took longer than 0.1 s.
 Its `root.blocks.zst` begins with sha256 2a164d7f.
+
+### D52. The phosphor look, and the way back
+The owner asked for an interface like a phosphor terminal, in characters, still worked by touch, with the old one kept to fall back on.
+
+- **The way back.** The project is a git repository now. The tag `gui-classic` (and the branch `main`) is everything as it was in the release of D51;
+  that release is also kept in `out/release-classic`, ready to install. The new look is on the branch `phosphor`.
+  Back to the old one: `git switch main`. Settings carry over in both directions: the new look has its own keys.
+- **Only the paint changed.** Every position and size to touch is as before, so the tests by touch still say something. They passed after
+  changes to their colours, and to one tap that had been at the edge of a tab.
+- **One colour.** `ui/Theme.qml` mixes everything from two: the ground and the glow. Four phosphors: green (P1), amber (P3), white (P4) and ice.
+  "Dark letters" turns it round for sunlight. Exceptions: red for what can't be undone, the colours of the user's own calendar events,
+  and photos, sketches and PDFs, which are the user's. Reader's moon button shows pages in the screen's colours.
+- **A font of our own.** Terminal fonts are either bitmaps, too fine at 264 dots an inch, or too wide for the layouts. `tools/font` draws Terminus Font
+  as outlines in which a dot is 2x2 pixels, one family for each of nine heights, so every text has the same dots. OFL; another name, as that asks.
+  Inter is no longer in the image.
+- **Characters.** Icons are pictures of 10x5 characters (`ui/Art.qml`); icons of other apps and album covers become dots of the one colour.
+  Buttons are in brackets, chosen things are turned round, frames carry their names, levels are rows of blocks, the time is built of blocks.
+- **No flicker, no moving scan lines, no blur.** They would redraw the whole screen all the time, on a CPU and a battery from 2013. The lines on the
+  home screen are a still pattern.
+- **The rest follows.** The terminal gets font and colours when it starts, unless the user has a `foot.ini`; GTK apps get a style sheet through the sandbox.
+- Found on the way: a colour called `onAccent` was always black, because QML takes `on...` for a signal handler. On black glass nobody could see it.
+
+Checked: 34 shell tests on the PC, one of them for the terminal's colours and one that words on filled places can be read; all tests on the virtual
+iPad (219 MB in use with the home screen, 222 before). Processor time against the old look, same touches, twice each: shell start 190 ms (was 240),
+control center 18-20 (13-15), eight pages of Settings 83-87 (60-63), the rest alike. No release was made of it: first the owner should say whether it stays.
