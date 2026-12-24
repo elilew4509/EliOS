@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Keeps the session running. If it keeps failing, gives the screen back to the text console,
+# with Orchard's buttons and touch keyboard, so that the iPad stays usable and repairable.
+SESSION=${SESSION:-/usr/libexec/elios/session}
+child=
+trap 'trap - TERM; [ -n "$child" ] && kill -TERM -- "-$child" 2>/dev/null; wait; exit 0' TERM INT
+
+i=0; while [ $i -lt 100 ] && ! ls /dev/dri/card* >/dev/null 2>&1; do sleep 0.2; i=$((i + 1)); done
+chvt 7 2>/dev/null
+
+# A branch of the control groups for the session. The shell makes a group in "apps" for each app in the sandbox and
+# limits it (Applications::confine); what all of them may take together is set here, by root.
+G=/sys/fs/cgroup/elios
+total=$(awk '/^MemTotal/ { printf "%.0f", $2 * 1024 }' /proc/meminfo)
+if [ -e /sys/fs/cgroup/cgroup.controllers ] && mkdir -p $G; then
+    set_() { echo "$2" > "$G/$1" || echo "cgroup: no $1"; }
+    for c in memory pids cpu; do echo +$c > /sys/fs/cgroup/cgroup.subtree_control; set_ cgroup.subtree_control +$c; done
+    mkdir -p $G/session $G/apps
+    for c in memory pids; do set_ apps/cgroup.subtree_control +$c; done
+    set_ apps/memory.max $((total / 100 * 65))
+    set_ apps/memory.swap.max $((total / 100 * 50))
+    set_ session/cpu.weight 400   # four times what all these apps get, when both want the processor
+    chown tablet $G $G/cgroup.procs $G/session/cgroup.procs $G/apps $G/apps/cgroup.procs
+fi 2>&1
+
+failures=0
+while [ $failures -lt 5 ]; do
+    started=$(cut -d. -f1 /proc/uptime)
+    setsid sh -c 'echo $$ > "$0/session/cgroup.procs"; exec su -s "$1" tablet' $G "$SESSION" 2>&1 &
+    child=$!
+    wait $child
+    status=$?
+    kill -TERM -- "-$child" 2>/dev/null   # what the session left behind
+    child=
+    # The apps have lost their screen. What is still there after a moment has no use any more.
+    sleep 0.5; [ -e $G/cgroup.kill ] && echo 1 > $G/cgroup.kill
+    ran=$(($(cut -d. -f1 /proc/uptime) - started))
+    echo "session ended after $ran s with status $status"
+    if [ $ran -ge 60 ]; then failures=0; else failures=$((failures + 1)); fi
+    for light in /sys/class/backlight/*/bl_power; do [ -e "$light" ] && echo 0 > "$light"; done
+    sleep $failures
+done
+
+echo "the session failed $failures times in a row; showing the console"
+chvt 1 2>/dev/null
+printf '\n\nEliOS could not start its screen. Log in here, or over USB: ssh tablet@172.16.42.1\nLog: /run/elios.log   Try again: doas rc-service elios restart\n\n' > /dev/tty1
+for service in orchard-buttons orchard-keyboard; do
+    [ -e /etc/init.d/$service ] && rc-service $service start
+done
+sleep 2147483647 & wait

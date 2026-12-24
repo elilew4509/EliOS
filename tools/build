@@ -1,0 +1,20 @@
+#!/bin/bash
+# Build EliOS.   tools/build          for this PC, fast, for tests and tools/try
+#                tools/build arm64    for the iPad, fully optimized, installed into .work/install-arm64
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+case "${1:-pc}" in
+pc)
+    [ -f "$WORK/build-pc/build.ninja" ] ||
+        in_devroot meson setup /work/build-pc /src -Db_lto=false -Doptimization=1 > /dev/null
+    in_devroot ninja -C /work/build-pc ;;
+arm64)
+    # Meson prefers the Qt tools beside the target's Qt, which are arm64 programs. Hide them, so
+    # that it takes this PC's from the cross file. Both roots have the same Qt version.
+    BWRAP_EXTRA=(--tmpfs /work/sysroot/usr/lib/qt6/libexec)
+    [ -f "$WORK/build-arm64/build.ninja" ] ||
+        in_devroot meson setup /work/build-arm64 /src --cross-file /src/tools/cross-arm64.ini --prefix /usr -Doptimization=2
+    in_devroot sh -c 'export QT_RCC_SOURCE_DATE_OVERRIDE=1 # no times inside: two builds must be equal (tools/twice)
+        ninja -C /work/build-arm64 && rm -rf /work/install-arm64 && DESTDIR=/work/install-arm64 meson install -C /work/build-arm64 --no-rebuild --quiet' ;;
+*) echo "usage: tools/build [pc|arm64]" >&2; exit 2 ;;
+esac

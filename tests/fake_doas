@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Stands in for doas in tests/shellenv.py: -n PROGRAM ARGUMENTS. Nothing here has or needs root rights.
+root=$ELIOS_SYSROOT
+case "$2" in
+/usr/libexec/elios/pin)
+    ELIOS_PIN_DIR=$root/etc/elios exec "$PIN_TEST" "$3" ;;
+/usr/libexec/elios/apps)
+    echo '(1/2) Installing a (1-r0)'; sleep 0.6
+    [ "$4" = chess ] && { echo 'ERROR: no route'; exit 1; }
+    sed '/^gnome-mines$/d' "$root/etc/apk/world" > "$root/w"
+    [ "$3" = install ] && echo gnome-mines >> "$root/w"
+    mv "$root/w" "$root/etc/apk/world" ;;
+*) echo "$@" >> "$ELIOS_HOME/doas.log" ;;
+esac

@@ -1,0 +1,4 @@
+# Build roots, downloads and build output. Recreate with tools/setup.
+/.work/
+/out/
+__pycache__/

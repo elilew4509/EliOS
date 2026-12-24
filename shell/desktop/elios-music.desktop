@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Music
+Exec=elios-music %f
+MimeType=audio/mpeg;audio/mp4;audio/x-m4a;audio/x-m4b;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/x-opus+ogg;audio/x-wav;audio/vnd.wave;audio/wav;audio/x-aiff;
+Icon=elios-music
+Keywords=song;album;audio;sound;player;

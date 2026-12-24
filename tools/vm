@@ -1,0 +1,44 @@
+#!/bin/bash
+# A virtual iPad: EliOS's real root archive on an emulated arm64 machine with 1 GB of RAM, a
+# 1536 x 2048 screen and a multitouch panel. It is slow (no hardware virtualization) and has
+# none of the iPad's own hardware: it tests the system and the session, not the drivers.
+#   tools/vm disk       make the disk from out/elios-rootfs.tar.gz
+#   tools/vm run        start it; the screen is in a VNC viewer at 127.0.0.1:5907
+#   tools/vm ssh ...    a shell, or a command, in it (root: tools/vm ssh doas vm-root COMMAND)
+#   tools/vm online     let it reach the internet, as over Wi-Fi (the image itself only knows the USB cable)
+#   tools/vm stop       switch it off at once
+# ELIOS_VM=1 (2, ...) in the environment means another machine beside the first, with its own ports.
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+n=${ELIOS_VM:-0}; id=${n#0}  # the first machine's files have no number
+case "${1:-}" in
+disk)
+    mkdir -p "$WORK/vm"
+    if [ ! -d "$WORK/vm/k/boot" ]; then
+        (BWRAP_EXTRA=(--uid 1000 --gid 1000)
+         in_devroot apk fetch --root /work/sysroot --arch aarch64 --no-cache -o /work/vm linux-lts busybox-static)
+        mkdir -p "$WORK/vm/k"; tar -xzf "$WORK"/vm/linux-lts-*.apk -C "$WORK/vm/k" 2>/dev/null
+    fi
+    BWRAP_EXTRA=(--setenv ELIOS_VM_ENV "${ELIOS_VM_ENV:-}")
+    in_devroot sh /src/tools/vm.sh ;;
+run)
+    shift
+    in_devroot qemu-system-aarch64 -name elios-vm -machine virt -cpu cortex-a57 -accel tcg,thread=multi -smp 2 -m 1024 \
+        -kernel /work/vm/k/boot/vmlinuz-lts -initrd /work/vm/initramfs.gz \
+        -append "root=${ELIOS_VM_ROOT:-/dev/vda} rw console=ttyAMA0 quiet loglevel=4" \
+        -drive file=/work/vm/${ELIOS_VM_DISK:-disk.img},format=raw,if=none,id=d -device virtio-blk-pci,drive=d \
+        -netdev user,id=n,net=172.16.42.0/24,host=172.16.42.2,dns=172.16.42.4,hostfwd=tcp:127.0.0.1:$((2207 + n))-172.16.42.1:22 \
+        -device virtio-net-pci,netdev=n,romfile= \
+        -device virtio-gpu-pci,xres=1536,yres=2048 -device virtio-multitouch-pci -device virtio-rng-pci \
+        -qmp unix:/work/vm/qmp$id.sock,server=on,wait=off -serial file:/work/vm/serial$id.log \
+        -display none -vnc 127.0.0.1:$((7 + n)) "$@" ;;
+ssh)
+    shift
+    exec ssh -q -i "$WORK/vm/key" -p $((2207 + n)) -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+        -o ConnectTimeout=5 tablet@127.0.0.1 "$@" ;;
+online)
+    # .4 lies outside the cable's /30 network, whose .3 is the broadcast address.
+    exec "$0" ssh "doas -n /usr/bin/vm-root 'ip route replace 172.16.42.4 dev usb0; ip route replace default via 172.16.42.2; echo nameserver 172.16.42.4 > /etc/resolv.conf'" ;;
+stop) exec python3 "$(dirname "$0")/vmctl.py" quit ;;
+*) sed -n '2,11s/^# \?//p' "$0"; exit 2 ;;
+esac

@@ -1,0 +1,20 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-2.0-or-later
+description="Tell Orchard's installer that the system is up"
+depend() { after elios elios-ssh elios-usb; }
+# In the background, and with patience: the first start is slow, and nothing else has to wait for it.
+start() {
+    ebegin "Waiting for the EliOS session in the background"
+    (
+        i=0
+        while [ $i -lt 600 ]; do
+            for socket in /run/user/1000/elios-*.sock; do
+                [ -S "$socket" ] && { cut -d' ' -f1 /proc/uptime > /run/orchard-ready; exit; }
+            done
+            sleep 0.5; i=$((i + 1))
+        done
+        echo "The session did not start within five minutes" >> /run/elios.log
+    ) < /dev/null > /dev/null 2>&1 &
+    eend 0
+}
+stop() { rm -f /run/orchard-ready; }

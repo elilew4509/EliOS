@@ -1,0 +1,24 @@
+#!/bin/bash
+# Make out/elios-rootfs.tar.gz, the arm64 root that Orchard's image tools take, from Alpine's
+# packages (system/packages), system/overlay and tools/build arm64. No root rights needed.
+#   tools/image            reuse the packages installed before, if system/packages is unchanged
+#   tools/image --fresh    install the newest packages again
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+R=$WORK/rootfs
+if [ "${1:-}" = --fresh ] || ! cmp -s "$ELIOS_TOP/system/packages" "$R.packages"; then
+    rm -rf "$R" "$R.packages"; mkdir -p "$R/etc/apk" "$WORK/apk-cache"
+    cp -r "$SYSROOT/etc/apk/keys" "$SYSROOT/etc/apk/repositories" "$R/etc/apk/"
+    # apk refuses a user-mode database as uid 0. Scripts are for tools/image.py to replace.
+    install() (
+     BWRAP_EXTRA=(--uid 1000 --gid 1000)
+     in_devroot apk add --usermode --root /work/rootfs --arch aarch64 --initdb --cache-dir /work/apk-cache \
+        --no-progress --no-scripts $(sed 's/#.*//' "$ELIOS_TOP/system/packages") > "$WORK/rootfs.log" 2>&1
+    )
+    # Twice: one lost download must not end it. The second run only fetches what is missing.
+    install || install || { tail -20 "$WORK/rootfs.log"; exit 1; }
+    cp "$ELIOS_TOP/system/packages" "$R.packages"
+fi
+version=$(sed -n "s/^ *version: '\([^']*\)'.*/\1/p" "$ELIOS_TOP/meson.build" | head -1)
+in_devroot python3 tools/image.py --rootfs /work/rootfs --elios /work/install-arm64 \
+    --output /src/out/elios-rootfs.tar.gz --version "$version" --run "qemu-aarch64 -L /work/rootfs"

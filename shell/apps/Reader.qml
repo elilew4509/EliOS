@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+import QtQuick
+import EliOS.Ui
+import EliOS.System
+// PDFs: those in Documents and Downloads, and one at a time, its pages below each other. Only the
+// pages on the screen are in memory. Started with a file, it shows that one.
+AppWindow {
+    id: root
+    readonly property bool reading: Document.state !== ""
+    readonly property bool opened: Document.state === "open"
+    readonly property string name: Document.file.split("/").pop().replace(/\.pdf$/i, "")
+    property var library: Arguments[0] ? [] : Document.library()
+    property bool looking: false     // for a text
+    property bool night: false
+    property int match: -1
+    title: !reading ? qsTr("Reader") : looking ? "" : name
+    canGoBack: looking || (reading && !Arguments[0])
+    onBack: () => {
+        if (side.visible) { side.visible = false; return true; }
+        if (looking) { stopLooking(); return true; }
+        if (!canGoBack) return false;
+        leave(); return true;
+    }
+    onActiveChanged: if (!active) keep(); else if (!reading) library = Document.library()
+    onClosing: keep()
+    Component.onCompleted: if (Arguments[0]) Document.open(Arguments[0])
+    actions: [
+        Field {
+            id: words
+            visible: root.looking; width: Math.min(420, root.width - 330); placeholder: qsTr("Search in this document"); color: Theme.surface
+            onAccepted: { input.focus = false; root.match = -1; Document.search(text); }
+        },
+        Label { visible: root.looking; height: Theme.touch; color: Theme.muted; text: Document.found.length ? (root.match + 1) + " / " + Document.found.length + (Document.searching ? "+" : "") : Document.searching ? qsTr("Searching") : words.text && !words.input.activeFocus ? qsTr("None") : "" },
+        PushButton { visible: root.looking; enabled: Document.found.length > 0; glyph: "back"; onClicked: root.go(root.match - 1) },
+        PushButton { visible: root.looking; enabled: Document.found.length > 0; glyph: "chevron-right"; onClicked: root.go(root.match + 1) },
+        Label { visible: root.opened && !root.looking; height: Theme.touch; color: Theme.muted; text: qsTr("%1 of %2").arg(view.page + 1).arg(view.count) },
+        PushButton { visible: root.opened && !root.looking; glyph: "search"; onClicked: { root.looking = true; words.input.forceActiveFocus(); } },
+        PushButton { visible: root.opened && !root.looking; glyph: root.night ? "sun" : "moon"; onClicked: root.night = !root.night },
+        PushButton { visible: root.opened && !root.looking; glyph: "contents"; onClicked: side.visible = !side.visible }
+    ]
+    function keep() { if (opened) Document.remember(view.page); }
+    function leave() { keep(); side.visible = false; Document.close(); library = Document.library(); }
+    function stopLooking() { looking = false; words.text = ""; match = -1; Document.search(""); }
+    function go(index) {
+        const n = Document.found.length;
+        match = (index % n + n) % n;
+        const f = Document.found[match];
+        view.show(f.page, f.y - 0.1);
+    }
+    Connections {
+        target: Document
+        function onChanged() { if (root.opened && !view.count) view.arrange(); else if (!root.reading) view.clear(); }
+        function onSearched() { // to the first one from here on
+            if (root.match < 0 && Document.found.length) {
+                const at = Document.found.findIndex(f => f.page >= view.page);
+                if (at >= 0 || !Document.searching) root.go(Math.max(0, at));
+            }
+        }
+        function onLinks(page, links) {
+            const l = links.find(l => view.touched.x >= l.x - 0.01 && view.touched.x <= l.x + l.w + 0.01 && view.touched.y >= l.y - 0.005 && view.touched.y <= l.y + l.h + 0.005);
+            if (l && page === view.touchedPage) view.show(l.page, 0);
+        }
+    }
+
+    // The shelf.
+    GridView {
+        id: shelf
+        readonly property int columns: Math.max(3, Math.round(width / 170))
+        anchors { fill: parent; leftMargin: 16; rightMargin: 4 }
+        visible: !root.reading
+        clip: true; cacheBuffer: 0; cellWidth: Math.floor(width / columns); cellHeight: Math.floor((cellWidth - 14) * 1.35) + 58
+        model: root.library
+        delegate: Item {
+            id: book
+            required property var modelData
+            width: shelf.cellWidth; height: shelf.cellHeight
+            Rectangle {
+                id: front
+                width: parent.width - 14; height: Math.floor(width * 1.35); color: picture.shown ? "#ffffff" : Theme.surface
+                Glyph { anchors.centerIn: parent; visible: !picture.shown; name: "book"; size: 40; color: Theme.muted }
+                Image {
+                    id: picture
+                    readonly property bool shown: status === Image.Ready && implicitWidth > 1 // a dot stands for none
+                    anchors.fill: parent; clip: true; cache: false; asynchronous: true; fillMode: Image.PreserveAspectCrop; verticalAlignment: Image.AlignTop
+                    sourceSize.width: Math.round(front.width * Screen.devicePixelRatio)
+                    source: "image://page/cover/" + encodeURIComponent(book.modelData.path)
+                }
+                Rectangle { visible: book.modelData.pages > 1; y: parent.height - 5; height: 5; width: Math.round(parent.width * (book.modelData.page + 1) / book.modelData.pages); color: Theme.accent }
+                Rectangle { anchors.fill: parent; visible: press.pressed; color: "transparent"; border { width: 4; color: Theme.accent } }
+            }
+            Label { y: front.height + 7; width: front.width; height: 40; verticalAlignment: Text.AlignTop; text: book.modelData.name; font.pixelSize: 14; wrapMode: Text.Wrap; maximumLineCount: 2 }
+            TapHandler { id: press; gesturePolicy: TapHandler.DragThreshold; onTapped: Document.open(book.modelData.path) }
+            Accessible.role: Accessible.Button
+            Accessible.name: modelData.name
+        }
+    }
+    Empty { visible: !root.reading && !root.library.length; glyph: "book"; title: qsTr("Nothing to read yet"); detail: qsTr("PDFs in Documents and Downloads show up here.") }
+    Empty { visible: Document.state === "broken"; glyph: "book"; title: qsTr("This document can't be opened"); detail: qsTr("It is damaged, or not a PDF.") }
+    Column {
+        visible: Document.state === "locked"
+        anchors.horizontalCenter: parent.horizontalCenter; y: 60; width: 340; spacing: 14
+        Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: qsTr("This document has a password"); font { pixelSize: Theme.title; weight: Font.DemiBold } }
+        Field { id: password; width: parent.width; secret: true; color: Theme.surface; placeholder: qsTr("Password"); onAccepted: { Document.unlock(text); text = ""; } }
+        Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: Document.wrong ? qsTr("That is not the password.") : " "; color: Theme.danger }
+        PushButton { width: parent.width; primary: true; text: qsTr("Open"); onClicked: { Document.unlock(password.text); password.text = ""; } }
+    }
+
+    // The pages. Their places are known from the start, so any page can be jumped to at once.
+    Flickable {
+        id: view
+        readonly property int count: tops.length ? tops.length - 1 : 0
+        property var tops: []            // of each page, at zoom 1 and without the gaps
+        property real zoom: 1
+        property real pinched: 1         // while two fingers are on it, the picture is only stretched
+        readonly property real paper: Math.min(width, 900)
+        readonly property real sheet: Math.round(paper * zoom)
+        readonly property int gap: 10
+        readonly property int page: count ? at(contentY + height * 0.4) : 0
+        property point touched
+        property int touchedPage: -1
+        anchors.fill: parent
+        visible: root.opened
+        clip: true; boundsBehavior: Flickable.StopAtBounds; interactive: !pinch.active
+        contentWidth: Math.max(width, sheet); contentHeight: count ? tops[count] * sheet + count * gap : 0
+        function topOf(p) { return tops[p] * sheet + p * gap; }
+        function at(y) { // the page there
+            let a = 0, b = count - 1;
+            while (a < b) { const m = (a + b + 1) >> 1; if (topOf(m) <= y) a = m; else b = m - 1; }
+            return a;
+        }
+        function arrange() {
+            const t = [0];
+            for (const s of Document.shapes) t.push(t[t.length - 1] + s);
+            zoom = 1; tops = t; contentX = 0;
+            show(Math.min(Document.remembered(Document.file), t.length - 2), 0);
+        }
+        function clear() { tops = []; contentY = 0; }
+        function show(p, part) { contentY = Math.max(0, Math.min(contentHeight - height, topOf(p) + Math.max(0, part) * (tops[p + 1] - tops[p]) * sheet)); }
+        function zoomTo(z, x, y) { // what is at x, y in the window stays there
+            z = Math.max(1, Math.min(4, z));
+            const p = at(contentY + y), inside = (contentY + y - topOf(p)) / sheet, across = (contentX + x - Math.max(0, (width - sheet) / 2)) / sheet;
+            zoom = z;
+            contentX = Math.max(0, Math.min(contentWidth - width, across * sheet + Math.max(0, (width - sheet) / 2) - x));
+            contentY = Math.max(0, Math.min(contentHeight - height, topOf(p) + inside * sheet - y));
+        }
+        onWidthChanged: if (count) { const p = page; Qt.callLater(() => view.show(p, 0)); }
+        onContentYChanged: settled.restart()
+        onContentXChanged: settled.restart()
+        onZoomChanged: settled.restart()
+        Timer { id: settled; interval: 250; onTriggered: { view.keepPatch(); keeper.restart(); } }
+        Timer { id: keeper; interval: 3000; onTriggered: root.keep() }
+        // Zoomed in, what is on the screen is drawn again, sharp, once it stands still.
+        property var patch: null
+        function keepPatch() {
+            if (zoom === 1) { patch = null; return; }
+            const list = [];
+            const d = Screen.devicePixelRatio, full = Math.round(sheet * d), left = Math.max(0, (width - sheet) / 2);
+            for (let p = at(contentY); p < count && topOf(p) < contentY + height; p++) {
+                const x = Math.max(0, Math.floor((contentX - left) * d)), y = Math.max(0, Math.floor((contentY - topOf(p)) * d));
+                const w = Math.min(full, Math.ceil((contentX - left + width) * d)) - x, h = Math.min(Math.ceil((tops[p + 1] - tops[p]) * full), Math.ceil((contentY + height - topOf(p)) * d)) - y;
+                if (w > 0 && h > 0) list.push({ page: p, full: full, x: x, y: y, w: w, h: h });
+            }
+            patch = list;
+        }
+
+        Repeater {
+            model: 5 // as many as are ever on the screen; each takes every fifth page
+            Rectangle {
+                id: leaf
+                required property int index
+                readonly property int first: view.count ? view.at(view.contentY) : 0
+                readonly property int page: first + ((index - first) % 5 + 5) % 5
+                readonly property bool there: page < view.count
+                readonly property bool near: there && y < view.contentY + view.height + 200 && y + height > view.contentY - 200
+                readonly property var sharp: view.patch ? view.patch.find(p => p.page === page && p.full === Math.round(view.sheet * Screen.devicePixelRatio)) : undefined
+                visible: near
+                x: Math.max(0, Math.round((view.width - view.sheet) / 2)); y: there ? Math.round(view.topOf(page)) : 0
+                width: view.sheet; height: there ? Math.round((view.tops[page + 1] - view.tops[page]) * view.sheet) : 0
+                color: root.night ? "#161616" : "#ffffff"
+                Image {
+                    id: whole
+                    anchors.fill: parent; cache: false; asynchronous: true; fillMode: Image.Stretch; retainWhileLoading: false
+                    source: leaf.near ? "image://page/" + leaf.page + "/" + Math.round(view.paper * Screen.devicePixelRatio) + "/" + (root.night ? 1 : 0) : ""
+                }
+                Image {
+                    readonly property var part: leaf.sharp
+                    visible: part !== undefined && status === Image.Ready
+                    x: part ? part.x / Screen.devicePixelRatio : 0; y: part ? part.y / Screen.devicePixelRatio : 0
+                    width: part ? part.w / Screen.devicePixelRatio : 0; height: part ? part.h / Screen.devicePixelRatio : 0
+                    cache: false; asynchronous: true
+                    source: part ? ["image://page", leaf.page, part.full, root.night ? 1 : 0, part.x, part.y, part.w, part.h].join("/") : ""
+                }
+                Label { anchors.centerIn: parent; visible: whole.status === Image.Ready && whole.implicitWidth <= 1; text: qsTr("This page can't be shown."); color: "#777777" }
+                Repeater {
+                    model: root.looking && leaf.near ? Document.found.map((f, i) => ({ f: f, i: i })).filter(o => o.f.page === leaf.page) : []
+                    Rectangle {
+                        required property var modelData
+                        x: modelData.f.x * leaf.width - 2; y: modelData.f.y * leaf.height - 2; width: modelData.f.w * leaf.width + 4; height: modelData.f.h * leaf.height + 4
+                        color: "transparent"; radius: 3; border { width: modelData.i === root.match ? 3 : 1; color: Theme.accent }
+                    }
+                }
+            }
+        }
+        TapHandler {
+            onSingleTapped: point => {
+                const x = point.position.x, y = point.position.y, p = view.at(y);
+                view.touchedPage = p;
+                view.touched = Qt.point((x - Math.max(0, (view.width - view.sheet) / 2)) / view.sheet, (y - view.topOf(p)) / ((view.tops[p + 1] - view.tops[p]) * view.sheet));
+                Document.askLinks(p);
+            }
+            onDoubleTapped: point => view.zoomTo(view.zoom > 1 ? 1 : 2, point.position.x - view.contentX, point.position.y - view.contentY)
+        }
+    }
+    PinchHandler {
+        id: pinch
+        parent: view.parent; enabled: root.opened; target: null
+        property real from: 1
+        onActiveChanged: if (active) from = view.zoom
+        onActiveScaleChanged: if (active) view.zoomTo(from * activeScale, centroid.position.x, centroid.position.y)
+    }
+
+    // Contents, and any page by its number.
+    Rectangle {
+        id: side
+        visible: false
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        width: Math.min(parent.width, 380); color: Theme.surface
+        onVisibleChanged: if (!visible) number.input.focus = false
+        MouseArea { anchors.fill: parent }
+        Field { id: number; x: 16; y: 12; width: parent.width - 110; placeholder: qsTr("Go to page"); input.inputMethodHints: Qt.ImhDigitsOnly; input.validator: IntValidator { bottom: 1; top: Math.max(1, view.count) } onAccepted: side.jump() }
+        PushButton { anchors { right: parent.right; rightMargin: 16 } y: 12; text: qsTr("Go"); primary: true; onClicked: side.jump() }
+        function jump() { const p = parseInt(number.text); if (p >= 1 && p <= view.count) { view.show(p - 1, 0); number.text = ""; visible = false; } }
+        ListView {
+            id: chapters
+            anchors { fill: parent; topMargin: 72; leftMargin: 8; rightMargin: 8 }
+            clip: true; model: side.visible ? Document.outline : []
+            delegate: Rectangle {
+                id: chapter
+                required property var modelData
+                width: chapters.width; height: 48; radius: Theme.radius; color: tap.pressed ? Theme.pressed : Theme.surface
+                Label { x: 14 + 18 * chapter.modelData.level; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - 56; text: chapter.modelData.title; font.weight: chapter.modelData.level ? Font.Normal : Font.DemiBold }
+                Label { anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: chapter.modelData.page >= 0 ? chapter.modelData.page + 1 : ""; color: Theme.muted; font.pixelSize: 14 }
+                TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: if (chapter.modelData.page >= 0) { view.show(chapter.modelData.page, 0); side.visible = false; } }
+            }
+        }
+        Label { visible: !chapters.count; anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 110 } text: qsTr("This document has no table of contents."); color: Theme.muted }
+    }
+}

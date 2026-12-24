@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Stands in for usr/libexec/elios/headphones and for wpctl in tests/shellenv.py, by the name it is started with.
+log=$ELIOS_HOME/sound.log
+case "${0##*/}" in
+headphones)
+    echo "server on" >> "$log"
+    touch "$ELIOS_HOME/server"
+    gdbus call --system -d org.bluez -o /org/bluez/hci0 -m org.freedesktop.DBus.Properties.Set org.bluez.Adapter1 UUIDs \
+        "<['0000110a-0000-1000-8000-00805f9b34fb']>" > /dev/null
+    echo $$ > "$ELIOS_HOME/server"
+    cat > /dev/null
+    rm "$ELIOS_HOME/server"
+    echo "server off" >> "$log" ;;
+wpctl)
+    [ -e "$ELIOS_HOME/server" ] || exit 3
+    if [ "$1" = get-volume ]; then
+        echo "Volume: $(cat "$ELIOS_HOME/device-volume")"
+    else
+        echo "$1 $3" >> "$log"
+        # Real headphones announce their own volume when they connect; here it comes just after ours.
+        if [ -e "$ELIOS_HOME/announce" ]; then rm "$ELIOS_HOME/announce"; echo 1.00 > "$ELIOS_HOME/device-volume"; else echo "$3" > "$ELIOS_HOME/device-volume"; fi
+    fi ;;
+esac

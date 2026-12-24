@@ -1,0 +1,23 @@
+# What the EliOS root is made of. Alpine 3.24, arm64. One reason per line.
+alpine-baselayout alpine-keys alpine-release apk-tools busybox musl-utils   # the base system
+openrc busybox-openrc                 # services; BusyBox is PID 1, and has ntpd, syslogd, chpasswd
+eudev eudev-openrc kmod               # loads each device's driver, applies Orchard's udev rules
+dbus dbus-openrc                      # BlueZ, iwd and notifications
+iwd iwd-openrc openresolv             # Wi-Fi with its own DHCP
+bluez bluez-openrc                    # Bluetooth
+seatd seatd-openrc                    # display and inputs for the session, without root
+doas                                  # root for the user, by rule
+dropbear busybox-extras openssh-sftp-server   # SSH over USB (keys only), udhcpd for that link
+util-linux-misc mount umount blkid    # find partitions by PARTUUID, as Orchard writes /etc/fstab
+e2fsprogs e2fsprogs-extra dosfstools  # Orchard's installer grows the root; boot-time checks
+python3                               # Orchard's installer finishes its work inside this root with it
+alsa-lib alsa-ucm-conf alsa-utils     # sound: the speakers' route and volume
+pipewire pipewire-alsa pipewire-spa-bluez wireplumber   # Bluetooth headphones; runs only when some are paired
+tzdata ca-certificates-bundle
+wlroots0.20 qt6-qtdeclarative qt6-qtwayland qt6-qtsvg layer-shell-qt   # EliOS itself
+bubblewrap                            # the sandbox of apps that are not part of EliOS
+foot                                  # terminal
+libsndfile faad2-libs libtag                # Music's decoders and tags
+poppler-qt6                           # PDFs, for Reader's sandboxed helper
+font-liberation                       # for PDFs that count on Times, Helvetica and Courier
+font-inter font-dejavu ncurses-terminfo-base

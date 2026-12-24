@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "../shell/src/alarms.h"
+#include "../shell/src/applications.h"
+#include "../shell/src/audio.h"
+#include "../shell/src/catalogue.h"
+#include "../shell/src/headphones.h"
+#include "../shell/src/keyboard.h"
+#include <xkbcommon/xkbcommon.h>
+#include "../shell/src/config.h"
+#include "../shell/src/device.h"
+#include "../shell/src/sketchpad.h"
+#include "../shell/src/wifi.h"
+#include <QGuiApplication>
+#include <QPainter>
+#include <QTemporaryDir>
+#include <QFile>
+#include <QJSEngine>
+static int failed, checks;
+#define CHECK(c) do { checks++; if (!(c)) { failed++; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
+
+int main(int argc, char **argv)
+{
+    // Nothing here may touch the files of whoever runs it.
+    QTemporaryDir home;
+    qputenv("HOME", home.path().toUtf8());
+    qputenv("XDG_CONFIG_HOME", (home.path() + "/.config").toUtf8());
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    qputenv("TZ", "Europe/Berlin");
+    QGuiApplication app(argc, argv);
+    // The speakers: nothing the slider does may pass the cap.
+    for (double v : {-1.0, 0.0, 0.01, 0.5, 1.0, 7.0, double(NAN), double(INFINITY)})
+        CHECK(Audio::levelFor(v, -10200, -600) <= -600 && Audio::levelFor(v, -10200, -600) >= -10200);
+    CHECK(Audio::levelFor(1, -10200, -600) == -600 && Audio::levelFor(0, -10200, -600) == -10200);
+    CHECK(qAbs(Audio::volumeFor(Audio::levelFor(0.4, -10200, -600), -10200, -600) - 0.4) < 0.001);
+    CHECK(Audio::levelFor(1, -4000, -600) == -600 && Audio::volumeFor(0, 0, 0) == 0);
+    // Orientation.
+    CHECK(Device::transformFor(0, 9.8, "") == "normal" && Device::transformFor(9.8, 0, "") == "90");
+    CHECK(Device::transformFor(0, -9.8, "") == "180" && Device::transformFor(-9.8, 0, "") == "270");
+    CHECK(Device::transformFor(0.5, 0.5, "90").isEmpty()); // flat
+    CHECK(Device::transformFor(6.9, 6.9, "90") == "90" && Device::transformFor(6.9, 6.9, "normal") == "normal"); // no flicker
+    CHECK(Device::transformFor(6.9, 6.9, "180").isEmpty());
+    // Desktop entry command lines.
+    using A = Applications;
+    CHECK((A::parseExec("foot") == QStringList{"foot"}));
+    CHECK((A::parseExec("app --x %U \"a b\" 100%%") == QStringList{"app", "--x", "a b", "100%"}));
+    CHECK((A::parseExec("sh -c \"echo \\\"$HOME\\\"; x\"") == QStringList{"sh", "-c", "echo \"$HOME\"; x"}));
+    CHECK((A::parseExec("a \"\" b") == QStringList{"a", "", "b"}));
+    CHECK(A::parseExec("app \"open").isEmpty() && A::parseExec("").isEmpty() && A::parseExec("%f").isEmpty());
+    // The sandbox: what is let in, and that nothing of the command can become an option.
+    const QStringList box = A::sandbox("org.x.App", {"app", "--bind", "/", "/"}, {}, "/home/tablet", "/run/user/1000", "/run/user/1000/d.guests");
+    const QString all = box.join(' ');
+    CHECK(box.first() == "bwrap" && box.mid(box.indexOf("--") + 1) == (QStringList{"app", "--bind", "/", "/"}));
+    CHECK(all.contains("--bind /home/tablet/.local/share/elios/apps/org.x.App /home/tablet ") && !all.contains("Documents") && !all.contains("--unshare-net"));
+    CHECK(all.contains("--unsetenv ELIOS_SOCKET") && all.contains("--unsetenv DBUS_SESSION_BUS_ADDRESS") && !all.contains("--share"));
+    for (const QString &word : box.first(box.indexOf("--")))
+        CHECK(word != "/" && word != "/home" && word != "/run" + QString("/user") && word != "/var" && word != "/sys");
+    const QString more = A::sandbox("a", {"a"}, {false, true}, "/h", "/r", "/d").join(' ');
+    CHECK(more.contains("--unshare-net") && more.contains("--bind-try /h/Documents /h/Documents") && !more.contains("/h/.config ") && !more.contains("/h/.config/elios"));
+    const QStringList opened = A::sandbox("a", {"a"}, {true, false, "/h/Documents/my --file.pdf"}, "/h", "/r", "/d");
+    const qsizetype at = opened.indexOf("/h/Documents/my --file.pdf");
+    CHECK(at > 0 && opened[at - 1] == "--ro-bind" && opened[at + 1] == "/run/opened/my --file.pdf" && opened.count("--ro-bind") == 3);
+    CHECK(A::parseExec("app -- %U", "/a b/c.pdf") == (QStringList{"app", "--", "file:///a%20b/c.pdf"}));
+    CHECK(A::parseExec("app --open=%f %i", "/a b/c.pdf") == (QStringList{"app", "--open=/a b/c.pdf"}) && A::parseExec("app %f") == QStringList{"app"});
+    CHECK(Headphones::parseVolume("Volume: 0.40\n") == 0.4 && Headphones::parseVolume("Volume: 1.30 [MUTED]") == 1 && Headphones::parseVolume("no") < 0);
+    // The on-screen keyboard: libxkbcommon takes its keymap, and every character is what its key gives.
+    const QByteArray text = Keyboard::keymap();
+    xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    xkb_keymap *map = xkb_keymap_new_from_string(context, text.constData(), XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
+    CHECK(map != nullptr);
+    if (map) {
+        xkb_state *state = xkb_state_new(map);
+        const QString samples = "aZz09 !?'\"\\~|@#$%^&*()_+-={}[]<>,./:;`àÉßŁžÿ€£¥…–“”«¿·×";
+        for (const QChar c : samples) {
+            const quint32 code = Keyboard::codeFor(c);
+            CHECK(code > 0 && code < 248 && char32_t(xkb_state_key_get_utf32(state, code + 8)) == c.unicode());
+        }
+        CHECK(xkb_state_key_get_one_sym(state, Keyboard::codeFor("BackSpace") + 8) == XKB_KEY_BackSpace && Keyboard::codeFor("あ") == 0);
+        CHECK(xkb_keymap_mod_get_index(map, XKB_MOD_NAME_CTRL) == 2 && xkb_keymap_mod_get_index(map, "Mod1") == 3); // Control = 4, Alt = 8
+        CHECK(Keyboard::codeFor("a") == 30 && Keyboard::codeFor("m") == 50 && Keyboard::codeFor("/") == 53);
+        xkb_state_unref(state);
+        xkb_keymap_unref(map);
+    }
+    xkb_context_unref(context);
+    // The catalogue.
+    const QVariantList apps = Catalogue::parse("# x|y|z|a|b\none|pkg extra|org.One|One|First|a/b;c/d\nbroken|line\ntwo|p2|t|Two|Second|\n", {"foot", "pkg"});
+    CHECK(apps.size() == 2 && apps[0].toMap()["installed"].toBool() && !apps[1].toMap()["installed"].toBool() && apps[0].toMap()["id"] == "org.One" && apps[0].toMap()["types"].toStringList().size() == 2);
+    CHECK(Catalogue::progressIn("(3/12) Installing x (1-r0)") == 0.25 && Catalogue::progressIn("OK: 5 MiB") < 0 && Catalogue::progressIn("(1/0) x") < 0);
+    CHECK(Wifi::barsFor(-49) == 3 && Wifi::barsFor(-70) == 2 && Wifi::barsFor(-80) == 1 && Wifi::barsFor(-95) == 0);
+    // Calculator.
+    QJSEngine js;
+    const QJSValue calc = js.importModule(QString::fromLocal8Bit(argv[1]));
+    const auto eval = [&](const char *t) { const QJSValue v = calc.property("evaluate").call({QString::fromUtf8(t)}); return v.isNull() ? double(NAN) : v.toNumber(); };
+    const auto show = [&](double v) { return calc.property("format").call({v}).toString(); };
+    CHECK(eval("2+3×4") == 14 && eval("(2+3)×4") == 20 && eval("8÷4÷2") == 1 && eval("2−−3") == 5);
+    CHECK(eval("−5+2") == -3 && eval("50%×80") == 40 && eval("2(3)") == 6 && eval(".5+.5") == 1);
+    CHECK(qIsNaN(eval("1÷0")) && qIsNaN(eval("2+")) && qIsNaN(eval("(2")) && qIsNaN(eval("")) && qIsNaN(eval("1.2.3")) && qIsNaN(eval("alert(1)")));
+    CHECK(qIsNaN(eval(QByteArray(200000, '(').constData())));
+    CHECK(show(0.1 + 0.2) == "0.3" && show(-4) == "−4" && show(-0.0) == "0");
+    CHECK(eval(show(1e21).toUtf8().constData()) == 1e21); // a result can be used again
+    // Alarms. 24 December 2026 is a Thursday.
+    const auto moment = [](const char *t) { return QDateTime::fromString(t, "yyyy-MM-dd HH:mm:ss"); };
+    const auto next = [&](const char *line, const char *after) { return Alarms::nextRing(Alarms::parse(line), moment(after)); };
+    CHECK(next("1|07:30||on|", "2026-12-24 07:29:59") == moment("2026-12-24 07:30:00") && next("1|07:30||on|", "2026-12-24 07:30:00") == moment("2026-12-25 07:30:00"));
+    CHECK(next("1|07:30|12345|on|", "2026-12-25 08:00:00") == moment("2026-12-28 07:30:00") && next("1|07:30|4|on|", "2026-12-24 08:00:00") == moment("2026-12-31 07:30:00"));
+    CHECK(next("1|00:00|67|on|", "2026-12-24 08:00:00") == moment("2026-12-26 00:00:00"));
+    CHECK(next("1|02:30||on|", "2026-03-29 01:00:00").time().hour() == 3); // an hour that doesn't exist: later, not never
+    CHECK(Alarms::parse("").isEmpty() && Alarms::parse("x|07:30||on|").isEmpty() && Alarms::parse("1|25:00||on|").isEmpty() && Alarms::parse("0|07:30||on|").isEmpty());
+    CHECK(Alarms::write(Alarms::parse("3|07:30|951|on|Tea | milk")) == "3|07:30|15|on|Tea | milk");
+    {
+        Config::shared()->set("alarms", QStringList{"1|07:30||on|once", "2|07:30|4|on|weekly", "3|07:30|4|off|off"});
+        Alarms alarms;
+        alarms.setWatching(true);
+        QStringList log;
+        QObject::connect(&alarms, &Alarms::ringing, [&](const QString &k, const QString &l) { log << "ring " + k + " " + l; });
+        QObject::connect(&alarms, &Alarms::missed, [&](const QString &k, const QString &l) { log << "missed " + k + " " + l; });
+        QObject::connect(&alarms, &Alarms::reminder, [&](const QString &t, const QDateTime &d) { log << "remind " + t + " " + d.toString("dd HH:mm"); });
+        const auto run = [&](const char *t) { log.clear(); alarms.check(moment(t)); return log.join(", "); };
+        run("2000-01-01 00:00:00");
+        CHECK(run("2026-12-24 07:29:00") == ""); // the clock was set: nothing is made up for
+        CHECK(run("2026-12-24 07:30:00") == "ring alarm once, ring alarm weekly" && run("2026-12-24 07:30:01") == "");
+        CHECK(!Alarms::parse(Config::shared()->value("alarms").toStringList()[0])["on"].toBool() && Alarms::parse(Config::shared()->value("alarms").toStringList()[1])["on"].toBool());
+        run("2026-12-31 07:20:00");
+        CHECK(run("2026-12-31 09:00:00") == "missed alarm weekly"); // it slept
+        Config::shared()->set("timerEnd", double(moment("2026-12-31 09:10:00").toMSecsSinceEpoch()));
+        CHECK(run("2026-12-31 09:09:59") == "" && run("2026-12-31 09:10:00") == "ring timer " && run("2026-12-31 09:10:01") == "");
+        // The calendar's reminders, on an event written meanwhile.
+        Calendar calendar;
+        QVariantMap e{{"title", "Choir, high; low\nsecond"}, {"date", "2026-12-31"}, {"start", "19:00"}, {"end", "20:30"}, {"repeat", "weekly"}, {"remind", 60}, {"notes", QString(200, u'ß')}, {"colour", 4}};
+        CHECK(calendar.save(e) == "" && calendar.on("2027-01-07").size() == 1 && calendar.on("2027-01-08").isEmpty() && calendar.on("2026-12-24").isEmpty());
+        run("2026-12-31 17:59:00");
+        CHECK(run("2026-12-31 18:00:00") == "remind Choir, high; low\nsecond 31 19:00" && run("2026-12-31 18:01:00") == "");
+        run("2027-01-07 17:59:59");
+        CHECK(run("2027-01-07 18:00:00").startsWith("remind Choir"));
+        const QVariantMap back = Calendar().on("2026-12-31").value(0).toMap(); // read by another program
+        CHECK(back["title"] == e["title"] && back["notes"] == e["notes"] && back["start"] == "19:00" && back["end"] == "20:30" && back["remind"] == 60 && back["colour"] == 4 && back["repeat"] == "weekly");
+        QFile file(home.path() + "/Documents/Calendar.ics");
+        CHECK(file.open(QIODevice::ReadOnly));
+        for (const QByteArray &l : file.readAll().split('\n'))
+            CHECK(l.size() <= 76 && (l.isEmpty() || l.endsWith('\r')));
+        e["end"] = "18:00";
+        CHECK(calendar.save(e) != "" && calendar.on("2026-12-31").size() == 1);
+        CHECK(calendar.remove(back["uid"].toString()) == "" && calendar.on("2026-12-31").isEmpty());
+    }
+    // A calendar from elsewhere: other zones, several days, and what EliOS doesn't know stays in the file.
+    const QByteArray foreign = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Home\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:20261224T230000Z\r\nSUMMARY:Lat\r\n e\r\nATTENDEE:mailto:a@b\r\nEND:VEVENT\r\n"
+        "BEGIN:VEVENT\r\nUID:2\r\nDTSTART;TZID=America/New_York:20261224T080000\r\nDTEND;TZID=America/New_York:20261224T090000\r\nSUMMARY:Call\r\nBEGIN:VALARM\r\nTRIGGER:-P1DT1H\r\nEND:VALARM\r\nEND:VEVENT\r\n"
+        "BEGIN:VEVENT\r\nUID:3\r\nDTSTART;VALUE=DATE:20270130\r\nDTEND;VALUE=DATE:20270202\r\nRRULE:FREQ=MONTHLY;UNTIL=20270501\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nSUMMARY:no date\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    QByteArray rest;
+    const QList<Calendar::Event> read = Calendar::parse(foreign, &rest);
+    CHECK(read.size() == 3 && rest == "X-WR-CALNAME:Home\r\n");
+    if (read.size() == 3) {
+        CHECK(read[0].title == "Late" && read[0].date == QDate(2026, 12, 25) && read[0].start == QTime(0, 0));
+        CHECK(read[1].start == QTime(14, 0) && read[1].end == QTime(15, 0) && read[1].remind == 1500);
+        const auto covers = [&](int y, int m, int d) { return read[2].covers(QDate(y, m, d)); };
+        CHECK(read[2].days == 3 && covers(2027, 1, 30) && covers(2027, 2, 1) && !covers(2027, 2, 2) && covers(2027, 3, 30) && covers(2027, 4, 1) && !covers(2027, 5, 30) && !covers(2027, 1, 29));
+        const QByteArray again = Calendar::write(read, rest);
+        CHECK(again.contains("ATTENDEE:mailto:a@b") && again.contains("X-WR-CALNAME:Home") && Calendar::parse(again).size() == 3);
+    }
+    for (const char *broken : {"", "BEGIN:VEVENT", "BEGIN:VEVENT\nDTSTART:\nEND:VEVENT", "BEGIN:VEVENT\nDTSTART:99999999T999999Z\nEND:VEVENT", "\n\n:::\nEND:VEVENT\n"})
+        CHECK(Calendar::parse(broken).isEmpty());
+    // The bells: loud, never clipped, and silent at the end.
+    for (const bool alarm : {true, false}) {
+        const QByteArray sound = Chime::samples(alarm);
+        const auto *v = reinterpret_cast<const qint16 *>(sound.constData());
+        int peak = 0;
+        for (qsizetype i = 0; i < sound.size() / 2; i++)
+            peak = std::max(peak, std::abs(int(v[i])));
+        CHECK(peak > 20000 && peak <= 26000 && std::abs(int(v[sound.size() / 2 - 1])) < 50);
+    }
+    // Drawing, and taking it back.
+    SketchPad pad;
+    pad.setSize(QSizeF(400, 300));
+    pad.load("");
+    const auto stroke = [&](double y) { pad.begin({50, y}); for (int x = 60; x <= 350; x += 10) pad.extend({double(x), y}); pad.end(); };
+    const auto dark = [&](int x, int y) { return qGray(pad.page().pixel(x, y)) < 60; };
+    stroke(100);
+    const QImage one = pad.page().copy();
+    CHECK(dark(200, 100) && !dark(200, 130) && pad.modified() && pad.canUndo() && !pad.canRedo());
+    stroke(200);
+    CHECK(dark(200, 200));
+    pad.undo();
+    CHECK(pad.page() == one && pad.canRedo());
+    pad.undo();
+    CHECK(!dark(200, 100) && !pad.canUndo());
+    pad.redo(); pad.redo();
+    CHECK(dark(200, 100) && dark(200, 200) && !pad.canRedo());
+    pad.setProperty("tool", "eraser");
+    stroke(100);
+    CHECK(!dark(200, 100) && dark(200, 200));
+    const QString sketch = pad.create();
+    CHECK(sketch.startsWith(home.path() + "/Pictures/Sketches/") && pad.save(sketch) == "" && !pad.modified());
+    const QImage saved = pad.page().copy();
+    CHECK(pad.load(sketch) && pad.page() == saved && !pad.load("/nowhere.png"));
+    for (int i = 0; i < 200; i++) // undo has an end, and so has its memory
+        stroke(i % 290 + 5);
+    int steps = 0;
+    while (pad.canUndo()) { pad.undo(); steps++; }
+    CHECK(steps > 20 && steps < 200);
+    printf("units: %d checks, %d failed\n", checks, failed);
+    return failed != 0;
+}

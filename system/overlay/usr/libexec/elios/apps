@@ -1,0 +1,30 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Installs and removes apps from the catalogue, as root, for the session (/etc/doas.d/elios.conf).
+# It takes a key, never a package name: the user's programs must not choose what root installs.
+export PATH=/usr/sbin:/usr/bin
+umask 022
+set -o pipefail
+log=/run/elios-apps.log
+catalogue=/usr/share/elios/catalogue
+[ $# = 2 ] || exit 2
+packages=$(awk -F'|' -v key="$2" '$1 == key && !/^#/ { print $2; exit }' "$catalogue")
+[ -n "$packages" ] || { echo "Not in the catalogue"; exit 2; }
+add() {
+    apk add --no-cache --no-progress --wait 60 $packages 2>&1 | tee "$log"
+}
+case "$1" in
+    install)
+        free=$(df -Pm / | awk 'NR == 2 { print $4 }')
+        [ "$free" -ge 700 ] || { echo "Not enough free storage: $free MB, at least 700 MB needed"; exit 1; }
+        # Once more after a moment: a single lost answer over Wi-Fi must not end it.
+        if ! add && { sleep 3; ! add; }; then
+            ! grep -qE 'no such package|unavailable|transient|timed out|temporar' "$log" || echo "The app server can't be reached. Check the Wi-Fi and try again"
+            exit 1
+        fi
+        # doas stays the only program in the system that gains rights.
+        find /usr -xdev -type f -perm /6000 ! -path /usr/bin/doas -exec chmod ug-s {} + ;;
+    remove)
+        apk del --no-network --no-progress --wait 60 $packages 2>&1 || exit 1 ;;
+    *) exit 2 ;;
+esac

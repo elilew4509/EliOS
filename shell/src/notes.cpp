@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "notes.h"
+#include <QDateTime>
+#include <QDir>
+#include <QTextDocument>
+
+QString Notes::folder() { return QDir::homePath() + "/Documents/Notes"; }
+
+QVariantList Notes::list(const QString &search) const
+{
+    QVariantList out;
+    for (const QFileInfo &i : QDir(folder()).entryInfoList({"*.txt", "*.md"}, QDir::Files | QDir::Readable, QDir::Time)) {
+        QFile f(i.filePath());
+        if (i.size() > 2 * 1024 * 1024 || !f.open(QIODevice::ReadOnly))
+            continue;
+        const QString text = QString::fromUtf8(search.isEmpty() ? f.read(600) : f.readAll());
+        if (!search.isEmpty() && !text.contains(search, Qt::CaseInsensitive))
+            continue;
+        QString plain = text; // the list shows the words, not the boxes
+        plain.remove(u'☐').remove(u'☑');
+        const QStringList lines = plain.trimmed().split('\n', Qt::SkipEmptyParts);
+        out << QVariantMap{{"path", i.filePath()}, {"title", lines.value(0).trimmed().left(120)},
+            {"preview", lines.mid(1, 3).join("  ").simplified().left(160)}, {"modified", i.lastModified()}};
+    }
+    return out;
+}
+
+QString Notes::create() const
+{
+    QDir().mkpath(folder());
+    const QString base = folder() + "/Note " + QDateTime::currentDateTime().toString("yyyy-MM-dd HH.mm");
+    QString path = base + ".txt";
+    for (int i = 2; QFileInfo::exists(path); i++)
+        path = base + QString(" (%1).txt").arg(i);
+    return path;
+}
+
+NoteStyle::NoteStyle(QObject *parent) : QSyntaxHighlighter(parent)
+{
+    connect(this, &NoteStyle::changed, this, &QSyntaxHighlighter::rehighlight);
+}
+
+void NoteStyle::setTarget(QQuickTextDocument *document)
+{
+    m_target = document;
+    setDocument(document ? document->textDocument() : nullptr);
+    emit changed();
+}
+
+void NoteStyle::highlightBlock(const QString &text)
+{
+    QTextCharFormat f;
+    if (currentBlock().blockNumber() == 0) {
+        f.setProperty(QTextFormat::FontPixelSize, 28);
+        f.setFontWeight(QFont::DemiBold);
+        setFormat(0, int(text.size()), f);
+    } else if (text.startsWith(u'☑')) {
+        f.setForeground(m_muted);
+        f.setFontStrikeOut(true);
+        setFormat(2, int(text.size()) - 2, f);
+    }
+    if (text.startsWith(u'☐') || text.startsWith(u'☑')) {
+        QTextCharFormat box;
+        box.setForeground(m_accent);
+        box.setProperty(QTextFormat::FontPixelSize, 24);
+        setFormat(0, 1, box);
+    }
+}

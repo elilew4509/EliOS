@@ -1,0 +1,8 @@
+# iwd and BlueZ end at once when the kernel has no wireless or Bluetooth support loaded. The
+# A7's radio arrives up to 30 s after the start, so load the support for both here.
+cfg80211
+bluetooth
+algif_hash
+algif_skcipher
+uhid
+uinput

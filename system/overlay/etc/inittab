@@ -1,0 +1,9 @@
+# BusyBox is PID 1 and runs OpenRC. Orchard's initramfs hands over /dev, /proc, /sys and /run.
+::sysinit:/bin/mkdir -p /run/openrc
+::sysinit:/sbin/openrc sysinit
+::sysinit:/sbin/openrc boot
+::wait:/sbin/openrc default
+# The way in when the screen shows nothing useful: a console, and the USB serial one.
+tty1::respawn:/sbin/getty 38400 tty1
+::respawn:/usr/libexec/elios/usb-console
+::shutdown:/sbin/openrc shutdown

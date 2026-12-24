@@ -1,0 +1,594 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The shell and apps, used by touch on a pretend iPad. Positions are for landscape, 1024 x 768."""
+import os, subprocess, time
+from harness import pixel, run_all
+from pdf import make_pdf
+from shellenv import ShellSession, write
+
+ACCENT = (0xE0, 0x8A, 0x4F)
+
+
+def near(a, b, by=6):
+    return all(abs(x - y) <= by for x, y in zip(a, b))
+
+
+def ready(s):
+    """Wait until the home screen is drawn: its dock is an opaque strip near the bottom."""
+    s.wait(lambda: near(pixel(s.shot(), 760, 1400), (0x1e, 0x23, 0x2b)), "home screen", 15)
+    s.pump(0.3)
+
+
+def until_pixel(s, x, y, colour, name, timeout=6):
+    s.wait(lambda: near(pixel(s.shot(), x * 2, y * 2), colour), f"{name}; pixel is {pixel(s.shot(), x * 2, y * 2)}", timeout)
+
+
+def active_app(s):
+    return next((a["app_id"] for a in s.apps if a["id"] == s.active), None)
+
+
+def controls(s):
+    s.swipe(900, 1, 900, 300)
+    until_pixel(s, 760, 45, (0x1e, 0x23, 0x2b), "control center")
+
+
+def test_tap_opens_an_app_once_and_again_resumes_it():
+    with ShellSession() as s:
+        ready(s)
+        s.tap(512, 702); s.tap(512, 702)  # Settings, in the dock, by an impatient finger
+        s.wait(lambda: active_app(s) == "elios-settings", "settings"); s.pump(0.8)
+        assert len(s.apps) == 1, s.apps
+        first = s.active
+        s.swipe(500, 766, 500, 450); assert s.active == 0
+        s.pump(0.3); s.tap(512, 702)
+        s.wait(lambda: s.active == first, "the same window"); assert len(s.apps) == 1
+
+
+def test_control_center():
+    with ShellSession() as s:
+        ready(s); controls(s)
+        # Brightness: the slider's far right, then its far left, as the panel's level.
+        s.tap(990, 248); s.wait(lambda: s.read(f"{s.light}/brightness") == "2047" or int(s.read(f"{s.light}/brightness")) > 1900, "bright")
+        s.tap(692, 248); s.wait(lambda: 40 < int(s.read(f"{s.light}/brightness")) < 90, "dim but lit")
+        s.tap(760, 90)  # Wi-Fi off
+        s.wait(lambda: "Powered 0" in s.read(f"{s.home}/services.log"), "wifi off")
+        # A touch beside the panel closes it and does nothing else.
+        s.tap(118, 278); s.pump(0.5)
+        assert s.apps == [] and not near(pixel(s.shot(), 1400, 100), (0x1e, 0x23, 0x2b))
+        assert "brightness=" in open(f"{s.home}/.config/elios/settings.conf").read()
+
+
+def test_wifi_password():
+    with ShellSession() as s:
+        ready(s); s.start("elios-settings"); s.pump(1.2)
+        s.tap(500, 321); s.pump(0.4)  # the protected neighbour
+        s.wait(lambda: ("typing", "on") in s.events, "password field")
+        log = lambda: s.read(f"{s.home}/services.log")
+        subprocess.run(["wtype", "wrong password"], env=s.env, check=True); s.pump(0.3)
+        subprocess.run(["wtype", "-k", "Return"], env=s.env, check=True)
+        s.wait(lambda: "password wrong password" in log(), "first try")
+        assert "correct horse" not in open(f"{s.home}/.config/elios/settings.conf").read()
+        s.pump(0.6); s.shot("test-wifi-error"); s.tap(500, 321); s.pump(0.4)
+        subprocess.run(["wtype", "correct horse"], env=s.env, check=True); s.pump(0.3)
+        subprocess.run(["wtype", "-k", "Return"], env=s.env, check=True)
+        s.wait(lambda: "password correct horse" in log(), "second try")
+        s.wait(lambda: s.events[-1] == ("typing", "off"), "the keyboard to go with the field")
+
+
+def test_rotation_follows_gravity():
+    with ShellSession() as s:
+        ready(s); assert s.shot()[:2] == (2048, 1536)
+        s.tilt(0, 1000)
+        s.wait(lambda: s.shot()[:2] == (1536, 2048), "portrait", 6)
+        s.tilt(10, 20); s.pump(1.8)  # flat on the table: stays
+        assert s.shot()[:2] == (1536, 2048)
+
+
+def test_power_button():
+    with ShellSession() as s:
+        ready(s); power = lambda: s.read(f"{s.light}/bl_power")
+        s.send("key power"); s.wait(lambda: power() == "4", "screen off"); s.pump(0.2)
+        assert pixel(s.shot(), 1000, 700) == (0, 0, 0)
+        s.send("key power"); s.wait(lambda: power() == "0", "screen on"); s.pump(0.2)
+        assert pixel(s.shot(), 1000, 700) != (0, 0, 0)
+        s.send("key power"); s.wait(lambda: power() == "4", "off again")
+        s.tap(512, 702); s.wait(lambda: power() == "0", "touch wakes"); s.pump(0.6)
+        assert s.apps == [], "the waking touch must not open an app"
+
+
+def test_shell_crash_keeps_apps_and_light():
+    with ShellSession() as s:
+        ready(s); a = s.start("elios-calculator")
+        s.send("key power"); s.wait(lambda: s.read(f"{s.light}/bl_power") == "4", "screen off")
+        subprocess.run(["pkill", "-9", "-P", str(s.proc.pid)], check=True)  # its own shell only
+        s.wait(lambda: s.read(f"{s.light}/bl_power") == "0", "light back", 8)
+        assert [x["id"] for x in s.apps] == [a["id"]]
+
+
+def test_notifications():
+    with ShellSession() as s:
+        ready(s)
+        s.notify("Mail", "<b>Hi</b>" + "x" * 5000, "<img src='file:///etc/passwd'>" + "y" * 100000)
+        until_pixel(s, 300, 52, (0x2b, 0x32, 0x3d), "banner")
+        s.swipe(100, 1, 100, 300); until_pixel(s, 30, 60, (0x1e, 0x23, 0x2b), "notification center")
+        s.tap(390, 76); s.pump(0.5)  # Clear
+        s.swipe(900, 1, 900, 300); s.tap(910, 170); s.pump(0.3); s.tap(100, 600); s.pump(0.4)  # Quiet
+        s.notify("Mail", "Second", "..."); s.pump(0.5)
+        assert not near(pixel(s.shot(), 600, 104), (0x2b, 0x32, 0x3d)), "a banner in quiet mode"
+
+
+def test_overview_closes_and_opens():
+    with ShellSession() as s:
+        ready(s); a = s.start("elios-calculator"); s.pump(0.5); b = s.start("elios-files"); s.pump(0.5)
+        s.swipe(512, 766, 512, 450, hold=0.45); s.pump(0.9); s.shot("test-overview")
+        s.swipe(300, 500, 300, 250); s.wait(lambda: [x["id"] for x in s.apps] == [a["id"]], "files closed by a flick")
+        s.pump(0.5); s.tap(300, 420); s.wait(lambda: s.active == a["id"], "calculator")
+
+
+def test_search_and_keyboard():
+    with ShellSession() as s:
+        ready(s); s.tap(860, 180)
+        s.wait(lambda: ("typing", "on") in s.events, "search field")
+        s.pump(0.8); s.shot("test-search")
+        subprocess.run(["wtype", "calc"], env=s.env, check=True); s.pump(0.4)
+        subprocess.run(["wtype", "-k", "Return"], env=s.env, check=True)
+        s.wait(lambda: active_app(s) == "elios-calculator", "calculator")
+
+
+def test_bluetooth_pairing():
+    with ShellSession(headphones=True) as s:
+        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 170); s.pump(0.9); s.shot("test-bluetooth")
+        assert "discover" in open(f"{s.home}/services.log").read()
+        s.tap(970, 250); s.pump(0.8); s.shot("test-bluetooth-prompt")
+        s.tap(970, 194); s.pump(0.8)
+        out = subprocess.run(["gdbus", "call", "--system", "-d", "org.bluez", "-o", "/org/bluez/hci0/dev_1", "-m", "org.freedesktop.DBus.Properties.Get", "org.bluez.Device1", "Connected"], env=s.env, stdout=subprocess.PIPE, text=True).stdout
+        assert "true" in out, out
+
+
+def test_headphones():
+    def bluez(s, path, method, *args):
+        subprocess.run(["gdbus", "call", "--system", "-d", "org.bluez", "-o", f"/org/bluez/hci0{path}", "-m", method, *args], env=s.env, check=True, stdout=subprocess.DEVNULL)
+    with ShellSession(headphones=True) as s:
+        log = lambda: open(f"{s.home}/sound.log").read().split("\n")[:-1] if os.path.exists(f"{s.home}/sound.log") else []
+        settings = lambda: open(f"{s.home}/.config/elios/settings.conf").read()
+        route = f"{s.home}/.config/alsa/asoundrc"
+        ready(s); s.wait(lambda: log() == ["server on"], "the sound server")  # as soon as they are paired
+        assert not os.path.exists(route)
+        s.start("elios-settings"); s.pump(0.8); s.tap(120, 170); s.pump(0.9); s.shot("test-headphones")
+        write(f"{s.home}/announce", ""); volume = lambda: float(s.read(f"{s.home}/device-volume"))
+        s.tap(955, 186); s.wait(lambda: os.path.exists(route), "the switch to them")
+        assert log()[1:] == ["set-volume 0.400"] * 2 and volume() == 0.4 and "type pipewire" in open(route).read()  # quiet at first
+        # The slider in Settings, and the buttons on the headphones.
+        s.tap(120, 282); s.pump(0.8); s.shot("test-headphones-sound")
+        s.tap(700, 150); s.wait(lambda: len(log()) > 2, "a new volume"); s.pump(0.5)
+        assert 0.4 < float(log()[-1].split()[1]) < 0.9 and "headphoneVolume" in settings(), log()
+        def device(value):
+            write(f"{s.home}/device-volume", value)
+            bluez(s, "/dev_2/fd0", "org.freedesktop.DBus.Properties.Set", "org.bluez.MediaTransport1", "Volume", "<uint16 28>")
+        s.pump(4); device("0.22"); s.wait(lambda: "headphoneVolume=0.22" in settings(), "their buttons to count")
+        device("1.00"); s.wait(lambda: volume() == 0.22, "a leap to full volume to be undone")
+        # The server crashes while they are connected: another one, and the headphones again.
+        os.kill(int(s.read(f"{s.home}/server")), 9)
+        s.wait(lambda: not os.path.exists(route), "the speakers meanwhile")
+        s.wait(lambda: log().count("server on") == 2 and os.path.exists(route), "the headphones after a crash", 15)
+        # The same as BlueZ does it if they are used for nothing but music: the connection ends too.
+        uuids = lambda value: bluez(s, "", "org.freedesktop.DBus.Properties.Set", "org.bluez.Adapter1", "UUIDs", value)
+        s.pump(6)  # longer than the time in which a lost connection counts
+        bluez(s, "/dev_2", "org.bluez.Device1.Disconnect"); os.kill(int(s.read(f"{s.home}/server")), 9); uuids("<@as []>")
+        s.wait(lambda: not os.path.exists(route), "the speakers meanwhile")
+        s.wait(lambda: log().count("server on") == 3 and os.path.exists(route), "the headphones connected again", 15)
+        # Gone: the speakers again. Forgotten: no server.
+        bluez(s, "/dev_2", "org.bluez.Device1.Disconnect"); s.wait(lambda: not os.path.exists(route), "the speakers")
+        bluez(s, "", "org.freedesktop.DBus.Properties.Set", "org.bluez.Adapter1", "Powered", "<false>")
+        s.wait(lambda: log()[-1] == "server off", "the server to end")
+
+
+def test_power_menu_asks_first():
+    with ShellSession() as s:
+        ready(s); controls(s); s.tap(992, 308); s.pump(0.7); s.shot("test-power")
+        assert not os.path.exists(f"{s.home}/doas.log")
+
+
+def pin_tap(s, digits):
+    """The pad of the lock screen: three columns of 84 by 64 with gaps of 14, OK at the lower right."""
+    keys = {d: ((int(d) - 1) % 3, (int(d) - 1) // 3) for d in "123456789"} | {"0": (1, 3), "k": (2, 3)}
+    for d in digits:
+        c, r = keys[d]
+        s.tap(PAD[0] + c * 98, PAD[1] + r * 78)
+
+
+PAD = (676, 293)
+
+
+def test_lock_screen():
+    with ShellSession(pin="2468") as s:
+        s.wait(lambda: near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), (0x2b, 0x32, 0x3d)), "PIN pad", 15); s.pump(0.3)
+        s.shot("test-lock")
+        s.tap(512, 702); s.swipe(500, 766, 500, 450); s.swipe(900, 1, 900, 300); s.pump(0.6)
+        assert s.apps == [] and near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), (0x2b, 0x32, 0x3d))
+        pin_tap(s, "1111k"); s.wait(lambda: ("unlock", "wrong") in s.events, "wrong"); s.pump(0.3); s.shot("test-lock-wrong")
+        pin_tap(s, "2468k"); s.wait(lambda: ("locked", "off") in s.events, "open"); ready(s)
+        # The power button locks; the shell's crash does not unlock.
+        s.events.clear(); s.send("key power"); s.wait(lambda: ("locked", "on") in s.events, "locked again")
+        s.send("key power"); s.pump(0.5)
+        subprocess.run(["pkill", "-9", "-P", str(s.proc.pid)], check=True); s.pump(0.2)
+        assert pixel(s.shot(), 760, 1400) == (0, 0, 0)
+        s.wait(lambda: near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), (0x2b, 0x32, 0x3d)), "PIN pad after the crash", 10); s.pump(0.5)
+        for _ in range(5):
+            pin_tap(s, "1111k"); s.pump(0.5)
+        s.wait(lambda: any(e[0] == "unlock" and e[1].startswith("wait") for e in s.events), "a pause"); s.pump(0.4); shot = s.shot("test-lock-wait")
+        words = lambda shot: sum(pixel(shot, x, 428)[0] > 150 for x in range(1262, 1822))
+        assert words(shot) > 20, "nothing says how long to wait"
+        s.events.clear(); pin_tap(s, "2468k"); s.pump(0.5); assert ("locked", "off") not in s.events
+
+
+def test_setting_a_pin():
+    with ShellSession() as s:
+        ready(s); s.start("elios-settings"); s.pump(0.8)
+        s.tap(120, 28 + 60 + 7 * 56 + 27); s.pump(0.8); s.shot("test-pin-page")
+        s.events.clear(); s.tap(940, 118); s.pump(0.5); s.shot("test-pin-new"); assert ("typing", "on") not in s.events
+        for text in ("2468", "2469", "2468", "2468"):  # new, not the same, new, the same
+            subprocess.run(["wtype", text], env=s.env, check=True); s.pump(0.1)
+            subprocess.run(["wtype", "-k", "Return"], env=s.env, check=True); s.pump(0.3)
+        s.wait(lambda: os.path.exists(s.pin), "the PIN"); s.pump(0.4); s.shot("test-pin-set")
+        s.events.clear(); s.send("key power"); s.wait(lambda: ("locked", "on") in s.events, "locked")
+        assert "2468" not in open(s.pin).read()
+
+
+def test_get_apps():
+    with ShellSession() as s:
+        ready(s); s.start("elios-store"); s.pump(0.8); s.shot("test-store")
+        world = lambda: open(f"{s.root}/etc/apk/world").read()
+        row = lambda n: 152 + n * 84
+        s.tap(950, row(4)); s.pump(0.4); s.shot("test-store-busy"); s.wait(lambda: "gnome-mines" in world(), "mines")
+        s.pump(0.5); s.tap(950, row(5)); s.pump(1.2); s.shot("test-store-error")
+        s.tap(950, row(4) + 32); s.wait(lambda: "gnome-mines" not in world(), "mines removed")
+
+
+def test_other_apps_run_in_the_sandbox():
+    with ShellSession() as s:
+        ready(s)
+        # Installed while the shell runs, like by apk.
+        write(f"{s.home}/share/applications/org.test.Guest.desktop", "[Desktop Entry]\nType=Application\nName=Zguest\nExec=foot -c /dev/null --app-id org.test.Guest\n")
+        s.pump(1.2); s.tap(860, 180); s.wait(lambda: ("typing", "on") in s.events, "search field")
+        subprocess.run(["wtype", "zguest"], env=s.env, check=True); s.pump(0.4)
+        subprocess.run(["wtype", "-k", "Return"], env=s.env, check=True)
+        s.wait(lambda: active_app(s) == "org.test.Guest", "the guest")
+        call = open(f"{s.home}/bwrap.log").read()
+        assert f"{s.home}/.local/share/elios/apps/org.test.Guest {s.home} " in call and "Documents" not in call and "--unshare-net" not in call, call
+        group = f"{s.root}/sys/fs/cgroup/elios/apps/org.test.Guest"
+        total = int(open("/proc/meminfo").readline().split()[1]) * 1024
+        assert s.read(f"{group}/cgroup.procs").isdigit() and int(s.read(f"{group}/memory.max")) == total // 2 and s.read(f"{group}/pids.max") == "256"
+        s.ok(f"close {s.active}"); s.start("elios-settings"); s.pump(0.8)
+        s.tap(120, 28 + 60 + 8 * 56 + 27); s.pump(0.8); s.tap(600, 146); s.pump(0.5); s.shot("test-settings-apps")
+        s.tap(964, 208); s.pump(0.4); s.tap(964, 270); s.pump(0.6)  # no network, but the files
+        s.ok(f"close {s.active}"); s.pump(0.5); os.remove(f"{s.home}/bwrap.log")
+        s.tap(860, 180); s.pump(0.5); subprocess.run(["wtype", "zguest"], env=s.env); s.pump(0.4)
+        subprocess.run(["wtype", "-k", "Return"], env=s.env)
+        s.wait(lambda: active_app(s) == "org.test.Guest", "the guest again")
+        call = open(f"{s.home}/bwrap.log").read()
+        assert "--unshare-net" in call and f"--bind-try {s.home}/Documents {s.home}/Documents " in call, call
+
+
+def type_text(s, *what):
+    for w in what:
+        subprocess.run(["wtype", *w.split(" ", 1)] if w.startswith("-k ") else ["wtype", w], env=s.env, check=True); s.pump(0.15)
+
+
+def setting(s, name):
+    """A saved setting, or None. Settings are written a moment after they change."""
+    return next((l.split("=", 1)[1] for l in open(f"{s.home}/.config/elios/settings.conf").read().splitlines() if l.startswith(name + "=")), None)
+
+
+def test_notes():
+    with ShellSession() as s:
+        folder = f"{s.home}/Documents/Notes"
+        files = lambda: sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+        ready(s); s.start("elios-notes"); s.pump(0.6); s.tap(986, 58)  # +
+        s.wait(lambda: ("typing", "on") in s.events, "the new note"); assert files() == []
+        type_text(s, "Shopping", "-k Return"); s.tap(850, 58); s.pump(0.2)  # a list
+        type_text(s, "Milk", "-k Return", "Bread", "-k Return", "-k Return", "Before six")
+        body = lambda: open(f"{folder}/{files()[0]}").read() if files() else ""
+        s.wait(lambda: body() == "Shopping\n☐ Milk\n☐ Bread\nBefore six", f"the file; {files()} {body()!r}")
+        s.shot("test-notes-typing")
+        s.tap(368, 163); s.wait(lambda: "☑ Milk" in body(), f"a tick; {body()!r}"); s.shot("test-notes")
+        s.tap(368, 163); s.wait(lambda: "☐ Milk" in body(), "no tick")
+        # A second one, left at once: no empty file. Closing keeps the last letters.
+        s.tap(986, 58); s.pump(0.3); s.tap(150, 190); s.pump(1.2); assert len(files()) == 1, files()
+        s.tap(700, 350); s.pump(0.3); type_text(s, "!"); s.ok(f"close {s.active}"); s.wait(lambda: body().endswith("!"), f"the last letter; {body()!r}")
+
+
+def test_clock_alarm_rings():
+    with ShellSession(config="timeZone=Asia/Tokyo\n") as s:
+        ready(s); s.start("elios-clock"); s.pump(0.6); s.shot("test-clock-empty"); s.tap(986, 58); s.pump(0.4)
+        s.tap(431, 218); s.pump(0.4); s.tap(593, 218); s.pump(0.4); s.tap(272, 288); s.pump(0.2); s.shot("test-clock-edit")  # 08:01 on Mondays
+        s.tap(972, 58); s.wait(lambda: setting(s, "alarms") == "1|08:01|1|on|", f"the alarm; {setting(s, 'alarms')}")
+        # One for the next minute, written by hand as the app would.
+        now = time.time() + 9 * 3600; soon = time.strftime("%H:%M", time.gmtime(now - now % 60 + 60))
+        s.ok(f"close {s.active}"); s.pump(0.4); path = f"{s.home}/.config/elios/settings.conf"
+        text = open(path).read().replace("alarms=1|08:01|1|on|", f"alarms=1|08:01|1|on|, 2|{soon}||on|Tea"); open(path + ".new", "w").write(text); os.rename(path + ".new", path)
+        s.pump(0.3); s.send("key power"); s.wait(lambda: s.read(f"{s.light}/bl_power") == "4", "screen off")
+        s.wait(lambda: s.read(f"{s.light}/bl_power") == "0", "the alarm to light the screen", 70); s.pump(0.8); s.shot("test-ringing")
+        assert "2|" + soon + "||off|Tea" in setting(s, "alarms"), setting(s, "alarms")
+        s.tap(512, 702); s.swipe(500, 766, 500, 450); s.pump(0.3); assert s.apps == []  # nothing below can be reached
+        s.tap(640, 612); s.pump(0.6); s.shot("test-ringing-stopped"); ready(s)
+
+
+def test_timer_rings_over_the_lock():
+    with ShellSession(pin="2468", config=f"timerEnd={(time.time() + 5) * 1000:.0f}\n") as s:
+        s.wait(lambda: near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), (0x2b, 0x32, 0x3d)), "PIN pad", 15)
+        s.wait(lambda: near(pixel(s.shot(), 1024, 1224), ACCENT), "Stop on the lock screen", 10); s.shot("test-ringing-locked")
+        s.tap(512, 612); s.pump(0.6)
+        assert near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), (0x2b, 0x32, 0x3d)) and ("locked", "off") not in s.events, "stopping must not unlock"
+
+
+def test_timer_and_stopwatch():
+    with ShellSession() as s:
+        ready(s); s.start("elios-clock"); s.pump(0.6); s.tap(793, 58); s.pump(0.5); s.shot("test-timer-set")
+        s.tap(512, 482); s.wait(lambda: float(setting(s, "timerEnd") or 0) > time.time() * 1000 + 290000, "five minutes"); s.pump(0.6); s.shot("test-timer")
+        s.tap(512, 642); s.wait(lambda: float(setting(s, "timerLeft") or 0) > 290000 and setting(s, "timerEnd") is None, "paused")
+        s.tap(372, 642); s.wait(lambda: setting(s, "timerLeft") is None, "cancelled")
+        s.tap(891, 58); s.pump(0.4); s.tap(592, 642); s.pump(1.2); s.tap(432, 642); s.wait(lambda: setting(s, "stopwatchLaps"), "a lap"); s.pump(0.4); s.shot("test-stopwatch")
+        assert 900 < float(setting(s, "stopwatchLaps")) < 4000, setting(s, "stopwatchLaps")
+
+
+def test_calendar():
+    with ShellSession() as s:
+        path = f"{s.home}/Documents/Calendar.ics"; text = lambda: open(path).read() if os.path.exists(path) else ""
+        ready(s); s.start("elios-calendar"); s.pump(0.8); s.tap(986, 58)
+        s.wait(lambda: ("typing", "on") in s.events, "the title"); type_text(s, "Dentist", "-k Return"); s.pump(0.6); s.shot("test-calendar-edit")
+        s.tap(50, 200); s.pump(0.3)  # the first Monday's cell: another day
+        s.tap(972, 58); s.wait(lambda: "SUMMARY:Dentist" in text(), "the event"); s.pump(0.4); s.shot("test-calendar")
+        t = time.localtime(); assert f"DTSTART:{t.tm_year}{t.tm_mon:02}" not in text() or t.tm_mday < 8 or f"DTSTART:{time.strftime('%Y%m%d')}" not in text(), text()
+        s.tap(780, 170); s.pump(0.5); s.swipe(800, 700, 800, 150); s.swipe(800, 700, 800, 150); s.pump(0.9); s.shot("test-calendar-delete")
+        s.tap(790, 712); s.wait(lambda: "Dentist" not in text(), "it to go")
+
+
+def test_sketch_and_pictures():
+    with ShellSession() as s:
+        folder = f"{s.home}/Pictures/Sketches"; files = lambda: os.listdir(folder) if os.path.isdir(folder) else []
+        ready(s); s.start("elios-sketch"); s.pump(0.6); s.tap(986, 58); s.pump(0.6)
+        s.swipe(200, 500, 500, 200); s.swipe(500, 200, 800, 500); s.pump(0.2); s.shot("test-sketch")
+        ink = lambda x, y: pixel(s.shot(), 2 * x, 2 * y)
+        assert max(ink(350, 350)) < 80 and min(ink(350, 450)) > 240, (ink(350, 350), ink(350, 450))
+        s.tap(872, 58); s.pump(0.3); assert min(ink(650, 350)) > 240, "undo"  # the second stroke
+        s.tap(929, 58); s.pump(0.3); assert max(ink(650, 350)) < 80, "redo"
+        s.tap(34, 58); s.wait(files, "the file"); s.pump(0.8); s.shot("test-sketches"); s.ok(f"close {s.active}")
+        s.start("elios-viewer"); s.pump(1.0); s.shot("test-pictures"); s.tap(110, 180); s.pump(0.8); s.shot("test-picture")
+        s.tap(986, 58); s.pump(0.4); s.shot("test-picture-trash"); s.tap(512, 320); s.wait(lambda: files() == [], "the trash")
+
+
+def make_song(path, tone, seconds, **tags):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={tone}:duration={seconds}:sample_rate=44100", "-ac", "2",
+                    *(x for k, v in tags.items() for x in ("-metadata", f"{k}={v}")), path], check=True)
+
+
+class Speaker:
+    """What comes out of the pretend iPad's speakers."""
+    def __init__(self, s):
+        self.s, self.log = s, f"{s.home}/speaker.log"
+        with open(f"{s.home}/.asoundrc", "w") as f:
+            f.write('pcm.!default { type plug slave { pcm { type file format raw slave.pcm null file "| python3 /src/tests/fake_speaker.py %s" } rate 44100 format S16_LE channels 2 } }\n' % self.log)
+
+    def tones(self):
+        lines = open(self.log).read().splitlines() if os.path.exists(self.log) else []
+        return [int(l.split()[2]) for l in lines if l[0].isdigit() and int(l.split()[1]) > 1000]
+
+    def plays(self, hz, timeout=6):  # the tone says which song it is
+        new = len(self.tones())
+        self.s.wait(lambda: len(self.tones()) > new + 2 and all(abs(t - hz) <= 20 for t in self.tones()[-2:]), f"{hz} Hz", timeout)
+
+    def silent(self):
+        self.s.pump(2.2); n = len(self.tones()); self.s.pump(0.6)  # the pipe holds over a second
+        assert len(self.tones()) == n, "it still plays"
+
+
+def test_music():
+    with ShellSession() as s:
+        speaker = Speaker(s); music = f"{s.home}/Music"
+        make_song(f"{music}/One/01.mp3", 500, 30, title="First", artist="Ada", album="One", track=1)
+        make_song(f"{music}/One/02.m4a", 700, 3, title="Second", artist="Ada", album="One", track=2)
+        make_song(f"{music}/One/50% #3?.flac", 900, 30, title="Third", artist="Ada", album="One", track=3)
+        make_song(f"{music}/Two/a.ogg", 1100, 30, title="Alone", artist="Bo", album="Two", track=1)
+        write(f"{music}/broken.mp3", "not a song")
+        ready(s); s.start("elios-music"); s.pump(1.5); s.shot("test-music")
+        s.tap(110, 180); s.pump(0.6); s.shot("test-music-album")
+        s.tap(600, 118); speaker.plays(500)                          # its first song
+        s.tap(400, 724); s.pump(0.8); s.shot("test-music-large")     # the bar
+        pid = s.pid("elios-music")
+        s.swipe(500, 766, 500, 450); s.pump(0.5); speaker.plays(500)  # goes on in the background
+        assert s.read(f"/proc/{pid}/oom_score_adj") == "300", "the first to go when memory is short"
+        controls(s); s.pump(0.3); s.shot("test-music-control")
+        s.tap(978, 256); speaker.plays(700); speaker.plays(900, 8)   # next; and from there by itself
+        s.tap(930, 256); speaker.silent()
+        assert s.read(f"/proc/{pid}/oom_score_adj") == "800"
+        s.tap(930, 256); speaker.plays(900)
+        # An alarm has the speakers for itself, and then the music goes on.
+        path = f"{s.home}/.config/elios/settings.conf"; text = open(path).read()
+        with open(path + ".new", "w") as f:
+            f.write(text + f"timerEnd={int(time.time() + 2) * 1000}\n")
+        os.rename(path + ".new", path)
+        s.pump(3); speaker.silent(); s.tap(512, 612); speaker.plays(900)
+        assert not [w for w in s.warnings() if ".qml" in w], s.warnings()
+
+
+def test_music_from_files():
+    with ShellSession(config="screenOffSeconds=600\nsleepSeconds=5\n") as s:
+        speaker = Speaker(s)
+        make_song(f"{s.home}/Downloads/a.opus", 500, 60); make_song(f"{s.home}/Downloads/b.wav", 800, 4)
+        ready(s); s.start("elios-music", f"{s.home}/Downloads/a.opus"); speaker.plays(500); s.pump(0.6); s.shot("test-music-file")
+        # Headphones: it goes over to them, and stops when they are taken off.
+        route = f"{s.home}/.config/alsa/asoundrc"
+        opened = lambda: open(speaker.log).read().count("open")
+        write(route, "# test\n"); s.wait(lambda: opened() == 2, "the new device"); speaker.plays(500)
+        os.remove(route); speaker.silent()
+        subprocess.run(["gdbus", "call", "--session", "-d", "org.mpris.MediaPlayer2.elios", "-o", "/org/mpris/MediaPlayer2", "-m",
+                        "org.mpris.MediaPlayer2.Player.SetPosition", "/x", "58000000"], env=s.env, check=True, stdout=subprocess.PIPE)
+        subprocess.run(["gdbus", "call", "--session", "-d", "org.mpris.MediaPlayer2.elios", "-o", "/org/mpris/MediaPlayer2", "-m",
+                        "org.mpris.MediaPlayer2.Player.Play"], env=s.env, check=True, stdout=subprocess.PIPE)
+        speaker.plays(500); speaker.plays(800, 8); s.pump(4); speaker.silent()  # and after the last song it ends
+
+
+RED, GREEN, BLUE = (1, 0, 0), (0, 0.6, 0), (0, 0, 1)
+
+
+def test_reader():
+    with ShellSession() as s:
+        docs = f"{s.home}/Documents"; colours = (RED, GREEN, BLUE)
+        make_pdf(f"{docs}/Garden 100% #1.pdf", [(f"Chapter {n + 1}", [f"This is page {n + 1}."] + ["Beans want warm soil and a wall to the south."] * 12 + (["A hedgehog lives here."] if n == 40 else []), colours[n % 3]) for n in range(60)],
+                 outline=[("Beginnings", 0), ("Middle", 30), ("End", 59)], links=[(0, 7)])
+        make_pdf(f"{docs}/plain.pdf", [("Secret", ["Hidden words"], BLUE)])
+        subprocess.run(["qpdf", "--encrypt", "open sesame", "owner", "256", "--", f"{docs}/plain.pdf", f"{docs}/locked.pdf"], check=True); os.remove(f"{docs}/plain.pdf")
+        with open(f"{docs}/broken.pdf", "wb") as f:
+            f.write(b"%PDF-1.7\nnothing here")
+        stamp = time.time()
+        for i, n in enumerate(("Garden 100% #1", "locked", "broken")):
+            os.utime(f"{docs}/{n}.pdf", (stamp - i * 100,) * 2)
+        bar = lambda: pixel(s.shot(), 1024, 200)  # the coloured bar at the top of a page, when a page starts at the top
+        page = lambda c, name: s.wait(lambda: near(bar(), tuple(round(v * 255) for v in c), 12), f"{name}, not {bar()}", 8)
+        kept = lambda: s.read(f"{s.home}/.local/share/elios/reader.json") if os.path.exists(f"{s.home}/.local/share/elios/reader.json") else ""
+        ready(s); s.start("elios-reader"); s.pump(2.0); s.shot("test-reader-shelf")
+        s.tap(100, 180); page(RED, "page 1"); s.shot("test-reader")
+        args = [l for l in open(f"{s.home}/bwrap.log").read().splitlines() if l.endswith("/usr/libexec/elios/pages")]
+        assert args and "--unshare-net" in args[0] and "--clearenv" in args[0] and s.home not in args[0].split(" -- ")[0], args
+        s.tap(250, 88 + 235); page(GREEN, "the link to page 8")          # 7 % 3 = 1
+        s.tap(986, 58); s.pump(0.5); s.shot("test-reader-contents")
+        s.tap(800, 88 + 72 + 24 + 48); page(RED, "the chapter on page 31")
+        # Search goes on through the pages by itself.
+        s.tap(872, 58); s.wait(lambda: ("typing", "on") in s.events, "the search"); type_text(s, "hedgehog"); s.pump(0.3)
+        subprocess.run(["wtype", "-k", "Return"], env=s.env, check=True)
+        s.wait(lambda: '"page":40' in kept(), "page 41 to be remembered", 10); s.shot("test-reader-found")
+        s.tap(34, 58); s.pump(0.3)
+        # The program that reads the file dies: the next page is there all the same.
+        os.kill(int(s.pid("pages")), 9); s.pump(0.3)
+        s.swipe(512, 600, 512, 200); s.pump(1.5); s.shot("test-reader-again")
+        assert max(pixel(s.shot(), 1024, 900)) > 200, "no page after the crash"
+        s.tap(512, 400); s.pump(0.05); s.tap(512, 400); s.pump(1.5); s.shot("test-reader-zoomed")
+        s.tap(34, 58); s.pump(1.0); s.shot("test-reader-shelf-2"); s.tap(270, 180); s.pump(1.0)
+        s.tap(512, 88 + 60 + 65); s.wait(lambda: ("typing", "on") in s.events, "the password field"); type_text(s, "open", "-k Return"); s.pump(0.8); s.shot("test-reader-locked")
+        type_text(s, "open sesame", "-k Return"); page(BLUE, "the locked document"); s.shot("test-reader-unlocked")
+        s.tap(34, 58); s.pump(0.8); s.tap(440, 180); s.pump(1.0); s.shot("test-reader-broken")
+        assert not [w for w in s.warnings() if ".qml" in w], s.warnings()
+
+
+def test_settings_reach_the_shell():
+    """The Settings app is another program; what it changes has to take effect in the shell at once."""
+    with ShellSession(config="screenOffSeconds=600\ngestureLeft=back\n") as s:
+        ready(s); path = f"{s.home}/.config/elios/settings.conf"
+        text = open(path).read().replace("screenOffSeconds=600", "screenOffSeconds=2").replace("rotation=90", "rotation=normal\nautoRotate=false")
+        open(path + ".new", "w").write(text); os.rename(path + ".new", path)
+        s.wait(lambda: s.shot()[:2] == (1536, 2048), "portrait", 3); s.wait(lambda: s.read(f"{s.light}/bl_power") == "4", "the screen to go off after two seconds", 6)
+
+
+def test_time_zone():
+    with ShellSession(config="clock24h=true\n") as s:
+        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 5 * 56 + 27); s.pump(0.8)
+        before = s.shot(); s.tap(600, 247); s.wait(lambda: ("typing", "on") in s.events, "the search"); type_text(s, "tokyo"); s.pump(0.6); s.shot("test-time-zone")
+        s.tap(600, 310); s.wait(lambda: setting(s, "timeZone") == "Asia/Tokyo", "Tokyo"); s.pump(1.0); after = s.shot("test-time-zone-set")
+        clock = lambda shot: [pixel(shot, x, y) for x in range(30, 130) for y in range(14, 44)]
+        assert clock(before) != clock(after), "the clock did not change"
+
+
+def key(s, row, column, hold=0.04, rows=4):
+    """A key of the on-screen keyboard, by its row from the top and its middle in elevenths of the width."""
+    s.tap(column * 1024 / 11, 768 - 70 * rows + 70 * row + 35, hold)
+
+
+def test_on_screen_keyboard():
+    with ShellSession() as s:
+        ready(s)
+        typed = f"{s.home}/typed"
+        got = lambda: open(typed, "rb").read() if os.path.exists(typed) else b""
+        s.start("foot", "-c", "/dev/null", "sh", "-c", f"stty raw -echo; exec dd bs=1 of={typed} 2>/dev/null")
+        s.wait(lambda: ("typing", "on") in s.events, "the terminal's text field"); s.pump(0.8); s.shot("test-keys-terminal")
+        press = lambda row, column, hold=0.04: (key(s, row, column, hold, 5), s.pump(0.05))
+        press(1, 0.5); press(1, 1.5)                        # q w
+        press(3, 0.5); press(1, 2.5); press(1, 2.5)         # Shift, one E, then e
+        press(3, 0.5); press(3, 0.5); press(2, 0.5); press(2, 1.5); press(3, 0.5); press(2, 0.5)  # capitals until Shift again: A S a
+        press(4, 0.7); press(1, 0.5); press(2, 0.5); press(4, 0.7)  # 123: 1 @, back to the letters
+        press(4, 5); press(1, 10.5); press(2, 10)           # space, backspace, return
+        press(0, 2.5); press(3, 3.5)                        # Ctrl and c: one byte
+        press(3, 3.5); press(0, 0.5); press(0, 7.5)         # c alone, Esc, left
+        s.wait(lambda: got() == b"qwEeASa1@ \x7f\r\x03c\x1b\x1b[D", f"the keys; {got()}")
+        # Holding a key: its first other letter, or by sliding another one.
+        press(1, 2.5, 0.7); s.wait(lambda: got().endswith(b"3"), f"the digit; {got()}")
+        press(2, 0.5, 0.7); s.wait(lambda: got().endswith("à".encode()), f"the accent; {got()}")
+        # Two thumbs: the second finger lands before the first one has left, and leaves after it.
+        n, u = len(got()), 1024 / 11
+        s.send(f"touch down 1 {1.5 * u} 523"); s.pump(0.03); s.send(f"touch down 2 {2.5 * u} 523"); s.pump(0.03)
+        s.send("touch up 1"); s.pump(0.03); s.send(f"touch down 1 {3.5 * u} 523"); s.pump(0.03); s.send("touch up 2"); s.pump(0.03); s.send("touch up 1")
+        s.wait(lambda: got()[n:] == b"wer", f"rolling fingers; {got()[n:]}")
+        # Sliding to another accent; the picture shows the choice.
+        s.send(f"touch down 1 {2.5 * u} 523"); s.pump(0.6); s.send(f"touch move 1 {3.6 * u} 500"); s.pump(0.3); s.shot("test-keys-choice"); s.send("touch up 1")
+        s.wait(lambda: got().endswith("è".encode()), f"the second choice; {got()}")
+        press(4, 0.7); s.shot("test-keys-digits"); press(3, 0.5); s.shot("test-keys-signs"); press(4, 0.7)
+        # Away with it, and back with a tap on the app.
+        press(4, 10.5); s.pump(0.6); s.shot("test-keys-hidden")
+        n = len(got()); s.tap(512, 600); s.pump(0.8); press(1, 0.5); s.wait(lambda: got()[n:] == b"q", f"the keyboard again; {got()[n:]}")
+
+
+def test_keyboard_in_portrait_and_german():
+    with ShellSession(rotation="normal", config="keyboardLayout=qwertz\ndarkTheme=false\n") as s:
+        s.pump(1.5); s.start("elios-text", f"{s.home}/notes.txt"); s.pump(1.0); s.tap(384, 300); s.pump(0.8); s.shot("test-keys-portrait")
+        s.wait(lambda: ("typing", "on") in s.events, "the editor")
+        # Portrait: 768 wide, keys 64 high.
+        s.tap(5.5 * 768 / 11, 1024 - 4 * 64 + 32); s.pump(0.5); s.shot("test-keys-portrait-z")
+
+
+def test_an_app_that_ends_is_explained():
+    with ShellSession() as s:
+        ready(s)
+        # An app that never shows a window. The test plays the kernel's part in its control group.
+        group = f"{s.root}/sys/fs/cgroup/elios/apps/org.test.Dead"
+        write(f"{group}/cgroup.events", "populated 0\n"); write(f"{group}/memory.events", "oom_kill 2\n")
+        write(f"{s.home}/share/applications/org.test.Dead.desktop", f"[Desktop Entry]\nType=Application\nName=Zdead\nExec=sh {s.home}/dead.sh\n")
+        write(f"{s.home}/dead.sh", f"echo start >> {s.home}/starts\n")
+        starts = lambda: len(open(f"{s.home}/starts").readlines()) if os.path.exists(f"{s.home}/starts") else 0
+
+        def open_it():
+            s.tap(860, 180); s.pump(0.5); subprocess.run(["wtype", "zdead"], env=s.env, check=True); s.pump(0.4)
+            subprocess.run(["wtype", "-k", "Return"], env=s.env, check=True)
+        s.pump(1.2); open_it(); s.wait(lambda: starts() == 1, "the first start")
+        write(f"{group}/cgroup.events", "populated 1\n"); s.pump(0.2); write(f"{group}/cgroup.events", "populated 0\n")
+        s.pump(0.8); s.shot("test-app-did-not-open")
+        open_it(); s.wait(lambda: starts() == 2, "a second start without a wait", 3)
+        write(f"{group}/memory.events", "oom_kill 3\n"); write(f"{group}/cgroup.events", "populated 0\n")
+        s.pump(0.8); s.shot("test-app-out-of-memory")
+
+
+def test_a_file_goes_to_one_sandboxed_app():
+    with ShellSession() as s:
+        write(f"{s.home}/share/applications/org.test.Reader.desktop", "[Desktop Entry]\nType=Application\nName=Reader\n"
+              "Exec=foot -c /dev/null --app-id org.test.Reader tail -f /dev/null %f\n")
+        # Its plugin says what it opens, like Zathura's.
+        write(f"{s.home}/share/applications/org.test.Reader-pdf.desktop", "[Desktop Entry]\nType=Application\nName=Hidden\nNoDisplay=true\n"
+              "MimeType=application/epub+zip;\nExec=foot %f\n")
+        write(f"{s.home}/Documents/my paper.epub", "PK"); write(f"{s.home}/Documents/odd.zzz", "\0\1\2")
+        ready(s); s.start("elios-files"); s.pump(0.6)
+        s.tap(300, 178); s.pump(0.5); s.tap(300, 178); s.pump(0.6); s.shot("test-files-no-app")
+        assert active_app(s) == "elios-files"
+        s.tap(300, 154); s.wait(lambda: active_app(s) == "org.test.Reader", "the reader")
+        call = open(f"{s.home}/bwrap.log").read()
+        assert f"--ro-bind {s.home}/Documents/my paper.epub /run/opened/my paper.epub " in call and call.rstrip().endswith("/dev/null /run/opened/my paper.epub"), call
+        # With two apps for it, the last one chosen by "Open with" stays the first.
+        write(f"{s.home}/share/applications/org.test.Aaa.desktop", "[Desktop Entry]\nType=Application\nName=Aaa\nMimeType=application/epub+zip;\n"
+              "Exec=foot -c /dev/null --app-id org.test.Aaa tail -f /dev/null %f\n")
+        s.ok(f"close {s.active}"); s.pump(1.2); s.ok(f"show {s.apps[0]['id']}"); s.pump(0.6)
+        s.tap(970, 118); s.pump(0.6); s.shot("test-open-with")
+        assert "openWith" not in open(f"{s.home}/.config/elios/settings.conf").read()
+        s.tap(512, 326); s.wait(lambda: active_app(s) == "org.test.Reader", "the second choice"); s.pump(0.5)
+        assert "openWith=application/epub+zip=org.test.Reader" in open(f"{s.home}/.config/elios/settings.conf").read().replace('"', "")
+
+
+def test_no_qml_warnings():
+    with ShellSession() as s:
+        ready(s)
+        for n in ("settings", "files", "monitor", "calculator", "text", "viewer", "store", "notes", "clock", "calendar", "sketch", "music", "reader"):
+            s.start(f"elios-{n}"); s.pump(0.5)
+        controls(s); s.tap(100, 600); s.swipe(100, 1, 100, 300); s.pump(0.4)
+        bad = [w for w in s.warnings() if ".qml" in w]
+        assert not bad, "\n".join(bad)
+
+
+if __name__ == "__main__":
+    run_all([v for k, v in list(globals().items()) if k.startswith("test_")])

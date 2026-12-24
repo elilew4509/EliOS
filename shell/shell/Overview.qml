@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+import QtQuick
+import QtQuick.Window
+import org.kde.layershell as LayerShell
+import EliOS.Ui
+import EliOS.System
+Window {
+    id: root
+    signal closed()
+    visible: true
+    color: Theme.background
+    LayerShell.Window.scope: "elios-overview"
+    LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+    LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
+    LayerShell.Window.exclusionZone: 0
+    LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityExclusive
+    TapHandler { onTapped: root.closed() }
+    ListView {
+        id: list
+        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+        height: pictureHeight + 56
+        // Cards have the shape of the screen, whichever way it is turned.
+        readonly property real shape: root.width > 0 ? root.height / root.width : 0.75
+        readonly property real cardWidth: Math.min(width * 0.6, (root.height - 200) / shape)
+        readonly property real pictureHeight: cardWidth * shape
+        orientation: ListView.Horizontal
+        spacing: 28; leftMargin: 40; rightMargin: 40
+        model: Compositor.windows
+        delegate: Item {
+            id: card
+            required property var modelData
+            readonly property var app: Applications.find(modelData.app_id)
+            width: list.cardWidth; height: list.height
+            Item {
+                id: slab
+                width: parent.width; height: parent.height
+                Row {
+                    height: 52; spacing: 12
+                    AppIcon { size: 36; icon: card.app.icon || ""; name: card.app.name || card.modelData.title || "?"; anchors.verticalCenter: parent.verticalCenter }
+                    Label { width: list.cardWidth - 110; height: parent.height; text: card.app.name || card.modelData.title || card.modelData.app_id; font.weight: Font.DemiBold }
+                }
+                PushButton { anchors.right: parent.right; glyph: "close"; color: Theme.background; onClicked: Compositor.send("close " + card.modelData.id) }
+                Rectangle {
+                    y: 56; width: parent.width; height: parent.height - 56
+                    color: Theme.raised
+                    border { width: 2; color: Theme.pressed }
+                    Image { anchors { fill: parent; margins: 2 } source: card.modelData.thumbnail ? "file://" + card.modelData.thumbnail : ""; fillMode: Image.PreserveAspectCrop; verticalAlignment: Image.AlignTop; cache: false }
+                    TapHandler { onTapped: { Compositor.send("show " + card.modelData.id); root.closed(); } }
+                }
+                DragHandler {
+                    id: drag
+                    xAxis.enabled: false; yAxis.maximum: 0
+                    onActiveChanged: if (!active) {
+                        if (slab.y < -120)
+                            Compositor.send("close " + card.modelData.id);
+                        slab.y = 0;
+                    }
+                }
+            }
+        }
+    }
+    Label { anchors.centerIn: parent; visible: !list.count; text: qsTr("No open apps"); color: Theme.muted; font.pixelSize: Theme.title }
+}

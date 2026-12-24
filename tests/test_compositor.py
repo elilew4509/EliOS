@@ -1,0 +1,248 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The compositor on its own, with real apps (foot) and no shell."""
+import os, subprocess, sys, time
+from harness import Session, pixel, run_all
+
+RED = ["-o", "colors-dark.background=ff0000", "-o", "colors-dark.foreground=ffffff"]
+
+
+def foot(s, name, *args, sh="sleep 100", **env):
+    return s.launch(name, "foot", "-c", "/dev/null", "--app-id", name, *args, "sh", "-c", sh, **env)
+
+
+def test_apps_fill_the_screen_and_switch():
+    with Session() as s:
+        assert s.apps == [] and s.active == 0
+        a = foot(s, "one", *RED)
+        s.pump(0.5)
+        shot = s.shot()
+        assert shot[:2] == (2048, 1536)
+        for x, y in ((2, 2), (2045, 2), (2, 1533), (2045, 1533)):
+            assert pixel(shot, x, y) == (255, 0, 0), (x, y, pixel(shot, x, y))
+        b = foot(s, "two")
+        assert s.active == b["id"] and [x["app_id"] for x in s.apps] == ["two", "one"]
+        s.ok(f"show {a['id']}")
+        assert s.active == a["id"] and s.apps[0]["id"] == a["id"]
+        s.ok("home")
+        assert s.active == 0 and len(s.apps) == 2
+        s.pump(0.2)
+        assert pixel(s.shot(), 1000, 700) != (255, 0, 0)
+        s.ok(f"close {a['id']}")
+        s.wait(lambda: len(s.apps) == 1, "app to close")
+
+
+def test_thumbnails():
+    with Session() as s:
+        a = foot(s, "one", *RED)
+        s.pump(0.5); s.ok("home")
+        path = s.apps[0]["thumbnail"]
+        data = open(path, "rb").read()
+        assert data.startswith(b"P6\n512 384\n255\n") and data[-3:] == b"\xff\0\0", data[:20]
+        s.ok(f"show {a['id']}"); s.pump(0.2); s.ok("home")
+        assert s.apps[0]["thumbnail"] != path and not os.path.exists(path)
+        path = s.apps[0]["thumbnail"]
+        s.ok(f"close {a['id']}"); s.wait(lambda: not s.apps, "close")
+        assert not os.path.exists(path)
+
+
+def test_gestures():
+    with Session() as s:
+        a = foot(s, "one"); s.pump(0.2)
+        s.swipe(500, 766, 500, 500)
+        assert s.active == 0 and ("action", "home") in s.events
+        s.ok(f"show {a['id']}"); s.events.clear()
+        s.swipe(500, 766, 500, 500, hold=0.45)
+        assert ("action", "overview") in s.events and ("action", "home") not in s.events, s.events
+        assert os.path.exists(s.apps[0]["thumbnail"]) and s.active == a["id"]
+        s.swipe(100, 1, 100, 300); s.swipe(900, 1, 900, 300)
+        assert ("action", "notifications") in s.events and ("action", "control-center") in s.events
+        s.ok("gesture bottom none"); s.ok("gesture bottom-hold none"); s.events.clear()
+        s.swipe(500, 766, 500, 500)
+        assert s.active == a["id"] and s.events == []
+
+
+def test_back_sends_a_key_to_the_app():
+    with Session() as s:
+        out = f"{s.dir}/keys"
+        # foot has no use for the Back key itself, so bind it to text and see the text arrive.
+        foot(s, "one", "-o", "text-bindings.\\x42=XF86Back", sh=f"stty raw; dd bs=1 count=1 of={out} 2>/dev/null; sleep 9")
+        s.pump(0.3)
+        s.swipe(1, 400, 200, 400)
+        s.wait(lambda: os.path.exists(out) and open(out).read() == "B", "Back key")
+
+
+def test_blank_swallows_the_waking_touch():
+    with Session() as s:
+        foot(s, "one", *RED); s.pump(0.4)
+        s.ok("blank on"); s.pump(0.2)
+        assert pixel(s.shot(), 1000, 700) == (0, 0, 0)
+        s.events.clear()
+        s.swipe(500, 766, 500, 400)
+        assert ("wake", None) in s.events and ("action", "home") not in s.events, s.events
+        assert s.active != 0
+        s.pump(0.2)
+        assert pixel(s.shot(), 1000, 700) == (255, 0, 0)
+
+
+def test_idle():
+    with Session() as s:
+        s.ok("idle 1"); s.wait(lambda: ("idle", None) in s.events, "idle", 3)
+        s.events.clear(); s.tap(500, 300); s.pump(0.6)
+        assert ("idle", None) not in s.events
+        s.wait(lambda: ("idle", None) in s.events, "idle again", 3)
+        s.ok("idle 0"); s.tap(500, 300); s.events.clear(); s.pump(1.3)
+        assert s.events == []
+
+
+def test_kept_awake():
+    import socket
+    window = [sys.executable, f"{os.path.dirname(os.path.abspath(__file__))}/awake_window.py"]
+    with Session() as s:
+        s.ok("idle 1"); a = s.launch("awake", *window); s.events.clear(); s.pump(2.5)
+        assert ("idle", None) not in s.events
+        s.ok("home"); s.wait(lambda: ("idle", None) in s.events, "idle behind the home screen", 3)
+        c = socket.socket(socket.AF_UNIX); c.connect(s.env["ELIOS_SOCKET"]); c.sendall(b"awake on\n")
+        s.tap(500, 300); s.events.clear(); s.pump(2.5)
+        assert ("idle", None) not in s.events
+        c.close(); s.wait(lambda: ("idle", None) in s.events, "idle after the client has gone", 3)
+
+
+def test_rotation():
+    with Session(size="1536x2048") as s:  # the panel is portrait
+        foot(s, "one", *RED); s.pump(0.4)
+        assert s.shot()[:2] == (1536, 2048)
+        s.ok("rotate 90"); s.pump(0.5)
+        shot = s.shot()
+        assert shot[:2] == (2048, 1536) and pixel(shot, 2045, 1533) == (255, 0, 0)
+        s.swipe(900, 766, 900, 500)  # the bottom edge moved with it
+        assert s.active == 0
+        s.fails("rotate 45")
+
+
+def test_typing_follows_text_fields():
+    with Session() as s:
+        foot(s, "one")
+        s.wait(lambda: ("typing", "on") in s.events, "typing on")
+        s.events.clear(); s.ok("home")
+        assert ("typing", "off") in s.events, s.events
+
+
+def test_background_apps_die_first():
+    with Session() as s:
+        a, b = foot(s, "one"), foot(s, "two")
+        score = lambda x: int(open(f"/proc/{x['pid']}/oom_score_adj").read())
+        assert score(a) == 800 and score(b) == 200, (score(a), score(b))
+        s.ok(f"show {a['id']}")
+        assert score(a) == 200 and score(b) == 800
+
+
+def test_bad_clients_do_no_harm():
+    import socket
+    with Session() as s:
+        for line in ("nonsense", "show 99", "close x", "gesture left sideways", "idle -4", "blank maybe",
+                     "touch down", "touch sideways 1 2 3", "kill 0", "rotate", "unlock", "lock", "key", "touch", "gesture", "action"):
+            s.fails(line)
+        s.ok("home"); s.ok("")
+        c = socket.socket(socket.AF_UNIX); c.connect(s.env["ELIOS_SOCKET"]); c.sendall(b"x" * 5000)
+        s.pump(0.1); s.ok("home")
+        # A client that never reads must not stop the screen.
+        d = socket.socket(socket.AF_UNIX); d.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1); d.connect(s.env["ELIOS_SOCKET"])
+        for _ in range(3000):
+            s.send("action control-center"); s.pump(0)
+        s.pump(0.2); s.ok("home")
+        assert oct(os.stat(s.env["ELIOS_SOCKET"]).st_mode)[-3:] == "600"
+        # A blanker that dies gives the screen back.
+        e = socket.socket(socket.AF_UNIX); e.connect(s.env["ELIOS_SOCKET"]); e.sendall(b"blank on\n"); s.pump(0.2)
+        assert pixel(s.shot(), 9, 9) == (0, 0, 0)
+        e.close(); s.pump(0.2)
+        assert pixel(s.shot(), 9, 9) != (0, 0, 0)
+
+
+def test_shell_is_restarted():
+    with Session(shell="echo x >> $XDG_RUNTIME_DIR/starts; sleep 0.1") as s:
+        s.wait(lambda: os.path.exists(f"{s.dir}/starts") and len(open(f"{s.dir}/starts").read()) >= 6, "three starts")
+        s.ok("home")
+
+
+def locked(s, pin="2468", there=True):
+    """A pretend PIN program: right for one PIN, slow enough to be raced."""
+    if there:
+        open(f"{s}/pin", "w").close()
+    return ("--pin-file", f"{s}/pin", "--pin-command", f"read p; sleep 0.2; [ \"$p\" = {pin} ] && exit 0; echo 'wrong\"'; exit 1")
+
+
+def test_lock_keeps_everything_out():
+    import tempfile
+    d = tempfile.mkdtemp()
+    with Session(options=locked(d, there=False)) as s:
+        a = foot(s, "one", *RED, sh=f"stty raw; cat > {d}/typed"); s.pump(0.4)
+        s.fails("lock"); s.fails("unlock 2468")  # no PIN is set
+        open(f"{d}/pin", "w").close()
+        s.send("touch down 7 500 300"); s.pump(0.1)
+        s.ok("lock"); assert ("locked", "on") in s.events and ("typing", "off") in s.events, s.events
+        s.pump(0.2); assert pixel(s.shot(), 1000, 700) == (0, 0, 0)
+        s.send("touch up 7")
+        subprocess.run(["wtype", "secret"], env=s.env, timeout=5)
+        for name in ("home", "overview", "control-center", "back"):
+            s.ok(f"action {name}"); assert s.events == [], (name, s.events)
+        s.swipe(500, 766, 500, 400); s.swipe(1, 400, 200, 400); assert s.events == [] and s.active == a["id"], s.events
+        # Another app starts, wants the whole screen, and a program draws over everything.
+        foot(s, "two", *RED, "--fullscreen"); s.pump(0.4)
+        assert pixel(s.shot(), 1000, 700) == (0, 0, 0)
+        subprocess.run(["wtype", "secret"], env=s.env, timeout=5); s.pump(0.2)
+        assert open(f"{d}/typed").read() == "" and ("typing", "on") not in s.events
+        s.ok("rotate 90"); s.pump(0.3); shot = s.shot()
+        assert all(pixel(shot, x, y) == (0, 0, 0) for x in (2, 700, shot[0] - 3) for y in (2, 700, shot[1] - 3)); s.ok("rotate normal")
+        s.ok("unlock 1111"); s.wait(lambda: ("unlock", "wrong") in s.events, "wrong"); assert pixel(s.shot(), 1000, 700) == (0, 0, 0)
+        for bad in ("unlock", "unlock ", "unlock 2468; true", "unlock $(id)", "unlock 24 68", "unlock -1"):
+            s.fails(bad)
+        s.ok("unlock 2468"); s.fails("unlock 1111")  # one at a time
+        s.wait(lambda: ("locked", "off") in s.events, "open"); s.pump(0.3)
+        assert pixel(s.shot(), 1000, 700) == (255, 0, 0)
+        subprocess.run(["wtype", "x"], env=s.env, timeout=5)
+
+
+def test_lock_at_the_start_and_through_a_shell_crash():
+    import tempfile
+    d = tempfile.mkdtemp()
+    with Session(shell="sleep 0.3", options=locked(d)) as s:
+        foot(s, "one", *RED); s.pump(1.2)
+        assert pixel(s.shot(), 1000, 700) == (0, 0, 0)
+        import json, socket
+        c = socket.socket(socket.AF_UNIX); c.connect(s.env["ELIOS_SOCKET"]); c.settimeout(2)
+        text = b""
+        while text.count(b"\n") < 2:
+            text += c.recv(4096)
+        assert json.loads(text.splitlines()[1]) == {"event": "locked", "value": "on"}  # a new shell is told
+        s.ok("blank on"); s.ok("blank off"); s.pump(0.1); assert pixel(s.shot(), 1000, 700) == (0, 0, 0)
+        # A program that says it is the lock screen but isn't the shell is not shown.
+        fake = s.run("wvkbd-mobintl", "-L", "300"); s.pump(0.8)
+        assert pixel(s.shot(), 1000, 1400) == (0, 0, 0)
+        s.ok("unlock 2468"); s.wait(lambda: ("locked", "off") in s.events, "open")
+
+
+def test_guests_are_kept_in():
+    with Session() as s:
+        a = foot(s, "host", sh=f"stty raw; cat > {s.dir}/typed"); s.pump(0.3)
+        door = next(f"{s.dir}/{f}" for f in os.listdir(s.dir) if f.endswith(".guests"))
+        assert oct(os.stat(door).st_mode)[-3:] == "600"
+        guest = dict(s.env, WAYLAND_DISPLAY=door)
+        for tool in (["grim", "-"], ["wtype", "secret"], ["wvkbd-mobintl"], ["wl-paste", "--watch", "true"]):
+            r = subprocess.run(["timeout", "2", *tool], env=guest, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            assert r.returncode not in (0, 124, 127), (tool, r)  # refused, not just silent or missing
+        s.pump(0.2); assert open(f"{s.dir}/typed").read() == ""
+        # What an app needs, works: a window, touch, text.
+        s.ok("home"); b = foot(s, "guest", *RED, WAYLAND_DISPLAY=door); s.pump(0.4)
+        assert s.active == b["id"] and pixel(s.shot(), 1000, 700) == (255, 0, 0) and b["pid"] == s.children[-1].pid
+        s.ok(f"close {b['id']}"); s.wait(lambda: len(s.apps) == 1, "the guest to close")
+        assert subprocess.run(["grim", "-"], env=s.env, stdout=subprocess.DEVNULL).returncode == 0
+
+
+def test_clean_exit():
+    with Session() as s:
+        foot(s, "one"); s.ok("home")
+    assert s.exit == 0, s.exit
+    assert not [f for f in s.leftover if f.startswith("elios-")], s.leftover
+
+
+run_all([v for k, v in list(globals().items()) if k.startswith("test_")])

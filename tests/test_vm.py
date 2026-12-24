@@ -1,0 +1,522 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The whole system on the virtual iPad (tools/vm run): real services, used by touch only.
+
+Positions are for landscape, 1024 x 768, as in test_shell.py. Pictures go to .work/shots/vm-*.png.
+The last steps switch the machine off, so each run needs a fresh disk: tools/vm disk. Arguments choose tests or parts by name.
+"""
+import array
+import math
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+TOP = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(TOP / "tools"))
+from vmctl import Vm  # noqa: E402
+from pdf import make_pdf  # noqa: E402
+
+vm = Vm()
+
+
+class Skipped(Exception):
+    """Something outside EliOS is missing. Not a failure, and not a pass."""
+
+
+def ssh(command, root=False, check=False):
+    if root:
+        command = "doas -n /usr/bin/vm-root " + "'" + command.replace("'", "'\\''") + "'"
+    r = subprocess.run([TOP / "tools/vm", "ssh", command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    assert not check or r.returncode == 0, r.stdout
+    return r.stdout.strip()
+
+
+def wait(condition, name, timeout=15):
+    end = time.time() + timeout
+    while time.time() < end:
+        if value := condition():
+            return value
+        time.sleep(0.4)
+    vm.shot(TOP / ".work/shots/vm-failed.png")
+    raise AssertionError(f"timed out waiting for {name}")
+
+
+def panel(x, y):  # the panel is portrait; the session starts in landscape
+    return y * 2, 2048 - x * 2
+
+
+def tap(x, y, pause=0.6):
+    vm.tap(*panel(x, y))
+    time.sleep(pause)
+
+
+def icon(n):
+    """A place on the home screen. EliOS's own: Calculator, Calendar, Clock, Files, Get Apps, Music, Notes, ..."""
+    return 118 + n % 6 * 157.3, 278 + n // 6 * 136
+
+
+def swipe(x0, y0, x1, y1, **options):
+    vm.swipe(*panel(x0, y0), *panel(x1, y1), **options)
+    time.sleep(0.6)
+
+
+def picture(name):
+    vm.shot(TOP / f".work/shots/vm-{name}.png")
+
+
+def running(name):
+    return ssh(f"pidof {name}")
+
+
+def services():
+    bad = [line for line in ssh("rc-status default").splitlines() if "[" in line and "started" not in line]
+    assert not bad, bad
+    log = (TOP / ".work/vm/serial.log").read_text(errors="replace")
+    assert "ERROR" not in log and "[ !! ]" not in log, log
+    assert ssh("cat /run/orchard-ready"), "not ready"
+    assert "zram0" in ssh("cat /proc/swaps")
+
+
+def installed():
+    """Only on a disk that tests/test_install.py made: what the installer set up works after the start."""
+    if "missing" in ssh("test -e /etc/orchard/boot-entry || echo missing"):
+        raise Skipped("not an installed disk")
+    assert "/boot vfat" in ssh("cat /proc/mounts"), "the boot partition is not mounted"
+    login = subprocess.Popen([TOP / "tools/vm", "ssh", "-tt", "doas /usr/bin/id -u"], stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    seen = b""
+    while not seen.rstrip().endswith(b"password:"):  # typing before the prompt is thrown away
+        byte = login.stdout.read(1)
+        assert byte, seen
+        seen += byte
+    login.stdin.write(b"rehearsal only 4711\n")
+    login.stdin.flush()  # and stays open: closing it would end the terminal before the answer
+    answer = login.stdout.read().split()
+    login.wait(timeout=20)
+    assert answer and answer[-1] == b"0", answer  # the password works, and gives the user root
+    for service in ("orchard-buttons", "orchard-keyboard"):
+        assert "started" not in ssh(f"rc-service {service} status"), f"{service} would act on the same keys as EliOS"
+    # A kernel update writes a new entry; the trigger must work on the running system.
+    out = ssh("rm /boot/loader/entries/*.conf; /usr/lib/orchard/boot-entries sync 2>&1; ls /boot/loader/entries", root=True)
+    assert "elios-4d6c1a2b-7.3.0" in out, out
+    assert "CET" in ssh("date"), "time zone"
+
+
+def rights():
+    assert ssh("id -u") == "1000"
+    assert "required" in ssh("doas -n id") and "required" in ssh("doas -n /usr/libexec/elios/power 'poweroff now'")
+    assert ssh("find / -xdev -perm -4000 -o -xdev -perm -2000 2>/dev/null", root=True) == "/usr/bin/doas"
+    assert ssh("stat -c '%a %U %G' /etc/shadow", root=True) == "640 root shadow"
+    owners = ssh("ps -o user,args | grep -E 'elios-(shell|compositor)' | grep -v grep")
+    assert owners and "root" not in owners, owners
+
+
+def memory():
+    row = ssh("free -m").splitlines()[1].split()
+    print(f"     home screen: {int(row[1]) - int(row[6])} MB of {row[1]} MB in use", end="  ")
+    assert int(row[1]) - int(row[6]) < 350
+
+
+def join_wifi():
+    ssh("modprobe mac80211_hwsim radios=2", root=True)
+    wait(lambda: "wlan1" in ssh("iwctl device list"), "simulated radios")
+    ssh("iwctl device wlan1 set-property Mode ap; sleep 1; iwctl ap wlan1 start EliTest qwertyuiop")
+    tap(512, 702)  # Settings, in the dock; it opens at Wi-Fi
+    wait(lambda: running("elios-settings"), "settings")
+    wait(lambda: "EliTest" in ssh("iwctl station wlan0 get-networks"), "the network in the air", 30)
+    time.sleep(2)
+    picture("wifi")
+    tap(500, 185, 1.5)  # the only network
+    picture("wifi-password")
+    for i in range(10):  # the top letter row of the on-screen keyboard
+        tap((i + 0.5) * 1024 / 11, 523, 0.15)
+    picture("wifi-typed")
+    tap(930, 593)  # its Return
+    wait(lambda: "connected" in ssh("iwctl station wlan0 show | grep -i State").replace("disconnected", ""), "a connection", 25)
+    time.sleep(1)
+    picture("wifi-joined")
+    width, _, pixels = vm.shot()
+    x, y = panel(512, 700)  # where the space bar was
+    assert max(pixels[(y * width + x) * 3:][:3]) < 40, "the keyboard should go with the password field"
+
+
+def shell_and_compositor_recover():
+    first = running("elios-shell")
+    ssh("kill -9 " + first)
+    wait(lambda: running("elios-shell") not in ("", first), "a new shell")
+    assert running("elios-settings"), "apps survive the shell"
+    first = running("elios-compositor")
+    ssh("kill -9 " + first)
+    wait(lambda: running("elios-compositor") not in ("", first), "a new session")
+    wait(lambda: running("elios-shell"), "its shell")
+    time.sleep(3)
+    picture("recovered")
+
+
+def lock_with_pin():
+    pin = "doas -n /usr/libexec/elios/pin"
+    assert ssh(f"printf '\\n2468\\n' | {pin} set") == "ok"
+    for command in ("cat /etc/elios/pin", "rm -f /etc/elios/pin", "ls /var/lib/elios", f"echo 1111 | {pin} check", f"echo | {pin} clear",
+                    f"{pin} check 2468", "/usr/libexec/elios/pin check"):
+        out = ssh(command + "; echo $?")
+        assert out.split()[-1] != "0" and "$6$" not in out, (command, out)
+    first = running("elios-compositor")
+    ssh("kill -9 " + first)  # the session starts again, locked
+    wait(lambda: running("elios-compositor") not in ("", first) and running("elios-shell"), "a new session")
+    time.sleep(5)
+    picture("locked")
+    swipe(900, 1, 900, 400)
+    tap(512, 702)
+    assert not running("elios-settings"), "an app opened behind the lock"
+    for x, y in ((774, 293), (676, 371), (872, 371), (774, 449), (872, 527)):  # 2 4 6 8 OK
+        tap(x, y, 0.3)
+    time.sleep(4)
+    picture("unlocked")
+    tap(512, 702)
+    wait(lambda: running("elios-settings"), "settings after the right PIN")
+    assert ssh(f"echo 2468 | {pin} clear") == "ok"
+
+
+def music():
+    """Each kind of file by touch, with the decoders built for the iPad; what the sound card gets has the song's tone."""
+    ssh("modprobe snd-aloop index=0 pcm_substreams=1", root=True)
+    kinds = {"mp3": 500, "m4a": 700, "flac": 900, "ogg": 1100, "opus": 1300}
+    with tempfile.TemporaryDirectory(dir=TOP / ".work") as folder:
+        make = " && ".join(f"ffmpeg -v error -f lavfi -i sine=frequency={hz}:duration=60:sample_rate=48000 -ac 2 -metadata title={i} -metadata artist=Ada -metadata album=Tones"
+                           f" -metadata track={i} /work/{Path(folder).name}/{kind}.{kind}" for i, (kind, hz) in enumerate(kinds.items(), 1))
+        subprocess.run(["bash", "-c", f". tools/env.sh; in_devroot sh -c '{make}'"], cwd=TOP, check=True)
+        subprocess.run(["bash", "-c", f"tar -C {folder} -c . | tools/vm ssh 'tar -C Music -x'"], cwd=TOP, check=True)
+    swipe(512, 766, 512, 300)
+    tap(*icon(5), 5)
+    tap(110, 180, 1.5)  # the album
+    pid = running("elios-music").strip()
+    ticks = lambda: sum(map(int, ssh(f"cat /proc/{pid}/stat").rsplit(")", 1)[1].split()[11:13]))
+    for i, (kind, hz) in enumerate(kinds.items()):
+        tap(600, 118 + 60 * i, 1.5)
+        ssh("arecord -q -D hw:0,1 -f S16_LE -r 48000 -c 2 -d 2 /tmp/song.wav")
+        raw = subprocess.run([TOP / "tools/vm", "ssh", "cat /tmp/song.wav"], stdout=subprocess.PIPE).stdout[44:]
+        sound = array.array("h", raw[:len(raw) // 4 * 4])[::2][24000:]
+        heard = sum(a < 0 <= b for a, b in zip(sound, sound[1:])) * 48000 / len(sound)
+        print(f"{kind} {heard:.0f}", end="  ")
+        assert abs(heard - hz) < 15 and max(sound) > 1000, f"{kind}: {heard} Hz instead of {hz}, {max(sound)} loud"
+    picture("music")
+    print({k: int(v) // 1024 for k, v, *_ in map(str.split, ssh(f"cat /proc/{pid}/smaps_rollup").splitlines()[1:]) if k in ("Pss:", "Private_Dirty:")}, "MB", end="  ")
+    before = ticks()
+    swipe(512, 766, 512, 300)  # home; it goes on
+    time.sleep(10)
+    assert "pcmC0D0p" in ssh(f"ls -l /proc/{pid}/fd")
+    print(f"{(ticks() - before) / 10:.0f}% CPU", end="  ")
+    ssh(f"kill {pid}")
+    time.sleep(1)
+
+
+def reader():
+    """A PDF by touch. The program that reads it has no network and sees none of the user's files."""
+    with tempfile.TemporaryDirectory() as folder:
+        make_pdf(f"{folder}/Garden.pdf", [(f"Chapter {n + 1}", ["Beans want warm soil and a wall to the south."] * 36, ((1, 0, 0), (0, 0, 1))[n % 2]) for n in range(300)])
+        with open(f"{folder}/Garden.pdf", "rb") as f:
+            subprocess.run([TOP / "tools/vm", "ssh", "cat > Documents/Garden.pdf"], stdin=f, check=True)
+    swipe(512, 766, 512, 300)
+    fonts = ssh("fc-cache --system-only --verbose 2>&1")
+    assert "skipping, existing cache is valid" in fonts and "caching, new cache" not in fonts, fonts
+    tap(*icon(8), 4)
+    tap(100, 180, 4)
+    picture("reader")
+    pid = wait(lambda: running("pages").split(), "the program that reads it")[-1]
+    # Into its own view of the system, as root: what is there at all?
+    seen = ssh(f"nsenter -t {pid} -m -n sh -c 'ls -d /home /run /etc/passwd /sys 2>/dev/null; ls /sys/class/net /proc/net/dev; grep -c : /proc/net/dev; id'; grep -E 'CapEff|NoNewPrivs' /proc/{pid}/status", root=True)
+    assert not any(w in seen for w in ("/home", "/run", "/etc/passwd", "wlan", "eth")) and "NoNewPrivs:\t1" in seen and "CapEff:\t0000000000000000" in seen, seen
+    times = ssh("""cat > /tmp/pace.py <<'P'
+import subprocess, sys, time
+f = open("/home/tablet/Documents/Garden.pdf", "rb")
+import os
+os.dup2(f.fileno(), 3)
+p = subprocess.Popen(["/usr/libexec/elios/pages"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, pass_fds=[3])
+t = time.time(); p.stdout.readline(); print("open", round((time.time() - t) * 1000))
+t = time.time()
+for n in range(5):
+    p.stdin.write(b"render %d 1800 0 0 0 0 0\\n" % n); p.stdin.flush()
+    w, h = map(int, p.stdout.readline().split()[1:]); p.stdout.read(w * h * 4)
+print("page", round((time.time() - t) * 200), "ms")
+P
+python3 /tmp/pace.py""")
+    print(times.replace("\n", " "), end="  ")
+    app = running("elios-reader").strip()
+    print("own memory", [int(line.split()[1]) // 1024 for line in ssh(f"cat /proc/{app}/smaps_rollup /proc/{pid}/smaps_rollup | grep Private_Dirty").splitlines()], "MB", end="  ")
+    ssh(f"kill {app}")
+    wait(lambda: not running("pages"), "its helper to end with it", 5)
+
+
+def clock_rings():
+    """A timer set by touch, with the app closed: the shell rings, and the bells come out of the sound card."""
+    ssh("modprobe snd-aloop index=0 pcm_substreams=1", root=True)
+    swipe(512, 766, 512, 300)
+    tap(*icon(2), 0)
+    # On the screen, not only started. The middle of the top edge is the status bar; a little below is the window.
+    wait(lambda: running("elios-clock"), "the clock app")
+    corner = lambda: (lambda w, h, p: p[(h // 2 * w + 116) * 3:][:3])(*vm.shot())
+    wait(lambda: corner() == bytes((0x14, 0x17, 0x1c)), "the clock app's window", 20)
+    time.sleep(1)
+    tap(793, 58, 1)
+    tap(295, 561, 1)  # 1 min
+    picture("timer")
+    ssh("kill " + wait(lambda: running("elios-clock"), "the clock app"))
+    assert "timerEnd" in ssh("cat ~/.config/elios/settings.conf")
+    playing = lambda: "pcmC0D0p" in ssh("ls -l /proc/$(pidof elios-shell)/fd")
+    assert not playing()
+    wait(playing, "the ringing", 75)
+    time.sleep(1)
+    ssh("arecord -q -D hw:0,1 -f S16_LE -r 48000 -c 2 -d 5 /tmp/bells.wav")
+    picture("ringing")
+    tap(512, 612, 1.5)  # Stop, before anything here can fail and leave it on the screen
+    raw = subprocess.run([TOP / "tools/vm", "ssh", "cat /tmp/bells.wav"], stdout=subprocess.PIPE).stdout[44:]
+    sound = array.array("h", raw[:len(raw) // 4 * 4])[::2]
+
+    def level(frequency):  # Goertzel, over the loudest half second
+        part, best = 24000, 0
+        for start in range(0, len(sound) - part, part // 2):
+            w = 2 * math.pi * frequency / 48000
+            re = sum(v * math.cos(w * i) for i, v in enumerate(sound[start:start + part]))
+            im = sum(v * math.sin(w * i) for i, v in enumerate(sound[start:start + part]))
+            best = max(best, 2 * math.hypot(re, im) / part)
+        return best
+
+    bells, other = [round(level(f)) for f in (659.3, 880, 1108.7)], round(level(760))
+    print(f"     bells at {bells}, beside them {other}", end="  ")
+    assert min(bells) > 1000 and other < min(bells) / 5, "not our bells"
+    assert not playing() and "timerEnd" not in ssh("cat ~/.config/elios/settings.conf")
+    ssh("modprobe -r snd-aloop", root=True)
+
+
+def get_an_app():
+    out = ssh("doas -n /usr/libexec/elios/apps install mines; echo $?").splitlines()
+    assert out[-1] == "1" and "Check the Wi-Fi" in out[-2] and "mines" not in ssh("cat /etc/apk/world"), out
+    subprocess.run([TOP / "tools/vm", "online"], check=True)
+    if "bad address" in ssh("wget -q -T 8 -O /dev/null http://dl-cdn.alpinelinux.org/alpine/ 2>&1"):
+        raise Skipped("no internet")
+    helper = "doas -n /usr/libexec/elios/apps"
+    for wrong in ("install bash", "install 'mines; id'", "install '#'", "install", "run mines"):
+        assert ssh(f"{helper} {wrong} >/dev/null 2>&1; echo $?") == "2", wrong
+    swipe(512, 766, 512, 300)
+    tap(*icon(4), 3)  # Get Apps
+    picture("store")
+    tap(950, 488)  # Mines
+    wait(lambda: "gnome-mines" in ssh("cat /etc/apk/world"), "the app to install", 180)
+    wait(lambda: not ssh("pidof apk"), "apk to end", 60)
+    time.sleep(2)
+    assert max(vm.shot()[2]) > 0, "the screen went dark while installing"
+    picture("store-installed")
+    assert ssh("find / -xdev -perm -4000 -o -xdev -perm -2000 2>/dev/null", root=True) == "/usr/bin/doas"
+    swipe(512, 766, 512, 300)
+    tap(*icon(5))  # Mines, after Get Apps
+    pid = wait(lambda: running("gnome-mines"), "the app", 30)
+    time.sleep(12)
+    picture("guest")
+    # Look at the world through the app's eyes.
+    view = f"/proc/{pid}/root"
+    assert ssh(f"ls {view}/run/user/1000", root=True).split() == ["elios-sound", "wayland-0"]
+    assert ssh(f"ls -A {view}/run/user/1000/elios-sound", root=True) == ""  # no headphones, no sound server
+    assert "Documents" not in ssh(f"ls {view}/home/tablet", root=True)
+    assert ssh(f"ls -A {view}/ | tr '\\n' ' '", root=True).split() == ["bin", "dev", "etc", "home", "lib", "proc", "run", "sbin", "tmp", "usr"]
+    status = ssh(f"grep -E 'CapEff|NoNewPrivs|NSpid' /proc/{pid}/status", root=True)
+    assert "CapEff:\t0000000000000000" in status and "NoNewPrivs:\t1" in status and len(status.split("NSpid:")[1].split()) >= 2, status
+    ssh(f"kill {pid}")
+    wait(lambda: not running("gnome-mines"), "the app to end")
+    assert ssh(f"{helper} remove mines >/dev/null; echo $?") == "0"
+    assert "gnome" not in ssh("ls /usr/share/applications")
+
+
+def headphones():
+    """Real BlueZ, PipeWire and SBC, against pretend headphones on a second virtual controller."""
+    out = ""
+    if "missing" in ssh("python3 -c 'import dbus, gi' 2>/dev/null || echo missing"):
+        subprocess.run([TOP / "tools/vm", "online"], check=True)
+        for _ in range(3):  # a lost download is not worth a skipped test
+            out = ssh("apk add --no-cache py3-dbus py3-gobject3 && echo added", root=True)
+            if "added" in out:
+                break
+            time.sleep(3)
+    btvirt = TOP / ".work/bluez/out/btvirt"
+    if not btvirt.exists() or "missing" in ssh("python3 -c 'import dbus, gi' 2>/dev/null || echo missing"):
+        raise Skipped("no emulator (tools/btvirt) or no internet: " + out[-300:])
+    for source, target in ((btvirt, "btvirt"), (TOP / "tests/headset.py", "headset.py")):
+        with source.open("rb") as f:
+            subprocess.run([TOP / "tools/vm", "ssh", f"cat > /tmp/{target}; chmod +x /tmp/{target}"], stdin=f, check=True)
+    assert not running("pipewire"), "the sound server runs without headphones"
+    heard = lambda: ssh("cat /tmp/heard").splitlines()
+    ssh("modprobe -a hci_vhci snd-aloop; rm -f /tmp/heard; (setsid /tmp/btvirt -l2 >/dev/null 2>&1 &); sleep 3; "
+        "(setsid python3 /tmp/headset.py /tmp/heard >/tmp/headset.log 2>&1 &); sleep 2; bluetoothctl power on", root=True)
+    wait(lambda: "ready" in heard(), "the headphones", 10)
+    swipe(512, 766, 512, 300)
+    tap(512, 702, 3)  # Settings
+    tap(120, 170, 1)  # Bluetooth
+    wait(lambda: "/org/bluez/hci0/dev_00_AA_01_01_00_01" in ssh("dbus-send --system --print-reply --dest=org.bluez / org.freedesktop.DBus.ObjectManager.GetManagedObjects"), "the headphones to be found", 30)
+    time.sleep(2)
+    picture("headphones")
+    # Headphones have no screen and no keys. (Both controllers share one BlueZ here, which gives them the tablet's.)
+    ssh("(echo mgmt.select 1; sleep 0.5; echo mgmt.io-cap 3; sleep 0.5; echo quit) | bluetoothctl", root=True)
+    tap(955, 186)  # Pair
+    wait(lambda: any(line.startswith("configured") for line in heard()), "pairing and the connection", 40)
+    wait(lambda: "pipewire" in ssh("cat ~/.config/alsa/asoundrc 2>/dev/null"), "the switch to the headphones", 20)
+    picture("headphones-connected")
+    sound = "export XDG_RUNTIME_DIR=/run/user/1000 PIPEWIRE_RUNTIME_DIR=/run/user/1000/elios-sound; "
+    for _ in range(5):  # their own volume, full, may come late
+        assert "Volume: 0.40" in ssh(sound + "wpctl get-volume @DEFAULT_AUDIO_SINK@"), "not quiet at first"
+        time.sleep(1)
+    ssh("""python3 -c 'import wave, math, array
+w = wave.open("/tmp/tone.wav", "wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(48000)
+w.writeframes(array.array("h", [int(16000 * math.sin(2 * math.pi * 440 * i / 48000)) for i in range(48000 * 6) for _ in (0, 1)]).tobytes())'""")
+    ssh(sound + "aplay -q /tmp/tone.wav")  # as any app does
+    tones = [line.split() for line in heard() if line.startswith("heard") and len(line.split()) == 4]  # the last may be half written
+    print(f"     heard {tones[2:4]}", end="  ")
+    # The sound arrives whole; the headphones make it quiet themselves: they were told 40 % of 127.
+    assert any(abs(float(t[3]) - 440) < 5 and abs(float(t[2]) - 0.345) < 0.01 for t in tones), tones
+    volumes = lambda: [int(line.split()[1]) for line in heard() if line.startswith("volume")]
+    assert volumes() and volumes()[-1] == 51, volumes()
+    # The same from an app in the sandbox, started from the home screen.
+    ssh("cp /tmp/tone.wav /usr/share/tone.wav; printf '[Desktop Entry]\\nType=Application\\nName=Headphone tone\\nExec=aplay /usr/share/tone.wav\\n' "
+        "> /usr/share/applications/tone.desktop", root=True)
+    loud = lambda: sum(line.startswith("heard") and abs(float(line.split()[2]) - 0.345) < 0.01 for line in heard())
+    before = loud()
+    swipe(512, 766, 512, 300)
+    time.sleep(1)
+    picture("headphones-home")
+    tap(*icon(5), 5)
+    wait(lambda: loud() >= before + 3, "the tone from a sandboxed app", 15)
+    ssh("rm /usr/share/applications/tone.desktop /usr/share/tone.wav", root=True)
+    # The sound server is in a sandbox too: apps can ask it to load things.
+    view = f"/proc/{running('pipewire').split()[0]}/root"
+    assert ssh(f"ls -A {view}/", root=True).split() == ["bin", "dev", "etc", "lib", "proc", "run", "sbin", "tmp", "usr"]
+    assert ssh(f"ls -A {view}/run {view}/run/user/1000 | grep -v :", root=True).split() == ["dbus", "user", "elios-sound"]
+    # It crashes while the headphones are connected: they come back by themselves.
+    route = lambda: "pipewire" in ssh("cat ~/.config/alsa/asoundrc 2>/dev/null")
+    ssh(f"kill -9 {running('pipewire')}", root=True)
+    wait(lambda: not route(), "the speakers after the crash", 10)
+    wait(route, "the headphones after the crash", 40)
+    before = loud()
+    ssh(sound + "aplay -q /tmp/tone.wav")
+    assert loud() >= before + 3, heard()[-12:]
+    swipe(512, 766, 512, 300)
+    tap(512, 702, 2)  # Settings, still open
+    ssh(sound + "(aplay -q /tmp/tone.wav >/dev/null 2>&1 &)")  # the volume is sent only while something plays
+    tap(120, 282, 1.5)  # Sound: the slider, about a quarter
+    tap(450, 140, 1)
+    wait(lambda: 20 < volumes()[-1] < 45, "the slider to reach the headphones", 10)
+    picture("headphones-sound")
+    tap(120, 170, 6)  # Bluetooth again
+    rows = ssh("ps -o args").splitlines()
+    assert "pipewire" in rows and "wireplumber" in rows
+    tap(955, 186)  # Disconnect
+    wait(lambda: "no file" in ssh("cat ~/.config/alsa/asoundrc 2>/dev/null || echo no file"), "the speakers again", 20)
+    assert "Loopback" in ssh("aplay -v -D default -f cd -d 1 /dev/zero 2>&1"), "the sound card is not the default again"
+    tap(955, 118)  # Bluetooth off
+    wait(lambda: not running("pipewire") and not running("wireplumber"), "the sound server to end", 20)
+    ssh("killall btvirt; pkill -f headset.py; apk del --no-network py3-dbus py3-gobject3; true", root=True)
+
+
+def sound_limits():
+    """An app in the sandbox can play, but not record, and not lift the limit that protects the speakers."""
+    ssh("modprobe snd-dummy", root=True)
+    probe = """exec > ~/out 2>&1
+aplay -q -D plughw:Dummy -d 1 -f cd /dev/zero && echo played
+amixer -c Dummy sget Master > /dev/null && echo mixer read
+amixer -c Dummy sset Master 77 > /dev/null && echo mixer changed
+arecord -q -D plughw:Dummy -d 1 -f cd /tmp/x.wav && echo recorded
+ls /dev/snd
+echo end"""
+    out = "/home/tablet/.local/share/elios/apps/probe/out"
+    # Outside the sandbox all four work, so a failure inside means something.
+    ssh(f"cat > /tmp/probe.sh <<'E'\n{probe}\nE\nsh /tmp/probe.sh; mv ~/out /tmp/out")
+    free = ssh("cat /tmp/out")
+    assert all(word in free for word in ("played", "mixer read", "mixer changed", "recorded")), free
+    ssh("amixer -q -c Dummy sset Master 20; cp /tmp/probe.sh /usr/share/probe.sh; printf '[Desktop Entry]\\nType=Application\\nName=Headphone probe\\n"
+        "Exec=sh /usr/share/probe.sh\\n' > /usr/share/applications/probe.desktop", root=True)
+    swipe(512, 766, 512, 300)
+    time.sleep(1)
+    tap(*icon(5))
+    wait(lambda: "end" in ssh(f"cat {out} 2>/dev/null").splitlines(), "the probe", 20)
+    boxed = ssh(f"cat {out}")
+    ssh("rm /usr/share/applications/probe.desktop /usr/share/probe.sh", root=True)
+    assert "played" in boxed and "mixer read" in boxed, boxed
+    assert "mixer changed" not in boxed and "recorded" not in boxed, boxed
+    assert not [n for n in boxed.split() if n.startswith("pcm") and n.endswith("c")], boxed
+    assert "[20]" not in boxed and " 20 " in ssh("amixer -c Dummy sget Master"), "the control was changed"
+
+
+def app_limits():
+    """An app that takes all memory, or starts processes without end, hurts only itself."""
+    before = running("elios-shell"), running("elios-compositor")
+    home, group = "/home/tablet/.local/share/elios/apps/probe", "/sys/fs/cgroup/elios/apps/probe"
+
+    def probe(program):
+        ssh(f"rm -rf {home}/*; cat > /usr/share/probe.py <<'E'\n{program}\nE\n"
+            "printf '[Desktop Entry]\\nType=Application\\nName=Headphone probe\\nExec=python3 /usr/share/probe.py\\n' > /usr/share/applications/probe.desktop", root=True)
+        swipe(512, 766, 512, 300)
+        time.sleep(1)
+        tap(*icon(5))
+
+    probe("import time\nfor i in range(200):\n    globals()[f'x{i}'] = b'x' * 10_000_000\n    open('/home/tablet/got', 'w').write(str(i))\n    time.sleep(0.02)\ntime.sleep(60)")
+    wait(lambda: "oom_group_kill 1" in ssh(f"cat {group}/memory.events"), "the greedy app to be ended", 60)
+    got = int(ssh(f"cat {home}/got"))
+    assert 30 < got < 100, got  # of 10 MB each, in a machine with 965 MB
+    probe("import subprocess, time\nn = 0\ntry:\n    while n < 1000:\n        subprocess.Popen(['sleep', '20']); n += 1\nexcept OSError:\n    pass\nopen('/home/tablet/count', 'w').write(str(n))\ntime.sleep(3)")
+    count = wait(lambda: ssh(f"cat {home}/count 2>/dev/null"), "the end of new processes", 60)
+    assert 200 < int(count) < 256, count
+    ssh(f"echo 1 > {group}/cgroup.kill; rm /usr/share/applications/probe.desktop /usr/share/probe.py", root=True)
+    print(f"     ended at {got * 10} MB, stopped at {count} processes", end="  ")
+    assert before == (running("elios-shell"), running("elios-compositor")), "EliOS itself was hit"
+    assert "/elios/session" in ssh(f"cat /proc/{before[0]}/cgroup")
+
+
+def console_when_the_session_cannot_start():
+    ssh("echo 'exit 3' > /etc/elios/session.env; rc-service elios restart", root=True)
+    wait(lambda: "showing the console" in ssh("cat /run/elios.log", root=True), "the fallback", 40)
+    time.sleep(1.5)
+    picture("console")
+    assert ssh("cat /sys/class/tty/tty0/active") == "tty1"
+    ssh("rm /etc/elios/session.env; rc-service elios restart", root=True)
+    wait(lambda: running("elios-shell"), "the session again")
+
+
+def switch_off_by_touch():
+    time.sleep(4)
+    swipe(900, 1, 900, 400)
+    tap(992, 260)
+    time.sleep(1)
+    picture("power")
+    tap(512, 451)
+    end = time.time() + 40
+    while time.time() < end:
+        try:
+            Vm()
+            time.sleep(0.5)
+        except OSError:
+            return
+    vm.shot(TOP / ".work/shots/vm-failed.png")
+    raise AssertionError("still running")
+
+
+# Parts that don't depend on each other: tools/test runs each on a machine of its own, at the same time.
+PARTS = {
+    "part1": (services, installed, rights, memory, join_wifi, shell_and_compositor_recover, lock_with_pin, switch_off_by_touch),
+    "part2": (clock_rings, get_an_app),
+    "part3": (music, reader, headphones),
+    "part4": (sound_limits, app_limits, console_when_the_session_cannot_start),
+}
+chosen = [t for part, tests in PARTS.items() for t in tests if not sys.argv[1:] or part in sys.argv[1:] or t.__name__ in sys.argv[1:]]
+assert chosen, "no such test"
+chosen.sort(key=lambda t: t is switch_off_by_touch)  # the last one
+failed = 0
+for test in chosen:
+    start = time.time()
+    try:
+        test()
+        print(f"ok   {test.__name__} ({time.time() - start:.1f} s)", flush=True)
+    except Skipped as e:
+        print(f"SKIP {test.__name__}: {e}", flush=True)
+    except Exception as e:
+        failed += 1
+        print(f"FAIL {test.__name__} ({time.time() - start:.1f} s): {type(e).__name__}: {str(e)[-1500:]}", flush=True)
+sys.exit(failed != 0)

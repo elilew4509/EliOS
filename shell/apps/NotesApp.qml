@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+import QtQuick
+import EliOS.Ui
+import EliOS.System
+AppWindow {
+    id: root
+    readonly property bool wide: width >= 760
+    property string file: ""        // of the open note
+    property bool open: false
+    property bool dirty: false
+    property bool filling: false
+    property string message: ""
+    property var notes: Notes.list()
+    title: wide || !open ? qsTr("Notes") : ""
+    canGoBack: !wide && open
+    onBack: () => { if (removal.visible) { removal.close(); return true; } if (!canGoBack) return false; leave(); return true; }
+    actions: [
+        PushButton { visible: root.open; glyph: "check-list"; onClicked: root.toggleList() },
+        PushButton { visible: root.open; glyph: "trash"; onClicked: root.dirty || root.file ? removal.open() : root.leave() },
+        PushButton { glyph: "plus"; primary: true; visible: root.wide || !root.open; onClicked: root.begin() }
+    ]
+    onActiveChanged: active ? refresh() : keep()
+    onClosing: event => { keep(); event.accepted = message === ""; message = ""; }
+    Component.onCompleted: if (wide && notes.length) show(notes[0].path)
+
+    function refresh() { notes = Notes.list(search.text); }
+    function fill(text) { filling = true; edit.text = text; filling = false; dirty = false; flick.contentY = 0; }
+    function show(path) {
+        keep(); edit.focus = false;
+        const r = TextFile.load(path);
+        message = r.error; edit.readOnly = r.error !== "";
+        file = path; open = true;
+        fill(r.text);
+    }
+    function begin() { keep(); message = ""; file = ""; open = true; edit.readOnly = false; fill(""); edit.forceActiveFocus(); }
+    function leave() { keep(); open = false; edit.focus = false; file = ""; fill(""); }
+    // Written by itself, a moment after the last letter. An empty new note never becomes a file.
+    function keep() {
+        saver.stop();
+        if (!dirty || (!file && !edit.text.trim()))
+            return;
+        if (!file)
+            file = Notes.create();
+        message = TextFile.save(file, edit.text);
+        if (!message) { dirty = false; refresh(); }
+    }
+    function when(date) {
+        const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), ago = Math.round((day(new Date()) - day(date)) / 86400000);
+        return ago <= 0 ? Theme.time(Qt.formatTime(date, "HH:mm")) : ago === 1 ? qsTr("Yesterday") : date.toLocaleDateString(Qt.locale(), date.getFullYear() === new Date().getFullYear() ? "d MMM" : "d MMM yyyy");
+    }
+    function lineStart(at) { return edit.text.lastIndexOf("\n", at - 1) + 1; }
+    function replaceBox(at, box) { const c = edit.cursorPosition; edit.remove(at, at + 1); edit.insert(at, box); edit.cursorPosition = c; }
+    function toggleList() {
+        const at = lineStart(edit.cursorPosition), box = "☐☑".includes(edit.text.charAt(at) || "x");
+        if (box) edit.remove(at, at + (edit.text.charAt(at + 1) === " " ? 2 : 1)); else edit.insert(at, "☐ ");
+        edit.forceActiveFocus();
+    }
+    Timer { id: saver; interval: 900; onTriggered: root.keep() }
+
+    // The list.
+    Item {
+        id: side
+        visible: root.wide || !root.open
+        width: root.wide ? 330 : parent.width; height: parent.height
+        Field {
+            id: search
+            x: 14; width: parent.width - 28; color: Theme.surface; placeholder: qsTr("Search notes")
+            onTextChanged: root.refresh()
+        }
+        ListView {
+            id: list
+            anchors { fill: parent; topMargin: 60; leftMargin: 14; rightMargin: 14 }
+            clip: true; spacing: 4; model: root.notes
+            delegate: Rectangle {
+                id: entry
+                required property var modelData
+                width: list.width; height: 78; radius: Theme.radius
+                color: tap.pressed ? Theme.pressed : root.wide && root.file === modelData.path ? Theme.raised : Theme.background
+                TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.show(entry.modelData.path) }
+                Label { x: 14; y: 13; width: parent.width - 28 - date.width - 8; text: entry.modelData.title || qsTr("Empty note"); font.weight: Font.DemiBold }
+                Label { id: date; anchors { right: parent.right; rightMargin: 14 } y: 15; text: root.when(entry.modelData.modified); color: Theme.muted; font.pixelSize: Theme.small }
+                Label { x: 14; y: 42; width: parent.width - 28; text: entry.modelData.preview || qsTr("No more text"); color: Theme.muted; font.pixelSize: 14 }
+            }
+        }
+        Empty { visible: !list.count; glyph: search.text ? "search" : "text"; title: search.text ? qsTr("Nothing found") : qsTr("No notes yet"); detail: search.text ? "" : qsTr("Tap + to write one. Notes are kept as text files in Documents.") }
+    }
+    // The paper.
+    Rectangle {
+        visible: root.wide || root.open
+        x: root.wide ? 330 : 0; width: parent.width - x; height: parent.height
+        color: Theme.surface; radius: root.wide ? Theme.radius : 0
+        Rectangle { visible: root.wide; anchors { right: parent.right; bottom: parent.bottom; top: parent.top } width: 20; color: Theme.surface }
+        Rectangle { visible: root.wide; anchors { left: parent.left; bottom: parent.bottom; right: parent.right } height: 20; color: Theme.surface }
+        Label { id: note; visible: text; x: 32; height: visible ? 40 : 0; width: parent.width - 64; text: root.message; color: Theme.danger }
+        Flickable {
+            id: flick
+            visible: root.open
+            anchors { top: note.bottom; topMargin: 6; left: parent.left; right: parent.right; bottom: parent.bottom }
+            contentHeight: Math.max(height, edit.implicitHeight); clip: true; boundsBehavior: Flickable.StopAtBounds
+            TextEdit {
+                id: edit
+                readonly property real inset: Math.max(28, (flick.width - 680) / 2)
+                width: flick.width; height: Math.max(implicitHeight, flick.height); topPadding: 18; bottomPadding: 60; leftPadding: inset; rightPadding: inset
+                textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
+                color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.onAccent
+                font { family: Theme.font; pixelSize: 18 }
+                onTextChanged: if (!root.filling) { root.dirty = true; saver.restart(); }
+                onCursorRectangleChanged: {
+                    const r = cursorRectangle;
+                    if (r.y < flick.contentY) flick.contentY = r.y; else if (r.y + r.height + 24 > flick.contentY + flick.height) flick.contentY = r.y + r.height + 24 - flick.height;
+                }
+                // Return goes on with a list; on an empty line of it, it ends the list.
+                Keys.onReturnPressed: event => {
+                    const at = root.lineStart(cursorPosition), line = text.slice(at, cursorPosition);
+                    event.accepted = /^[☐☑]/.test(line);
+                    if (event.accepted) { if (line.trim().length === 1) remove(at, cursorPosition); else insert(cursorPosition, "\n☐ "); }
+                }
+                // A tap on the box ticks it, and opens no keyboard.
+                MouseArea {
+                    x: edit.inset - 14; width: 46; height: parent.height
+                    onPressed: mouse => { const at = root.lineStart(edit.positionAt(edit.inset + 2, mouse.y)); box = "☐☑".indexOf(edit.text.charAt(at) || "x"); mouse.accepted = box >= 0; start = at; }
+                    property int box: -1
+                    property int start: 0
+                    onClicked: root.replaceBox(start, box ? "☐" : "☑")
+                }
+            }
+            NoteStyle { document: edit.textDocument; muted: Theme.muted; accent: Theme.accent }
+            Label { visible: root.open && !edit.text && !edit.preeditText; x: edit.inset; y: 18; text: qsTr("Title"); color: Theme.muted; font { pixelSize: 28; weight: Font.DemiBold } }
+        }
+        Empty { visible: !root.open && root.wide; glyph: "text"; title: qsTr("No note open"); detail: qsTr("Choose one on the left, or tap + to write.") }
+    }
+    Dialog {
+        id: removal
+        title: qsTr("Move this note to the trash?")
+        PushButton { width: parent.width; danger: true; text: qsTr("Move to trash"); onClicked: { root.dirty = false; const f = root.file; removal.close(); if (f) root.message = FileSystem.trash(f); if (!root.message) root.leave(); root.refresh(); } }
+        PushButton { width: parent.width; text: qsTr("Keep it"); onClicked: removal.close() }
+    }
+}

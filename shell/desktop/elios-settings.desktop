@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Exec=elios-settings
+Icon=elios-settings
+Keywords=wifi;bluetooth;brightness;sound;theme;

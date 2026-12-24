@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Without a sound server nobody runs the card's UCM profile (Orchard's, from its platform layer),
+# and the speakers stay switched off. Do it once the card is there.
+# The profile sets -6 dB, the most Orchard allows for these speakers. Start quieter: -18 dB.
+i=0
+while [ $i -lt 60 ]; do
+    card=$(sed -n 's/^ *\([0-9]*\) \[.*Speakers.*/\1/p' /proc/asound/cards 2>/dev/null | head -1)
+    if [ -n "$card" ]; then
+        alsaucm -c "hw:$card" set _verb HiFi set _enadev Speaker || exit 1
+        amixer -q -c "$card" cset name='Speaker Playback Volume' 168
+        echo "card $card: speakers on"
+        exit 0
+    fi
+    sleep 1; i=$((i + 1))
+done
+echo "no speakers found"

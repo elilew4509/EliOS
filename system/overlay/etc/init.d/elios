@@ -1,0 +1,23 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-2.0-or-later
+description="The EliOS session on the screen"
+command="/usr/libexec/elios/supervise"
+command_background=true
+pidfile="/run/elios-supervise.pid"
+output_log="/run/elios.log"
+error_log="/run/elios.log"
+retry="TERM/8/KILL/2"
+
+depend() {
+    need seatd dbus localmount
+    after udev-trigger elios-memory elios-wifi bluetooth iwd
+}
+
+start_pre() {
+    checkpath --directory --mode 0755 --owner root:root /run/user
+    checkpath --directory --mode 0700 --owner tablet:tablet /run/user/1000
+    # What is known about the fonts. It takes a moment on the first start only; without it every sandbox
+    # would read all fonts again, as none can keep the result.
+    fc-cache --system-only >> /run/elios.log 2>&1
+    return 0
+}

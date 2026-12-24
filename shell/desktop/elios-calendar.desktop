@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+Exec=elios-calendar
+Icon=elios-calendar
+Keywords=events;dates;appointments;reminder;

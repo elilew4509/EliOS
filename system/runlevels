@@ -1,0 +1,4 @@
+sysinit: devfs procfs sysfs cgroups udev udev-trigger
+boot: fsck root localmount hostname loopback sysctl bootmisc modules seedrng swclock syslog
+default: dbus seatd elios-memory elios-wifi elios-sound iwd bluetooth elios-usb elios-ssh elios-time elios elios-ready
+shutdown: killprocs mount-ro savecache

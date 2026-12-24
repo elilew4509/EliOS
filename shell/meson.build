@@ -1,0 +1,55 @@
+qt = import('qt6')
+qt_deps = dependency('qt6', modules: ['Core', 'Gui', 'Qml', 'Quick', 'Network', 'DBus', 'Svg'])
+alsa = dependency('alsa')
+wayland_client = dependency('wayland-client')
+virtual_keyboard = [
+  custom_target('virtual-keyboard-header', input: '../protocols/virtual-keyboard-unstable-v1.xml',
+    output: 'virtual-keyboard-unstable-v1-client-protocol.h', command: [scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
+  custom_target('virtual-keyboard-code', input: '../protocols/virtual-keyboard-unstable-v1.xml',
+    output: 'virtual-keyboard-unstable-v1-protocol.c', command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])]
+
+ui_module = qt.qml_module('EliOS.Ui', version: '1.0',
+  qml_singletons: files('ui/Theme.qml'),
+  qml_sources: files('ui/AppIcon.qml', 'ui/AppWindow.qml', 'ui/Dialog.qml', 'ui/Cover.qml', 'ui/DotRing.qml', 'ui/Empty.qml', 'ui/Field.qml', 'ui/Glyph.qml',
+    'ui/Label.qml', 'ui/LevelSlider.qml', 'ui/PinPad.qml', 'ui/PushButton.qml', 'ui/Row2.qml', 'ui/Segments.qml', 'ui/Toggle.qml', 'ui/Wheel.qml'),
+  dependencies: qt_deps)
+shell_module = qt.qml_module('EliOS.Shell', version: '1.0',
+  qml_singletons: files('shell/Clock.qml'),
+  qml_sources: files('shell/AppTile.qml', 'shell/Banner.qml', 'shell/Battery.qml', 'shell/ControlCenter.qml',
+    'shell/ControlTile.qml', 'shell/Home.qml', 'shell/NotificationCard.qml', 'shell/NotificationCenter.qml', 'shell/NowBar.qml',
+    'shell/Lock.qml', 'shell/Overview.qml', 'shell/Panel.qml', 'shell/PowerMenu.qml', 'shell/Ringing.qml', 'shell/Scope.qml', 'shell/Shell.qml', 'shell/StatusBar.qml', 'shell/TouchKeyboard.qml',
+    'shell/VolumeHint.qml'),
+  dependencies: qt_deps)
+apps_module = qt.qml_module('EliOS.Apps', version: '1.0',
+  qml_sources: files('apps/Calculator.qml', 'apps/CalendarApp.qml', 'apps/Choice.qml', 'apps/ClockApp.qml', 'apps/Editor.qml', 'apps/Files.qml',
+    'apps/Meter.qml', 'apps/Monitor.qml', 'apps/MusicApp.qml', 'apps/NotesApp.qml', 'apps/PictureGrid.qml', 'apps/Reader.qml', 'apps/Settings.qml', 'apps/SettingsAbout.qml', 'apps/SettingsAppearance.qml',
+    'apps/SettingsApps.qml', 'apps/SettingsBattery.qml', 'apps/SettingsBluetooth.qml', 'apps/SettingsDisplay.qml',
+    'apps/SettingsGestures.qml', 'apps/SettingsLock.qml', 'apps/SettingsSound.qml', 'apps/SettingsTime.qml', 'apps/SettingsWifi.qml', 'apps/Sketch.qml', 'apps/Store.qml', 'apps/Viewer.qml'),
+  dependencies: qt_deps)
+
+backend_sources = [virtual_keyboard, files('src/alarms.cpp', 'src/applications.cpp', 'src/audio.cpp', 'src/bluetooth.cpp', 'src/calendar.cpp', 'src/catalogue.cpp', 'src/chime.cpp', 'src/compositor.cpp',
+  'src/config.cpp', 'src/device.cpp', 'src/document.cpp', 'src/files.cpp', 'src/headphones.cpp', 'src/images.cpp', 'src/keyboard.cpp',
+  'src/notes.cpp', 'src/notifications.cpp', 'src/nowplaying.cpp', 'src/pin.cpp', 'src/player.cpp', 'src/sketchpad.cpp', 'src/textfile.cpp', 'src/wifi.cpp')]
+backend_moc = qt.compile_moc(headers: files('src/alarms.h', 'src/applications.h', 'src/audio.h', 'src/bluetooth.h', 'src/calendar.h', 'src/catalogue.h', 'src/compositor.h',
+  'src/config.h', 'src/device.h', 'src/document.h', 'src/files.h', 'src/headphones.h', 'src/keyboard.h', 'src/notes.h', 'src/notifications.h', 'src/nowplaying.h', 'src/pin.h', 'src/player.h', 'src/sketchpad.h', 'src/textfile.h', 'src/wifi.h'),
+  sources: files('src/player.cpp'), dependencies: qt_deps)
+shell_args = ['-DELIOS_VERSION="' + meson.project_version() + '"',
+  '-DELIOS_MEDIA_MODULE="' + get_option('prefix') / 'lib/elios/media.so' + '"']
+
+elios = executable('elios', 'src/main.cpp', backend_sources, backend_moc, ui_module, shell_module, apps_module,
+  qt.compile_resources(sources: 'resources.qrc'),
+  dependencies: [qt_deps, alsa, wayland_client], cpp_args: shell_args, install: true)
+
+executable('pages', 'pages/pages.cpp', dependencies: [dependency('qt6', modules: ['Core', 'Gui']), dependency('poppler-qt6')],
+  install: true, install_dir: 'libexec/elios')
+# The decoders, loaded by Music alone (media/media.h).
+shared_module('media', 'media/media.cpp', 'media/aac.cpp', name_prefix: '',
+  dependencies: [dependency('qt6', modules: ['Core']), dependency('sndfile'), dependency('taglib'), dependency('faad2')],
+  gnu_symbol_visibility: 'hidden', install: true, install_dir: get_option('prefix') / 'lib/elios')
+
+names = ['shell', 'settings', 'files', 'monitor', 'calculator', 'text', 'viewer', 'store', 'notes', 'clock', 'calendar', 'sketch', 'music', 'reader']
+foreach name : names
+  install_symlink('elios-' + name, pointing_to: 'elios', install_dir: get_option('bindir'))
+endforeach
+install_subdir('icons', install_dir: get_option('datadir') / 'icons/hicolor/scalable/apps', strip_directory: true)
+install_subdir('desktop', install_dir: get_option('datadir') / 'applications', strip_directory: true)

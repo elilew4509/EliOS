@@ -1,0 +1,8 @@
+# Apps that "Get Apps" offers. Only these can be installed without the password (usr/libexec/elios/apps).
+# key | packages | desktop file | name | what it is | file types it does not declare itself
+netsurf|netsurf|netsurf|NetSurf|Light web browser for simple pages. Many modern sites need more|
+zathura|zathura zathura-pdf-mupdf|org.pwmt.zathura|Zathura|PDF reader. Open PDFs with it from Files|application/pdf
+xournalpp|xournalpp|com.github.xournalpp.xournalpp|Xournal++|Handwritten notes, and writing on PDFs. To save into Documents, allow it your files in Settings|
+mpv|mpv|mpv|mpv|Video and music player. Open them with it from Files|
+mines|gnome-mines|org.gnome.Mines|Mines|The classic puzzle|
+chess|gnome-chess gnuchess adwaita-icon-theme|org.gnome.Chess|Chess|Against the computer or a friend|

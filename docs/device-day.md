@@ -1,0 +1,74 @@
+# When the iPad is here
+
+In order. Stop at the first step that fails and note exactly what happened in `project_log.md`.
+Steps marked **asks first** change the iPad and need the owner's explicit go-ahead.
+
+
+**First of all: the PC.** Its memory was faulty on 2026-12-24. Repair it, or build on another PC. `tools/ramtest` must
+show 0 errors before anything built here goes onto the iPad. Then `tools/twice` and `tools/release --as-is`.
+
+## 1. Prepare (nothing changes on the iPad)
+
+- [ ] Settings > General > About says model A1474 and version 12.5.8.
+- [ ] Back up the iPad to a computer or iCloud, and check that the backup is listed.
+- [ ] The Apple Account password is known. Battery above 60 %.
+- [ ] Apple still signs iOS 12.5.8 for iPad4,1 (ipsw.me shows it).
+- [ ] A Mac or Windows PC is available for a restore.
+- [ ] A USB-A to Lightning cable, a USB 2.0 hub, and if possible a second, Intel computer.
+- [ ] `tools/release`, then `tools/test`, `tools/test vm`, `tools/test release` and `tools/test installer` pass.
+
+## 2. Start Linux from memory only
+
+Orchard's own hardware check runs from RAM and sets every internal disk read-only:
+
+    orchard run hardware-check && orchard shell
+
+- [ ] It starts. Record computer, port, cable, hub, and number of tries.
+- [ ] Hold Power and Home: iOS starts as before.
+
+If it does not start: another port, the hub, a replug right after "Checkmate!", the other computer.
+Without a working start there is no point in going on.
+
+## 3. Install beside iOS (**asks first**)
+
+This shrinks iOS's partition. The release is `out/release`, made by `tools/release`:
+
+    orchard install out/release/index.toml
+
+Rehearsed on a virtual disk only (`tools/test release`): writing the image, Orchard's finishing program, its real
+kernel package, the boot entry. **Never rehearsed:** the `orchard` program itself with this release, shrinking iOS,
+the transfer over USB, Apple's firmware files, the start on the iPad. Plan 8 GB for EliOS. Do not choose "Use the
+whole iPad instead".
+
+- [ ] iOS still starts afterwards without the computer.
+- [ ] EliOS starts. If not: console on the screen, or `ssh tablet@172.16.42.1`, then `/run/elios.log`.
+
+## 4. Check EliOS on the real hardware
+
+What only the iPad can answer, most important first:
+
+- [ ] **Speed.** With Files open and scrolling, upright and in landscape, send `stats` to the control socket
+      ([compositor-protocol.md](compositor-protocol.md)). Landscape is the slow case.
+- [ ] The picture has the right orientation, and rotation follows the iPad in all four directions. If two
+      directions are swapped, correct `Device::transformFor` in `shell/src/device.cpp`.
+- [ ] Touch: taps, scrolling, all five edge gestures, ten minutes without a stall.
+- [ ] Power button, volume buttons, Home button; the screen lights again after each.
+- [ ] Wi-Fi radio: `/run/elios-wifi.log`; join a network; join again by itself after a restart.
+- [ ] Sound: `/run/elios-sound.log`; then play something **quietly**. `amixer` must never show
+      `Speaker Playback Volume` above 192.
+- [ ] On-screen keyboard: write three sentences with two thumbs. Does any letter get lost or arrive late?
+- [ ] Bluetooth keyboard: pair, type, reconnect.
+- [ ] Bluetooth headphones: pair, play a video with mpv, volume from the slider and from their own buttons, switch
+      them off (the speakers must play again, at their own volume), and Wi-Fi at the same time: does the music stutter?
+- [ ] Battery values against iOS's. Brightness slider from end to end; the lowest step must stay readable.
+- [ ] Sleep from the power menu, wake, Wi-Fi back. Only then switch on sleep after a delay in Settings.
+- [ ] `free -m` on the home screen and with three apps; zram in `/proc/swaps`.
+- [ ] Turn off from the power menu; the iPad starts iOS on its own.
+- [ ] Settings > Date and time: choose the zone; the status bar follows at once.
+- [ ] Clock: an alarm two minutes ahead, screen off, volume low. It lights the screen and is loud enough. Stop, and the old volume is back.
+- [ ] The same with a PIN set, and once with headphones connected: the speakers ring.
+- [ ] Sketch: does the line keep up with a fast finger? Undo after a long drawing.
+- [ ] Music: an album through the speakers with the screen off, for ten minutes. No gaps; how much battery does it take?
+- [ ] Music with Bluetooth headphones: it goes over to them, their buttons work, and it pauses when they are taken off.
+- [ ] Bluetooth headphones: **lay them on the table for the first connection** and start music. Quiet (40%)? Again after switching them off and on.
+- [ ] Reader: a real PDF with pictures. How long does a page take? The virtual iPad says little about the A7.

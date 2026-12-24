@@ -1,0 +1,13 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-2.0-or-later
+description="Network over the USB cable: 172.16.42.1 here, 172.16.42.2 for the computer"
+command="/usr/sbin/udhcpd"
+command_args="-f /etc/elios/udhcpd.conf"
+command_background=true
+pidfile="/run/elios-usb.pid"
+depend() { after udev-trigger; }
+start_pre() {
+    [ -e /sys/class/net/usb0 ] || { ewarn "No USB network"; return 1; }
+    ip address show dev usb0 | grep -q 'inet ' || ip address add 172.16.42.1/30 dev usb0
+    ip link set usb0 up
+}

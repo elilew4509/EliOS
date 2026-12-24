@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Text
+Exec=elios-text %f
+MimeType=text/plain;application/x-zerosize;
+Icon=elios-text
+Keywords=edit;notes;write;

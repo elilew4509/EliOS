@@ -1,0 +1,47 @@
+# EliOS
+
+A light, touch-first Linux tablet system for the first iPad Air (2013), based on Orchard Linux and Alpine
+Linux. Not affiliated with Apple or Orchard Linux.
+
+**State: runs on a virtual iPad. Never yet run on a real one.** Nothing here installs anything on a device.
+
+## Try it
+
+Needs an x86-64 Linux PC with bubblewrap, curl, Python 3 and about 7 GB of space. No administrator rights:
+everything stays in this folder, under `.work/` and `out/`.
+
+    tools/setup          # once: build environment, a large download
+    tools/build          # for this PC
+    tools/test           # all tests that need no virtual iPad, under a minute
+
+    tools/build arm64    # for the iPad
+    tools/image          # out/elios-rootfs.tar.gz
+    tools/vm disk        # a virtual iPad's disk from it
+    tools/vm run         # start it; look and touch with a VNC viewer at 127.0.0.1:5907
+    tools/test vm        # test the whole system in it; switches it off at the end
+
+    tools/ramtest        # is this PC's memory sound? Must say 0 errors before a release is used
+    tools/twice          # build the image twice from nothing and compare; then tools/release --as-is
+    tools/release        # out/release, for Orchard's installer; builds everything first. Needs Podman
+    tools/test release   # rehearse the installation on a virtual disk, about 3 minutes
+    tools/test installer # let Orchard's own installer code read the release
+    . tools/env.sh; in_devroot python3 tests/soak.py 30   # endurance: does anything grow?
+
+Pictures of the apps: `docs/pictures/apps.png` and `docs/pictures/music-reader.png`.
+
+Gestures: up from the bottom edge for home, and hold for the open apps; in from the left or right edge for back; down
+from the top left for notifications, from the top right for the control center.
+
+## Where things are
+
+| Folder | Contents |
+|---|---|
+| `compositor/` | the Wayland compositor, C and wlroots |
+| `shell/` | shell and apps, Qt Quick with C++ services |
+| `helpers/` | the program that checks the PIN, C |
+| `system/` | package list, services and settings of the image |
+| `tools/`, `tests/` | build, image, virtual iPad; tests and benchmark |
+| `docs/` | [hardware and recovery](docs/hardware-assessment.md), [architecture](docs/architecture.md), [device day](docs/device-day.md), [roadmap](docs/roadmap.md), [protocol](docs/compositor-protocol.md) |
+| `project_log.md` | every decision, with its reason |
+
+License: GPL-2.0-or-later. Orchard Linux is a trademark of its owners; EliOS is an independent system based on it.

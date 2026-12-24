@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+import QtQuick
+import EliOS.Ui
+import EliOS.System
+Column {
+    id: root
+    property string open: ""
+    spacing: 8
+    function put(list, id, on) { return on ? list.concat([id]) : list.filter(x => x !== id); }
+    Label { text: qsTr("%n installed", "", Applications.list.length); color: Theme.muted; leftPadding: 6 }
+    Repeater {
+        // Added ones first: only those have something to choose.
+        model: Applications.list.filter(a => !a.trusted).concat(Applications.list.filter(a => a.trusted))
+        Column {
+            id: entry
+            required property var modelData
+            readonly property string app: modelData.id
+            width: root.width; spacing: 2
+            Row2 {
+                title: entry.modelData.name
+                detail: entry.modelData.trusted ? qsTr("Part of EliOS") : qsTr("In a sandbox. Tap for what it may use")
+                pressable: !entry.modelData.trusted
+                onClicked: root.open = root.open === entry.app ? "" : entry.app
+                AppIcon { icon: entry.modelData.icon; name: entry.modelData.name; size: 40 }
+            }
+            Row2 {
+                visible: root.open === entry.app
+                title: qsTr("Network"); detail: qsTr("From its next start")
+                Toggle { checked: Config.offlineApps.indexOf(entry.app) < 0; onToggled: on => Config.offlineApps = root.put(Config.offlineApps, entry.app, !on) }
+            }
+            Row2 {
+                visible: root.open === entry.app
+                title: qsTr("Your files"); detail: qsTr("Documents, Pictures and Downloads. From its next start")
+                Toggle { checked: Config.fileApps.indexOf(entry.app) >= 0; onToggled: on => Config.fileApps = root.put(Config.fileApps, entry.app, on) }
+            }
+        }
+    }
+}

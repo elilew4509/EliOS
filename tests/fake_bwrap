@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Stands in for bwrap in tests/shellenv.py: writes down how it was called and runs the program on the guests' display.
+echo "$@" >> "$ELIOS_HOME/bwrap.log"
+while [ "$1" != -- ]; do
+    case "$1" in *.guests) export WAYLAND_DISPLAY="$1" ;; esac
+    shift
+done
+shift
+exec "$@"

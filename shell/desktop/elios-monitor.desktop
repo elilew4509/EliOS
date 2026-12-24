@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=System Monitor
+Exec=elios-monitor
+Icon=elios-monitor
+Keywords=memory;process;task;cpu;

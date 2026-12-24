@@ -1,0 +1,161 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#ifndef ELIOS_SERVER_H
+#define ELIOS_SERVER_H
+#include "gesture.h"
+#include <sys/types.h>
+#include <wayland-server-core.h>
+#include <wlr/backend.h>
+#include <wlr/backend/session.h>
+#include <wlr/render/allocator.h>
+#include <wlr/render/wlr_renderer.h>
+#include <wlr/types/wlr_cursor.h>
+#include <wlr/types/wlr_idle_inhibit_v1.h>
+#include <wlr/types/wlr_keyboard.h>
+#include <wlr/types/wlr_layer_shell_v1.h>
+#include <wlr/types/wlr_output.h>
+#include <wlr/types/wlr_output_layout.h>
+#include <wlr/types/wlr_scene.h>
+#include <wlr/types/wlr_seat.h>
+#include <wlr/types/wlr_text_input_v3.h>
+#include <wlr/types/wlr_xcursor_manager.h>
+#include <wlr/types/wlr_xdg_shell.h>
+#include <wlr/util/log.h>
+
+struct server {
+	struct wl_display *display;
+	struct wlr_backend *backend;
+	struct wlr_session *session;
+	struct wlr_renderer *renderer;
+	struct wlr_allocator *allocator;
+	float scale;
+	enum wl_output_transform transform;
+	int width, height; /* of a nested or headless output */
+
+	struct wlr_scene *scene;
+	struct wlr_scene_output_layout *scene_layout;
+	struct wlr_scene_tree *layers[4], *app_tree;
+	struct wlr_scene_rect *backdrop, *blank;
+	struct wlr_scene_tree *lock_tree; /* above all but the blank screen */
+	struct wlr_scene_rect *lock_cover;
+
+	struct wlr_output *output;
+	struct wlr_output_layout *layout;
+	struct wlr_scene_output *scene_output;
+	struct wl_listener new_output, output_frame, output_request_state, output_destroy;
+	uint32_t frames;
+	double frame_ms, frame_ms_max;
+
+	struct wlr_box usable; /* what bars and the keyboard leave for apps */
+	struct wl_list apps;   /* struct app.link, most recently used first */
+	struct app *active;    /* the app on screen, NULL on the home screen */
+	uint32_t next_id;
+	struct wl_listener new_toplevel, new_popup, new_decoration;
+	struct wl_list layer_surfaces; /* struct layer.link */
+	struct wl_listener new_layer_surface;
+	struct wlr_layer_surface_v1 *layer_focus, *lock_focus;
+
+	struct wlr_seat *seat;
+	struct wlr_cursor *cursor;
+	struct wlr_xcursor_manager *cursors;
+	struct wl_list devices;     /* struct device.link */
+	struct wl_list touches;     /* struct touch.link */
+	struct wlr_keyboard keys;   /* sends the keys the compositor makes itself (Back) */
+	struct gesture gesture;
+	struct wl_event_source *gesture_timer;
+	bool pointer_is_touch, emulated_down;
+	int32_t swallowed_touch;    /* the touch that woke the screen */
+	bool swallowing;
+	struct wl_listener new_input, new_virtual_keyboard, new_text_input;
+	struct wl_listener request_cursor, request_selection, request_primary, keyboard_focus;
+	struct wl_listener touch_down, touch_up, touch_motion, touch_cancel, touch_frame;
+	struct wl_listener motion, motion_absolute, button, axis, pointer_frame;
+	struct wlr_text_input_manager_v3 *text_inputs;
+	bool typing;                /* a text field is focused */
+	struct wl_event_source *typing_timer; /* after a tap in the app with that field */
+
+	struct wl_event_source *idle_timer;
+	int idle_ms;
+	bool is_idle, blanked;
+	struct wlr_idle_inhibit_manager_v1 *inhibitors;
+
+	bool locked;
+	const char *pin_file, *pin_command;
+	pid_t pin_pid;
+	int pin_answer;
+
+	const char *shell_command;
+	bool exit_with_shell;
+	pid_t shell_pid;
+	uint32_t shell_started;
+	int shell_delay;
+	struct wl_event_source *shell_timer;
+
+	struct wl_list guests; /* clients of the second socket */
+	char guests_path[108];
+
+	int ipc_fd;
+	char ipc_path[108];
+	bool test_input;            /* ELIOS_TEST=1: accept "touch" commands */
+	struct wl_event_source *ipc_source;
+	struct wl_list ipc_clients;
+};
+
+struct app {
+	struct wl_list link;
+	struct server *server;
+	uint32_t id;
+	pid_t pid;
+	struct wlr_xdg_toplevel *toplevel;
+	struct wlr_scene_tree *tree;
+	bool mapped, fullscreen;
+	char *thumbnail; /* path of the last picture, or NULL */
+	struct wl_listener map, unmap, commit, destroy;
+	struct wl_listener request_maximize, request_fullscreen, request_minimize;
+	struct wl_listener set_title, set_app_id;
+};
+
+/* main.c */
+uint32_t now_ms(void);
+bool activity(struct server *s);
+void set_blank(struct server *s, bool blank);
+void set_idle_seconds(struct server *s, int seconds);
+bool set_transform(struct server *s, enum wl_output_transform transform);
+bool parse_transform(const char *name, enum wl_output_transform *transform);
+/* apps.c */
+void apps_init(struct server *s);
+void apps_arrange(struct server *s);
+void app_show(struct server *s, struct app *app); /* NULL: the home screen */
+struct app *app_by_id(struct server *s, uint32_t id);
+void app_focus(struct server *s);
+void app_picture(struct server *s); /* renew the picture of the app on screen */
+struct app *app_dialog(struct app *app);
+/* layers.c */
+void layers_init(struct server *s);
+void arrange(struct server *s);
+/* input.c */
+void input_init(struct server *s);
+void input_map_devices(struct server *s);
+int input_gesture_timer(void *data);
+void input_focus(struct server *s, struct wlr_surface *surface);
+void input_cancel(struct server *s); /* forget every finger that is down */
+void input_action(struct server *s, enum gesture_action action);
+void input_touch_down(struct server *s, int32_t id, uint32_t t, double x, double y);
+void input_touch_motion(struct server *s, int32_t id, uint32_t t, double x, double y);
+void input_touch_up(struct server *s, int32_t id, uint32_t t);
+/* lock.c */
+void lock_init(struct server *s);
+bool lock_possible(struct server *s); /* a PIN is set */
+bool lock(struct server *s);
+bool unlock(struct server *s, const char *pin);
+bool lock_child(struct server *s, pid_t pid, bool success);
+/* guests.c */
+bool guests_init(struct server *s, const char *display);
+void guests_finish(struct server *s);
+/* ipc.c */
+bool ipc_init(struct server *s, const char *display);
+void ipc_finish(struct server *s);
+/* Tell every connected client. value may be NULL. */
+void ipc_event(struct server *s, const char *event, const char *value);
+void ipc_apps(struct server *s);
+bool ipc_awake(struct server *s); /* a client asked for the screen to stay on */
+#endif

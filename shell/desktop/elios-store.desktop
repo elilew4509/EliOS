@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Get Apps
+Exec=elios-store
+Icon=elios-store
+Keywords=install;store;software;

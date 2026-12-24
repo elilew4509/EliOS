@@ -1,0 +1,99 @@
+#!/bin/bash
+# tools/test       everything that needs no virtual iPad, in parallel
+# tools/test vm    the whole system on a fresh virtual iPad, which it starts and switches off
+# tools/test installer  Orchard's own installer code reads out/release and plans it on a pretend iPad
+# tools/test release    install out/release as Orchard's installer does, then the same on the result
+set -uo pipefail
+. "$(dirname "$0")/env.sh"
+cd "$ELIOS_TOP"
+
+# start_vm ARGUMENTS...: start the virtual iPad and wait until EliOS says it is ready.
+start_vm() {
+    tools/vm run "$@" > "$WORK/vm/qemu${ELIOS_VM:-}.log" 2>&1 & vm=$!
+    local i
+    for ((i = 0; i < 90; i++)); do
+        tools/vm ssh test -e /run/orchard-ready && { sleep 5; return 0; }
+        kill -0 $vm 2>/dev/null || { cat "$WORK/vm/qemu${ELIOS_VM:-}.log"; return 1; }
+        sleep 1
+    done
+    echo "FAIL: not ready after 90 s; the start's messages:"; tail -40 "$WORK/vm/serial${ELIOS_VM:-}.log"
+    tools/vm ssh 'doas -n /usr/bin/vm-root "tail -40 /run/elios.log; dmesg | tail -15; ps"' 2>&1
+    return 1
+}
+stop_vm() { tools/vm stop 2>/dev/null; kill $vm 2>/dev/null; wait $vm 2>/dev/null || true; }
+
+# system_test IMAGE: tests/test_vm.py on copies of a disk in .work/vm, its parts at the same time.
+system_test() {
+    local n rc=0 jobs=()
+    for n in 1 2 3 4; do
+        (
+            export ELIOS_VM=$n ELIOS_VM_DISK=part$n.img
+            cp --sparse=always "$WORK/vm/$1" "$WORK/vm/part$n.img" &&
+                start_vm && python3 tests/test_vm.py part$n; rc=$?
+            stop_vm; rm -f "$WORK/vm/part$n.img"; exit $rc
+        ) > "$WORK/part$n.log" 2>&1 & jobs+=($!)
+    done
+    for n in 1 2 3 4; do wait "${jobs[n - 1]}" || rc=1; cat "$WORK/part$n.log"; done
+    return $rc
+}
+
+case "${1:-}" in
+installer)
+    # Orchard's own installer code, in Rust, in a container. Fetches it and its crates the first time.
+    commit=5db17be0d95b9db6a7f6f4990b6eb4b31984c7c7
+    if [ "$(git -C "$WORK/orchard-tools" rev-parse HEAD 2>/dev/null)" != $commit ]; then
+        git init -q "$WORK/orchard-tools" &&
+        git -C "$WORK/orchard-tools" fetch -q --depth 1 https://github.com/OrchardLinux/tools $commit &&
+        git -C "$WORK/orchard-tools" -c advice.detachedHead=false checkout -q FETCH_HEAD || exit 1
+    fi
+    mkdir -p "$WORK/cargo" "$WORK/installer-check"
+    cp -r tests/orchard_installer/. "$WORK/installer-check/"
+    exec podman run --rm --cap-drop=all -v "$WORK/orchard-tools:/tools" -v "$WORK/installer-check:/check" -v "$WORK/cargo:/usr/local/cargo/registry" \
+        -v "$ELIOS_TOP/out/release:/release:ro" -w /check docker.io/library/rust:1.98-slim-trixie \
+        sh -c 'RUSTFLAGS=-Awarnings cargo build -q && target/debug/elios-installer-check /release/index.toml' ;;
+vm | release)
+    if [ -S "$WORK/vm/qmp.sock" ] && python3 tools/vmctl.py shot /dev/null >/dev/null 2>&1; then
+        echo "a virtual iPad is running: tools/vm stop" >&2; exit 2
+    fi
+    mkdir -p "$WORK/shots"
+    [ -x "$WORK/bluez/out/btvirt" ] || tools/btvirt > /dev/null || echo "no Bluetooth emulator: headphones are not tested" ;;&
+vm)
+    tools/vm disk || exit 1
+    system_test disk.img; exit $? ;;
+release)
+    echo "== installing out/release on a virtual disk"
+    python3 tests/test_install.py disk & a=$!
+    tools/vm disk || exit 1
+    wait $a || exit 1
+    start_vm -drive file=/work/vm/installed.img,format=raw,if=none,id=t -device virtio-blk-pci,drive=t &&
+        python3 tests/test_install.py finish > "$WORK/install.log" 2>&1; rc=$?
+    grep -E '^(ok|FAIL)|"error"|failed' "$WORK/install.log"; stop_vm
+    [ $rc = 0 ] || { tail -30 "$WORK/install.log"; exit 1; }
+    # Side by side: the installed system, and a copy of it whose boot partition is destroyed.
+    cp --sparse=always "$WORK/vm/installed.img" "$WORK/vm/damaged.img"
+    dd if=/dev/zero of="$WORK/vm/damaged.img" bs=1M seek=1 count=8 conv=notrunc status=none
+    export ELIOS_VM_ROOT=/dev/vda2
+    (
+        export ELIOS_VM=5 ELIOS_VM_DISK=damaged.img
+        start_vm && tools/vm ssh 'pidof elios-shell >/dev/null && ! grep -q " /boot " /proc/mounts'; rc=$?
+        [ $rc = 0 ] && echo "ok   with the boot partition destroyed, the screen starts all the same" ||
+            echo "FAIL with the boot partition destroyed, the screen does not start"
+        stop_vm; exit $rc
+    ) > "$WORK/damaged.log" 2>&1 & damaged=$!
+    echo "== the installed system"
+    rc=0; system_test installed.img || rc=1
+    wait $damaged || rc=1
+    cat "$WORK/damaged.log"; rm -f "$WORK/vm/damaged.img"
+    exit $rc ;;
+esac
+tools/build > "$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log"; exit 1; }
+in_devroot meson test -C /work/build-pc > "$WORK/t0.log" 2>&1 & a=$!
+in_devroot python3 tests/test_compositor.py > "$WORK/t1.log" 2>&1 & b=$!
+in_devroot python3 tests/test_shell.py > "$WORK/t2.log" 2>&1 & c=$!
+in_devroot python3 tests/test_pin.py > "$WORK/t3.log" 2>&1 & d=$!
+rc=0
+wait $a || rc=1; grep -E '^ *[0-9]+/|^Fail' "$WORK/t0.log"
+wait $b || rc=1; cat "$WORK/t1.log"
+wait $c || rc=1; cat "$WORK/t2.log"
+wait $d || rc=1; cat "$WORK/t3.log"
+exit $rc

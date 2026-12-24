@@ -1,0 +1,4 @@
+# Started again if it ends, however often: settings and the control center need it.
+supervisor=supervise-daemon
+respawn_delay=5
+respawn_max=0

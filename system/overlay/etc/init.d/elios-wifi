@@ -1,0 +1,16 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Orchard starts the A7 iPads' Wi-Fi radio with a systemd unit only (orchard-a7-wifi.service).
+# This is the same for OpenRC. It takes up to 30 s, so nothing waits for it: iwd picks the
+# interface up when it appears.
+description="Wi-Fi radio of Apple A7 boards"
+command="/usr/lib/orchard/a7-wifi-start"
+depend() { after udev-trigger; }
+start() {
+    grep -qs apple,s5l8960x-hsic-wlan /proc/device-tree/wifi@*/compatible || return 0
+    ebegin "Starting the Wi-Fi radio"
+    start-stop-daemon --start --background --make-pidfile --pidfile /run/elios-wifi.pid \
+        --stdout /run/elios-wifi.log --stderr /run/elios-wifi.log --exec $command
+    eend $?
+}
+stop() { return 0; }  # the radio stays up; stopping its bus is untested

@@ -1,0 +1,22 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Build BlueZ's virtual Bluetooth controllers for the virtual iPad: .work/bluez/out/btvirt, for tests/test_vm.py.
+# A test tool from BlueZ's own source; it is never part of the image.
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+version=5.86 sum=99f144540c6070591e4c53bcb977eb42664c62b7b36cb35a29cf72ded339621d
+mkdir -p "$WORK/bluez/out/inc/bluetooth"; cd "$WORK/bluez"
+if [ ! -d "bluez-$version" ]; then
+    curl -sSfLO "https://www.kernel.org/pub/linux/bluetooth/bluez-$version.tar.xz"
+    echo "$sum  bluez-$version.tar.xz" | sha256sum -c --quiet
+    tar -xf "bluez-$version.tar.xz"
+fi
+cp "bluez-$version"/lib/bluetooth/*.h out/inc/bluetooth/
+in_devroot sh -c "cd /work/bluez/bluez-$version && clang-21 --target=aarch64-alpine-linux-musl --sysroot=/work/sysroot -fuse-ld=lld \
+    -O1 -w -D_GNU_SOURCE -DVERSION='\"$version\"' -I/work/bluez/out/inc -I. \
+    -I/work/sysroot/usr/include/glib-2.0 -I/work/sysroot/usr/lib/glib-2.0/include \
+    emulator/main.c emulator/serial.c emulator/server.c emulator/vhci.c emulator/btdev.c emulator/bthost.c emulator/smp.c \
+    emulator/phy.c emulator/le.c src/shared/mainloop.c src/shared/mainloop-notify.c src/shared/io-mainloop.c \
+    src/shared/timeout-mainloop.c src/shared/util.c src/shared/queue.c src/shared/crypto.c src/shared/ecc.c src/shared/ad.c \
+    lib/bluetooth/bluetooth.c lib/bluetooth/hci.c lib/bluetooth/uuid.c -lglib-2.0 -o /work/bluez/out/btvirt"
+echo "$WORK/bluez/out/btvirt"

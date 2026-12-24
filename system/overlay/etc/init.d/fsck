@@ -1,0 +1,25 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-2.0-or-later
+# In place of OpenRC's own: everything else waits for this service, so there a damaged boot partition
+# means no screen and no log. The boot partition is only needed for kernel updates. Here errors are
+# repaired if possible, reported if not, and the start goes on.
+description="Check and repair the file systems in /etc/fstab"
+depend() { after clock modules; before root localmount; keyword -timeout; }
+start() {
+    ebegin "Checking file systems"
+    # Orchard's initramfs hands the root over writable: it can't be checked any more (its journal
+    # was replayed on mounting). -R leaves it out.
+    skip_root=
+    grep -q '^[^ ]* / [^ ]* rw' /proc/mounts && skip_root=-R
+    fsck -A -T -p $skip_root
+    status=$?
+    if [ $status -ge 4 ]; then
+        ewend 1 "Errors are left (fsck status $status). Going on"
+    elif [ $status -ge 2 ]; then
+        ewend 1 "Repaired; starting again"
+        sync; reboot -f
+    else
+        eend 0
+    fi
+    return 0
+}

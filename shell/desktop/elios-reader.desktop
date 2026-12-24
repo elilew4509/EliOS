@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Reader
+Exec=elios-reader %f
+MimeType=application/pdf;
+Icon=elios-reader
+Keywords=pdf;book;document;page;

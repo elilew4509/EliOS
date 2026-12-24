@@ -1,0 +1,27 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# The sound server for Bluetooth headphones, as the session's user. The shell runs it while Bluetooth is on and
+# headphones are paired (shell/src/headphones.cpp). Ends with its standard input, so also if the shell dies.
+#
+# Sandboxed apps may talk to PipeWire, and PipeWire loads plug-ins when it is asked to. So it has a sandbox of its
+# own: it sees the system, read-only, and BlueZ's bus, but no file of the user's or of an app's.
+exec 3<&0 </dev/null
+S=$PIPEWIRE_RUNTIME_DIR
+[ -n "$S" ] && mkdir -p "$S" && exec 9>"$S/lock" || exit 1
+flock 9 # until an older one has gone
+bwrap --unshare-user --unshare-pid --unshare-ipc --unshare-uts --unshare-net --unshare-cgroup-try --new-session --die-with-parent \
+    --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/sbin /sbin --symlink usr/lib /lib --ro-bind /etc /etc \
+    --proc /proc --dev /dev --tmpfs /tmp --tmpfs /run --ro-bind /run/dbus /run/dbus --bind "$S" "$S" \
+    --clearenv --setenv PATH /usr/bin:/bin --setenv HOME /tmp --setenv LANG C.UTF-8 \
+    --setenv XDG_RUNTIME_DIR "$S" --setenv PIPEWIRE_RUNTIME_DIR "$S" --chdir /tmp \
+    sh -c 'rm -f "$PIPEWIRE_RUNTIME_DIR"/pipewire-0*
+        pipewire &
+        i=0; while [ $i -lt 50 ] && [ ! -S "$PIPEWIRE_RUNTIME_DIR/pipewire-0" ]; do sleep 0.1; i=$((i + 1)); done
+        wireplumber &
+        wait -n' 9>&- 3<&- &
+server=$!
+{ cat <&3 >/dev/null; } 9>&- &
+input=$!
+trap 'exit 1' TERM INT
+trap 'kill $server $input 2>/dev/null; wait' EXIT
+wait -n

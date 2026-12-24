@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# The only thing the session may do as root (/etc/doas.d/elios.conf).
+[ $# = 1 ] || exit 2
+case "$1" in
+    poweroff) exec /sbin/poweroff ;;
+    reboot) exec /sbin/reboot ;;
+    suspend) sync; echo mem > /sys/power/state ;;
+    *) exit 2 ;;
+esac

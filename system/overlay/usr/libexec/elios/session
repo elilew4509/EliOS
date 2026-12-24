@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# The session, as the user "tablet", started by supervise.
+cd "$HOME" || cd /
+export HOME USER=tablet LOGNAME=tablet SHELL=/bin/ash PATH=/usr/bin:/usr/sbin:/bin:/sbin
+export LANG=C.UTF-8 XDG_RUNTIME_DIR=/run/user/1000 XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=EliOS
+export XDG_DATA_DIRS=/usr/local/share:/usr/share XDG_CONFIG_DIRS=/etc/xdg
+export LIBSEAT_BACKEND=seatd WLR_RENDERER=pixman GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1
+export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR/elios-sound # only for headphones
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+# What a developer wants to change on one iPad, without a new image.
+[ -r /etc/elios/session.env ] && . /etc/elios/session.env
+rm -f "$XDG_RUNTIME_DIR/bus"
+mkdir -p "$PIPEWIRE_RUNTIME_DIR"
+dbus-daemon --session --nofork --nopidfile --address="$DBUS_SESSION_BUS_ADDRESS" &
+i=0; while [ $i -lt 50 ] && [ ! -S "$XDG_RUNTIME_DIR/bus" ]; do sleep 0.1; i=$((i + 1)); done
+exec elios-compositor -s "exec elios-shell" --pin-file /etc/elios/pin --pin-command "exec doas -n /usr/libexec/elios/pin check" $ELIOS_COMPOSITOR_OPTIONS

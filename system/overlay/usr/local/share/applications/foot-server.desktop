@@ -1,0 +1,6 @@
+# Hidden: the terminal is one icon.
+[Desktop Entry]
+Type=Application
+Name=foot-server
+Exec=foot-server
+NoDisplay=true

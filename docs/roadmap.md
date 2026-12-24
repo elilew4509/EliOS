@@ -1,0 +1,27 @@
+# Roadmap
+
+State on 2026-12-24. "Done" means tested on the PC or the virtual iPad, never on a real one.
+
+| Phase (PROJECT.md) | State |
+|---|---|
+| 1. Research and environment | **Done**: assessment, build environment, this roadmap |
+| 2. First Linux on the iPad | **Waiting for the iPad**: [device-day.md](device-day.md) steps 1 to 3 |
+| 3. Base system | **Done on the virtual iPad**: starts, networks, recovers, switches off cleanly |
+| 4. Tablet shell | **First version done**: home, dock, search, overview, control center, notifications, gestures, lock screen |
+| 5. System apps | **First version done**: Settings, Files, Text, Pictures, Calculator, System Monitor, Get Apps, Clock, Notes, Calendar, Sketch, Music, Reader; foot as terminal |
+| 6. Optimization | Tools ready (`stats`, `tests/bench.py`); needs numbers from the iPad |
+| 7. Distribution | **Done on the PC**: `tools/release` makes a release for Orchard's installer; installation rehearsed on a virtual disk |
+
+## Next, without the iPad
+
+Nothing that the first test on the iPad waits for. Possible: translations, word suggestions
+for the keyboard. Company Wi-Fi (802.1X) needs a change in Orchard's kernel first (project_log.md, D35).
+
+Done on 2026-12-24: lock screen with PIN, faster landscape drawing, sandboxed apps, "Get Apps", Bluetooth headphones,
+memory limits for apps, our own on-screen keyboard, seven everyday apps.
+
+## With the iPad
+
+1. A start from memory, nothing written.
+2. Decision about installing beside iOS.
+3. The checklist in [device-day.md](device-day.md) step 4, results into the log and the assessment.

@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+import QtQuick
+import QtQuick.Window
+import org.kde.layershell as LayerShell
+import EliOS.Ui
+import EliOS.System
+// The lock screen. It only asks: the compositor has the PIN checked and decides (compositor/lock.c).
+Window {
+    id: root
+    property int unread
+    property var ringing: null
+    signal stopped()
+    signal snoozed()
+    property int wait: 0
+    property string note: qsTr("Enter the PIN")
+    property bool powerOpen: false
+    readonly property bool wide: width > height
+    visible: true
+    color: Theme.background
+    LayerShell.Window.scope: "elios-lock"
+    LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+    LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
+    LayerShell.Window.exclusionZone: -1
+    LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityExclusive
+
+    function waitText(seconds) {
+        return seconds >= 60 ? qsTr("Too many tries. Wait %1 min.").arg(Math.ceil(seconds / 60)) : qsTr("Too many tries. Wait %1 s.").arg(seconds);
+    }
+    Connections {
+        target: Compositor
+        function onUnlockFailed(answer) {
+            pad.busy = false;
+            root.wait = answer.startsWith("wait ") ? parseInt(answer.slice(5)) || 0 : 0;
+            root.note = answer === "wrong" ? qsTr("That is not the PIN.") : root.wait ? qsTr("Enter the PIN") : qsTr("The PIN could not be checked. Try again.");
+        }
+    }
+    Timer { running: root.wait > 0; interval: 1000; repeat: true; onTriggered: root.wait-- }
+
+    Column {
+        id: clock
+        x: root.wide ? 72 : (root.width - width) / 2
+        y: root.wide ? (root.height - height) / 2 : root.height * 0.12
+        spacing: 6
+        Label { text: Clock.bigTime; font { pixelSize: 104; weight: Font.Light } height: 108 }
+        Label { text: Clock.longDate; font.pixelSize: Theme.title }
+        Label { text: root.unread ? qsTr("%n notification(s)", "", root.unread) : " "; color: Theme.muted }
+        Item { width: 1; height: 10 }
+        NowBar { width: 360; visible: NowPlaying.available }
+    }
+    PinPad {
+        id: pad
+        x: root.wide ? root.width - width - 110 : (root.width - width) / 2
+        y: root.wide ? (root.height - height) / 2 : root.height * 0.42
+        message: root.wait > 0 ? root.waitText(root.wait) : root.note
+        onEntered: pin => {
+            if (root.wait > 0)
+                return;
+            busy = true;
+            Compositor.send("unlock " + pin);
+        }
+    }
+    Row {
+        anchors { right: parent.right; top: parent.top; margins: 16 }
+        spacing: 10
+        Label { height: 20; text: Device.battery + "%"; visible: Device.hasBattery; font.pixelSize: 14; color: Theme.muted }
+        Battery { visible: Device.hasBattery; y: 3 }
+    }
+    Row {
+        anchors { left: parent.left; bottom: parent.bottom; margins: 16 }
+        spacing: 10
+        PushButton { glyph: "power"; color: Theme.background; onClicked: root.powerOpen = !root.powerOpen }
+        PushButton { visible: root.powerOpen; text: qsTr("Turn off"); danger: true; onClicked: Device.power("poweroff") }
+        PushButton { visible: root.powerOpen; text: qsTr("Restart"); danger: true; onClicked: Device.power("reboot") }
+    }
+    Loader {
+        anchors.fill: parent; active: root.ringing !== null
+        sourceComponent: Ringing { what: root.ringing; onStopped: root.stopped(); onSnoozed: root.snoozed() }
+    }
+}

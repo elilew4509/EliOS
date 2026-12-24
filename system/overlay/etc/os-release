@@ -1,0 +1,5 @@
+NAME="EliOS"
+ID=elios
+ID_LIKE=alpine
+VERSION_ID=@VERSION@
+PRETTY_NAME="EliOS @VERSION@ (based on Orchard Linux and Alpine Linux)"

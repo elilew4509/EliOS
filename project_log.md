@@ -1,0 +1,390 @@
+# EliOS Project Log
+
+Decisions and milestones, oldest first. Each decision has a number so other documents can
+refer to it. A changed decision gets a new entry that names the one it replaces.
+
+Evidence labels used in this project:
+
+- **Reported**: documented by Orchard or Hoolock as tested on a real J71 (iPad4,1). Not seen by us.
+- **Tested on PC**: we ran it, on the development PC or in an emulator.
+- **Tested on iPad**: we ran it on our own iPad. Nothing has this label yet.
+
+---
+
+## 2026-12-23: Phase 1 begins (iPad not available)
+
+The iPad is not at hand, so work is limited to research and to software that can be built and
+tested on the PC. Nothing in this phase touches the device.
+
+### D1. The operating system is named EliOS
+Decided by the project owner.
+
+### D2. Build on Orchard Linux; write no kernel, driver or boot code
+Orchard lists the exact target (iPad Air Wi-Fi, J71, iPad4,1) as supported and installable, with
+display, touch, Wi-Fi, Bluetooth, sound, microphones, cameras, battery, charging, sensors, sleep
+and internal storage all reported working on a real J71 between 2026-11-24 and 2026-12-06.
+Hoolock's own A7 table still has internal storage as work in progress; Orchard's kernel is based
+on Hoolock's work and is ahead of it for this device. Hoolock stays the fallback and reference.
+Details: `docs/hardware-assessment.md`.
+
+### D3. EliOS is an Orchard distribution on Alpine Linux, not a fork
+Orchard already publishes a minimal Alpine image and a stable "distribution contract": a
+distribution ships only its root filesystem, and Orchard's installer adds the kernel, firmware,
+boot loader and partitions. EliOS follows that contract. It gets kernel updates as the ordinary
+package `linux-orchard-apple-4k`, and we maintain none of it.
+Alpine wins over Arch and Debian for the reasons in `docs/architecture.md`.
+
+### D4. Design for software rendering
+The GPU renders correctly on J71 only behind an experimental switch (21.6 fps in a soak test), and
+the GPU desktop is reported to cost about 190 MB more memory than the software one. On a 1 GB
+device that is a bad trade today. EliOS draws on the CPU and must be pleasant that way: opaque
+surfaces, small redraw areas, no blur, few full-screen animations. Revisit in Phase 6.
+
+### D5. The development PC runs Ubuntu 26.04, not Nobara
+Found by inspecting the machine; the specification lists Ubuntu as the planned alternative. The
+build does not depend on it: everything runs in an Alpine build root (D6).
+
+### D6. Rootless build environment inside the project
+`tools/setup` creates an x86-64 Alpine build root and an arm64 sysroot under `.work/` using
+bubblewrap. Reasons: no administrator password needed, nothing installed on the PC, and the same
+Alpine release as the target, so the Qt build tools and the target libraries match exactly.
+Alternatives: Podman (not installed, needs root to install), Ubuntu's cross compilers (link
+against glibc, the target uses musl).
+
+### D7. Our own compositor on wlroots, not an existing one
+`elios-compositor` shows one app at a time, owns the screen edges for gestures, makes pictures of apps
+for the overview, and ranks apps for the out-of-memory killer. labwc, Phosh and Plasma Mobile are built
+around movable windows or a phone and would need as much work to bend.
+
+### D8. Shell and apps in Qt Quick with its software renderer, as one program
+It needs no GPU (D4) and redraws only what changed. One program with several names shares its code in
+memory. GTK 4 and web engines were ruled out by judgement and package size, not by measurement.
+
+### D9. The shell is separate from the compositor and may crash
+They talk through a socket (`docs/compositor-protocol.md`). Apps stay open when the shell is restarted.
+
+### D10. ALSA directly; no PipeWire for now
+Saves memory and about 270 MB of packages. Cost: no Bluetooth audio, one app playing at a time. Because no
+sound server runs the card's profile, the service `elios-sound` does it once at the start.
+
+### D11. Speakers never above -6 dB; they start at -18 dB
+-6 dB is the limit in Orchard's profile for these speakers. The shell enforces it. Checked by unit test only.
+
+### D12. wvkbd as on-screen keyboard
+Small and works with every app. A keyboard of our own would look better and can come later.
+
+### D13. Security limits accepted for now
+No secure lock screen: a lock that can be bypassed would be worse than an honest absence. No app permissions. The
+session's only root right is power off, restart and sleep; `doas` is the only setuid program; SSH takes keys only.
+
+### D14. Sleep after a delay is off by default
+Sleep is reported working, but not seen by us. The power menu offers it. Switch on after testing on the iPad.
+
+## 2026-12-24: The whole system runs on a virtual iPad
+
+### D15. The image is built without root rights or Podman
+Ubuntu's security policy blocks file owners and emulation in user namespaces. Instead of working around it,
+`tools/image.py` takes owners and rights from apk's own database and does the few install-script steps openly.
+Orchard's last step (`orchard.image.root_image`) still needs Podman or root: not done.
+
+### D16. A virtual iPad for system tests
+`tools/vm`: the real root archive on an emulated arm64 machine, 1 GB, 1536 x 2048, multitouch. Only the kernel,
+its modules, an SSH key and a root command for tests differ. It says nothing about the iPad's drivers or speed.
+
+### D17. EliOS starts the Wi-Fi radio itself
+Orchard starts the A7's radio with a systemd unit only; its Alpine image has nothing for it. The service
+`elios-wifi` does the same under OpenRC. iwd and BlueZ also ended for good if the kernel's support was not
+loaded yet; both are now loaded early and supervised. The radio itself is untested.
+
+### D18. The keyboard follows the cursor, not only the protocol
+Qt never tells the compositor that a text field lost the focus, so the keyboard stayed open. The compositor now also
+reads Qt's sign for it, a cursor without a size.
+
+### D19. Landscape drawing is not optimized yet
+Measured on the PC: turning the picture makes the compositor about 3.3 times as expensive (3.9 against 1.2 ms
+per frame). Whether that hurts on the A7 is the first thing to measure on the iPad.
+
+### D20. iOS stays installed; the first start on the iPad runs from memory only
+Two owners of this model on iOS 12.5.8 could not start Linux, and nobody has reported a result from an AMD PC like
+ours. A start from memory answers that without touching the storage. See `docs/device-day.md`.
+
+### Tested on PC so far
+- 131 unit checks, 12 compositor tests, 12 shell tests (`tools/test`): all pass.
+- 7 system tests on the virtual iPad (`tools/test vm`): all services start; rights; memory; joining a WPA2 network by
+  touch and on-screen keyboard with the real iwd and a simulated radio; recovery from a killed shell and compositor;
+  console fallback; switching off by touch, file system clean afterwards. All pass.
+- Not testable here: real drivers, speed, sound, Bluetooth with real devices, battery, sleep, installation.
+
+## 2026-12-23, late evening: The release for Orchard's installer
+
+(The heading above dated 2026-12-24 was written earlier the same day; the PC's date is 2026-12-23.)
+
+### D21. The release is made with Orchard's own producer, at a fixed version
+`tools/release` fetches Orchard at commit dfdea7ab96bf, runs its `orchard.image.root_image` with Podman without root
+rights, and writes `release.toml` and `index.toml`. Orchard's own validator accepts both. Download 145 MB; needs at
+least 2.0 GB; 8 GB recommended.
+
+### D22. Python is part of the image
+Orchard's installer finishes its work inside the new root with Python. Without it the installation would have failed
+after the image was already written.
+
+### D23. util-linux tools instead of BusyBox's for fsck, mount and blkid
+Found by the rehearsal: the installer writes PARTUUIDs into `/etc/fstab`, and with BusyBox's fsck the installed
+system did not get to its screen.
+
+### D24. A disk check that fails does not stop the start
+OpenRC's own fsck service blocks everything after it, on a tablet without a keyboard. Ours repairs what it can,
+reports the rest and goes on. The boot partition is only needed for kernel updates. Tested with it destroyed. The
+root is already mounted writable by then and is not checked; its journal is replayed on mounting.
+
+### D25. Boot logo
+Three bars in EliOS's accent colour, drawn by `tools/image.py`. No artwork from Orchard or Apple.
+
+### Tested on PC
+- `tools/test release`: the image written to a virtual disk, Orchard's unchanged finishing program run in it with
+  its real kernel package (0.4.5), 10 checks of the result; then the system tests on the installed system, including
+  the password set by the installer; then a start with the boot partition destroyed. All pass.
+- The start there uses the virtual machine's kernel, not Orchard's: that one has no drivers for a virtual machine.
+  By its file list, Orchard's kernel has the features checked for (zram, uinput, crypto for iwd, USB network).
+- `tools/test` and `tools/test vm` pass on the same image.
+- `tools/setup` from nothing: it stopped with an error at first, although all packages were there (install scripts
+  cannot run in the sandbox). It now checks the result; the repeated run reused the first run's downloads.
+- Not tested: the `orchard` program with this release, and anything on an iPad.
+
+## 2026-12-24, night: Lock screen, faster turning, sandboxed apps
+
+(The user asked for everything that is possible without the iPad, without questions in between.)
+
+### D26. The compositor owns the lock, a root helper owns the PIN
+A lock screen that is only a window ends with its program. Here the compositor keeps every app hidden and without
+input while locked, also when the shell crashes. `/usr/libexec/elios/pin` compares the PIN (4 to 12 digits) with a
+salted SHA-512 hash that only root can read. A try is counted before it is checked; after 5, 6, 7 and 8 wrong ones
+the wait is 30, 60, 300 and 900 seconds, and restarting does not shorten it.
+Limits: the storage is **not encrypted**, so this stops people, not a computer reading the flash. A forgotten PIN is
+removed over USB with the password: `ssh tablet@172.16.42.1`, then `doas rm /etc/elios/pin`.
+
+### D27. Our own quarter turn in front of pixman
+`compositor/turn.c` replaces pixman's drawing for turned, unscaled pictures with vector code, and hands everything else
+on to pixman. 7500 random pictures came out identical to pixman's, 1500 of them with the ARM build under emulation.
+On the PC: a full opaque screen 4.0 before, 2.5 to 2.8 ms after; partly transparent 12 to 13 before, 4.5 to 6.6 after;
+scrolling in landscape 3.6 before, 2.8 to 3.1 after. The effect on the A7 is unknown. A second core added only 20 to
+25 % and is not used.
+
+### D28. Every app that is not part of EliOS runs in a sandbox
+bubblewrap, started by the shell: own process, network (optional), user and mount namespaces, a read-only system, a
+private home folder. The app talks to a second Wayland socket (`compositor/guests.c`) that offers windows, touch and
+text, but no screenshots, no virtual keyboard, no clipboard watching and no panels. Neither D-Bus nor the control
+socket is inside. Settings > Apps has two switches per app: network (on) and the user's folders (off). If the
+sandbox cannot be built, the app does not start.
+Orchard's kernel has the namespaces (checked in the kernel file); not tried on it. Not limited: memory, CPU, and the
+sound devices, so an app could also record sound.
+
+### D29. Files hands an app one file, read-only
+Tapping a PDF starts the reader with that file and nothing else. "Open with" remembers the choice per kind of file.
+The former fallback to `xdg-open` is gone: it would have started apps outside the sandbox.
+
+### D30. "Get Apps": a short list, not all of Alpine
+`/usr/share/elios/catalogue` lists six apps that were installed and opened on the virtual iPad: NetSurf, Zathura,
+Xournal++, mpv, Mines, Chess. The root helper takes a key from that list, never a package name, so no program of the
+user can make root install something else. It strips setuid bits afterwards; `doas` stays the only such program.
+Other packages: `doas apk add NAME` in the terminal; they run in the sandbox too when started from the home screen.
+Known: no full web browser. Those need more memory and a faster drawing path than we can promise before the first test.
+
+### D31. Apps can keep the screen on
+Found while installing: the screen went dark after two minutes. The compositor now honours the usual request of video
+players while they are on screen, and has the command `awake` for EliOS's own apps.
+
+### Tested on PC
+- Orchard's own Rust installer code reads our release and plans it beside iOS without removing anything
+  (`tools/test installer`; the release from before this night).
+- One crash of clang while building for arm64; the same build succeeded when repeated. Not explained.
+
+### D32. Bluetooth headphones, with PipeWire only for them
+The speakers keep their direct way to ALSA, because their safe volume is set in the hardware mixer. PipeWire runs
+only while Bluetooth is on and headphones are paired. The switch is the user's own `~/.config/alsa/asoundrc`, not a
+system-wide file: root's programs would read that too, and ALSA settings can load code. A file the user wrote there
+is left alone. Volume starts at 40 % and goes through `wpctl`; PipeWire's bridge for ALSA mixers did not work.
+Limits: no headset microphone; what is already playing changes output only when it starts again.
+
+### D33. The sound server has its own sandbox
+Sandboxed apps must reach PipeWire's socket, and PipeWire loads plug-ins on request. Outside a sandbox, that would
+have been a possible way out for a malicious app. It now sees a read-only system, BlueZ's bus and its own socket
+folder; no files of the user or of apps, no network. Not limited: apps can hear each other's sound through it.
+
+### Fixed on the way
+- The speakers' volume was saved but not restored after a restart.
+- Settings > Bluetooth did not search if it was opened before the adapter was ready.
+- The image build now repeats a failed download once.
+
+### Tested on PC
+- Virtual iPad with two virtual Bluetooth controllers (`tools/btvirt`, BlueZ's own emulator) and pretend headphones
+  (`tests/headset.py`): found, paired and connected by touch; a 440 Hz tone arrived at 440 Hz, also from a sandboxed
+  app; the slider reached the headphones; afterwards the speakers were the default again and no sound server ran.
+- Not explained: `tools/image` once ended without a message and left the old image in place. 14 repetitions were
+  fine and had identical contents. Failures in `tools/` now always print a line and a status.
+
+### D34. Sandboxed apps can play, but not record, and cannot lift the speakers' limit
+Replaces the limit named under D28. The sandbox contains only the playback devices. ALSA also needs the control
+device, through which an app could have set the speakers louder than is safe for them; a seccomp filter
+(`Applications::soundFilter`) refuses every call that changes a control. 32-bit programs are stopped in the sandbox.
+This covers apps in the sandbox. The terminal is not in it: `amixer` there can still go above the limit.
+Tested on PC (virtual iPad): the same four commands work outside; inside, playing and reading work, changing the
+control and recording fail.
+
+### A mistake of this night, corrected
+The message for failed tools, added after the silent `tools/image`, used a variable that `tools/test` has too. A
+passed `tools/test release` therefore ended as failed before it had tested the installed system. Repeated after the fix.
+
+### Tested on PC: the release with headphones and sound limits
+`tools/test`, `tools/test installer` and `tools/test release` all pass: Orchard's code plans it, it installs on a virtual
+disk, and all 12 checks pass on the installed system (home screen 193 MB of 965 MB), also a start with the boot
+partition destroyed. Nothing of this has run on an iPad.
+
+### Fixed: a crash of the sound server while headphones are in use
+Apps then stayed on the speakers until the headphones were connected again by hand: BlueZ ends the whole connection
+when it was only used for music. The shell now connects them again when the new server is ready. Tested on PC with real
+PipeWire and BlueZ on the virtual iPad, by killing PipeWire while connected.
+Known: a volume change while nothing plays reaches the headphones only when the next sound starts.
+
+### Tested on PC: endurance, and the final release of this night
+- `tests/soak.py 30`: 30 minutes of opening and closing apps, panels, notifications and turning. Last lines:
+      round  340   shell  20928 kB  22 files  8 threads   compositor   5372 kB  29 files  1 threads
+      per 100 rounds: shell +43 kB +0.0 files, compositor +0 kB -0.4 files
+  On the PC build with pretend hardware; no sleep, no real Wi-Fi, and not on the A7.
+- `tools/test release` passes on the release with the reconnect fix: root.blocks.zst sha256 2c9169de65fd5e7d...
+
+### D35. No company Wi-Fi (802.1X)
+iwd takes MD4, DES and Diffie-Hellman from the kernel for it, and Orchard's kernel 0.4.5 is built without them (read
+from the configuration inside the kernel file). It would have worked on the virtual iPad and failed on the real one.
+
+### D36. Every sandboxed app has limits for memory and processes
+Corrects D28: Orchard's kernel does have control groups for memory. Each app may take half of the memory and a quarter
+as swap, and 256 processes; all together 65 %. At the limit the kernel ends that app and nothing else, and a message
+says so. The shell and EliOS's own apps come first when the processor is busy. Also new: an app that ends before it
+shows a window is reported, and its icon works again at once (it ignored taps for eight seconds).
+Tested on PC (virtual iPad): an app that takes memory without end was ended at 740 MB, one that starts processes at 253.
+
+### D37. Our own on-screen keyboard
+Replaces wvkbd (D12). Part of the shell (`shell/shell/TouchKeyboard.qml`), it types through the compositor's virtual
+keyboard protocol. New: sharp letters, digits and accents by holding a key, QWERTY, QWERTZ and AZERTY, a key to put it
+away (a tap in the app brings it back), and Esc, Tab, Ctrl, Alt and arrows only in the terminal. A letter counts when
+the finger leaves, or when the next finger lands, so fast typing keeps its order. No word suggestions or emoji.
+Tested on PC by touch: into a real terminal, byte by byte, with two fingers; in portrait and in the light theme.
+
+### No translations for now
+213 texts, no second language asked for, and nobody here to check one.
+
+### The PC this is built on has faulty memory
+Found on 2026-12-24, after GCC crashed inside its own memory management, as clang had the night before, and an image
+build had ended silently. `tools/ramtest`: 73 errors in 60 s in 16 GB; single bits, 3 and 7 of a byte, partly at the
+same addresses again. Until it is repaired, a release counts only if two builds have the same contents.
+
+### Tested on PC: the release with keyboard and limits
+Two builds from nothing had the same 12076 entries, byte for byte (`tools/twice`), so the faulty memory did not get into
+them. For that, times were taken out of the program and apk's log out of the image. `tools/test installer` and
+`tools/test release` pass, with the Wi-Fi password typed on the new keyboard. root.blocks.zst sha256 3ef3fcbe17937a15...
+Not covered: errors after the comparison, for instance while the release is copied. Nothing of this ran on an iPad.
+In the first run the headphone test was skipped (its packages did not download) and still said "ok". Skipped tests now
+say SKIP, and the download is repeated. Run again on the same installed release: passed.
+
+## 2026-12-24, evening: Everyday apps
+
+### D38. Five apps first: Clock, Notes, Calendar, Sketch, and Pictures made whole
+Asked: "start designing apps". Chosen because a tablet is used for them daily and they need no new packages. Pictures
+only said "Open a picture from Files"; it now shows all pictures. Not chosen: a web browser (an engine for today's web
+does not fit 1 GB), mail (accounts and passwords), music (needs a decoder; mpv is in Get Apps). Music is the next one.
+
+### D39. One look: list beside content, dots for time
+Landscape shows the list and the open item side by side; portrait gives them one after the other or stacked. New shared
+parts in `shell/ui`: Wheel, Segments, Empty, DotRing. The ring of sixty dots is EliOS's sign for time, and cheap: one dot
+is redrawn per second. Nothing has to be saved by hand in Notes and Sketch.
+
+### D40. Files instead of a database
+Notes are text files, the calendar is one .ics file, sketches are PNG. Backups and other programs work without EliOS.
+Repeats: daily, weekly, monthly, yearly. Rules that EliOS doesn't know stay in the file but are not followed.
+
+### D41. The shell rings, not the Clock app
+A closed app cannot ring. It also shows on the lock screen, where it can be stopped but does not unlock. Alarms more than
+five minutes late are reported instead. The iPad's clock may be able to wake it from sleep; not known, so not promised.
+
+### D42. A setting for the time zone
+There was none. Orchard's installer sets the system's; this one is the user's own, without root rights.
+
+### Older faults found on the way, fixed
+- **Settings changed in the Settings app did not reach the shell until a restart**: the time until the screen goes off,
+  rotation and gestures. No test had changed them from another program; `test_settings_reach_the_shell` does.
+- Moving to the trash failed for a new user, in Files too: `~/.local/share` did not exist.
+- Settings > Apps lists added apps first; they were below EliOS's own, which have nothing to choose.
+
+### Tested on PC
+238 unit checks; every new app by touch (`tests/test_shell.py`); on the virtual iPad a timer rang with its app closed and
+the recorded sound had our three tones (`clock_rings`). Memory per app 17 to 45 MB of its own; Sketch has the most.
+Compilers crashed several times during this because of the PC's faulty memory. **No release was made**; out/release is
+still the one before these apps. Not known: how fast Sketch draws on the A7, how loud the alarm is on the real speakers.
+Endurance, 6 minutes (`tests/soak.py 6`): after the first 10 rounds the shell grew 100 kB in 50 rounds, the compositor
+nothing, no files left open. Too short to compare with the 43 kB per 100 rounds of the 30 minute run; repeat that before
+the next release. The rounds do not open the new apps.
+
+## 2026-12-24, night: Music
+
+### D43. Small decoders instead of FFmpeg or Qt Multimedia
+libsndfile (MP3, FLAC, Ogg, Opus, WAV), faad2 (AAC) and TagLib: 3.5 MB. FFmpeg would be over 19 MB with its video encoders, Qt
+Multimedia needs PulseAudio. M4A files are read by our own code (`shell/media/aac.cpp`), as faad2 has no reader for them.
+Not played: copy-protected songs from iTunes, Apple Lossless, WMA. Copy-protected ones are said to be so.
+
+### D44. The decoders are a module that only Music loads
+Shell and apps are one program; linked into it, the decoders would cost every app memory.
+
+### D45. MPRIS between Music and the shell
+A standard, so other players work with it too. Taking headphones off pauses. While paused the sound device is free.
+In the background Music is not the first app to be ended when memory is short, as long as it plays.
+
+### D46. Three rows on the home screen in landscape
+The 13th app would have been alone on a second page. The rows are 134 points high instead of 136.
+
+### Tested on PC
+`test_music`, `test_music_from_files`: the pretend speaker measures the tone, so the tests know which song is heard. On the
+virtual iPad all five kinds were played by touch and recorded from the sound card. 4,800 damaged M4A files, opened under
+address and undefined-behaviour checks: no fault. The other kinds are left to their libraries. Memory: 20 MB of its own.
+Whole suite on the virtual iPad: passes; `installed` was skipped, it needs an installed disk.
+Not known: whether the buttons of Bluetooth headphones arrive, which depends on `uinput` in Orchard's kernel.
+
+## 2026-12-24, night: Reader, and a fault with headphones
+
+### D47. PDFs are read by a sandboxed helper
+PDFs come from strangers and Poppler is large. So `shell/pages/pages.cpp` runs in bubblewrap without network, files or rights,
+with a memory limit, and gets the document as an open file. Checked on the virtual iPad from inside its own namespaces.
+Poppler instead of MuPDF: 3 MB instead of 50. Liberation fonts came with it (4 MB): many PDFs count on Times and Helvetica.
+Not possible yet: selecting text, notes in PDFs, EPUB. Xournal++ in Get Apps writes on PDFs.
+
+### D48. Headphones: no sound until their volume has held for a second
+**Fault found: headphones could start at full volume.** They announce a volume of their own when they connect, often 100%. If that
+came after our 40% it won, and the shell ignored changes in the second after its own. In 2 of 4 runs on the virtual iPad.
+Now the sound goes to them only after three equal, quiet readings; a leap upwards later is undone, a small step is taken as
+their buttons. If they don't obey, the speakers stay. After the fix: quiet in all 7 runs that got that far. `test_headphones` lets
+the announcement come late every time. **The release made before this (3ef3fcbe) has the fault.**
+An older check of the headphones' buttons sent its signal from the wrong sender, so it had tested nothing; it does now.
+
+### D49. "The system is up" is said whenever it is true
+`elios-ready` gave up 30 s after the session's start. One of four virtual iPads was slower than that. It now waits in the background,
+up to five minutes, and nothing waits for it. 24 fresh starts after that one: all came up, in 16 to 39 s.
+
+### D50. The font cache is made at the first start
+It was empty, so every sandbox read all fonts again. Making it in the image did not last: it depends on folder dates.
+
+### Tested
+PC: 16 + 32 + 5 and the unit tests. Virtual iPad: all parts pass, `installed` skipped. Reader there: opens in 0.6 s, 0.5 s a page (emulated, so not
+the A7's speed); 33 MB of its own plus 7 MB for the helper.
+
+### D51. A new release, out of two equal builds
+Because of D48, and with Clock, Notes, Calendar, Sketch, Music, Reader and the gallery. The PC's memory is still faulty: compilers crashed or
+hung at least four times on the way, one for 20 minutes. `tools/twice` now goes on after that; what counts is that two builds from
+nothing are equal: 12,198 entries, the same both times. Download 157 MB, 2.0 GB on the iPad.
+
+Rehearsed (`tools/test release`): Orchard's installer put it on a virtual disk, and the suite ran on that. Everything passed but
+`clock_rings`, whose tap came before Clock was on the screen (five virtual iPads had just started). The test now waits for the window;
+then 8 of 8 on the installed release. The whole rehearsal was not repeated after that; only the test changed, not the release.
+
+Endurance, 30 minutes, 260 rounds with the new apps in turn: shell +100 kB per 100 rounds (its readings swing by 250 kB), compositor +6 kB, no
+files left open. 3,925 damaged PDFs through Reader's helper: no crash, none took longer than 0.1 s.
+Its `root.blocks.zst` begins with sha256 2a164d7f.

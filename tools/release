@@ -1,0 +1,23 @@
+#!/bin/bash
+# Make out/release: EliOS as a release that Orchard's installer takes (orchard install out/release/index.toml).
+# Runs tools/build arm64 and tools/image first. Needs Podman, without root rights: Orchard's own producer
+# turns the archive into a disk image in a container without network. Touches no iPad.
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+cd "$ELIOS_TOP"
+# The Orchard version this was tested with. Change it on purpose, then run tools/test release.
+ORCHARD_COMMIT=dfdea7ab96bf20c51b5d70c3d94541194cdc8593
+ORCHARD=$WORK/orchard
+if [ "$(git -C "$ORCHARD" rev-parse HEAD 2>/dev/null)" != "$ORCHARD_COMMIT" ]; then
+    git init -q "$ORCHARD"
+    git -C "$ORCHARD" fetch -q --depth 1 https://github.com/OrchardLinux/orchard "$ORCHARD_COMMIT"
+    git -C "$ORCHARD" -c advice.detachedHead=false checkout -q FETCH_HEAD
+fi
+[ "${1:-}" = --as-is ] || { tools/build arm64 > "$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log"; exit 1; }; tools/image; }
+rm -rf out/release.new; mkdir -p out/release.new
+PYTHONPATH=$ORCHARD/src python3 -m orchard.image.root_image out/elios-rootfs.tar.gz --output out/release.new
+python3 tools/manifest.py out/release.new out/elios-rootfs.tar.gz
+PYTHONPATH=$ORCHARD/src python3 -m orchard.manifests --verify-local out/release.new/index.toml
+PYTHONPATH=$ORCHARD/src python3 -m orchard.manifests --verify-local out/release.new/release.toml
+rm -rf out/release; mv out/release.new out/release
+ls -l out/release

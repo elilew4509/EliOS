@@ -1,0 +1,14 @@
+# Orchard's own installer code (its repository "tools", fetched by tools/test installer) reading our release.
+[package]
+name = "elios-installer-check"
+version = "0.0.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+publish = false
+
+[dependencies]
+orchard-boards = { path = "/tools/crates/boards" }
+serde_json = "1"
+sha2 = "0.10"
+
+[workspace]

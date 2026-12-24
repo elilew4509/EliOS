@@ -1,0 +1,8 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Is this PC's memory sound? tools/ramtest [SECONDS] writes and compares patterns in about half of the free memory.
+# "0 errors" is good but no proof: it can't reach all memory. MemTest86+, started from a USB stick, can.
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+gb=$(awk '/^MemAvailable/ { printf "%d", $2 / 1048576 * 0.6 }' /proc/meminfo)
+in_devroot sh -c "gcc -O2 -pthread /src/tests/ram.c -o /tmp/ram && /tmp/ram $(($(nproc) - 2)) $gb ${1:-60}"

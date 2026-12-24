@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// One program for the shell and every EliOS app, chosen by the name it is started with
+// (elios-shell, elios-settings, ...). Running apps then share its code in memory.
+#include "alarms.h"
+#include "applications.h"
+#include "audio.h"
+#include "bluetooth.h"
+#include "calendar.h"
+#include "catalogue.h"
+#include "compositor.h"
+#include "config.h"
+#include "device.h"
+#include "document.h"
+#include "files.h"
+#include "headphones.h"
+#include "images.h"
+#include "keyboard.h"
+#include "notes.h"
+#include "notifications.h"
+#include "nowplaying.h"
+#include "pin.h"
+#include "player.h"
+#include "sketchpad.h"
+#include "textfile.h"
+#include "wifi.h"
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QIcon>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickWindow>
+#include <functional>
+
+// Created when QML first uses it: the calculator needs no Bluetooth.
+template <typename T> static void singleton(const char *name)
+{
+    qmlRegisterSingletonType<T>("EliOS.System", 1, 0, name, [](QQmlEngine *, QJSEngine *) -> QObject * { return new T; });
+}
+
+int main(int argc, char *argv[])
+{
+    QString name = QFileInfo(QString::fromLocal8Bit(argv[0])).fileName();
+    const QHash<QString, QString> apps{{"elios-settings", "Settings"}, {"elios-monitor", "Monitor"},
+        {"elios-calculator", "Calculator"}, {"elios-files", "Files"}, {"elios-text", "Editor"}, {"elios-viewer", "Viewer"},
+        {"elios-store", "Store"}, {"elios-notes", "NotesApp"}, {"elios-clock", "ClockApp"}, {"elios-calendar", "CalendarApp"}, {"elios-sketch", "Sketch"}, {"elios-music", "MusicApp"}, {"elios-reader", "Reader"}};
+    const bool shell = name == "elios-shell";
+    if (!shell && !apps.contains(name)) {
+        fprintf(stderr, "Start EliOS programs by their own name, such as elios-shell or elios-settings.\n");
+        return 2;
+    }
+    // Drawing on the CPU is the design, not a fallback (project_log.md, D4). Set
+    // QT_QUICK_BACKEND=rhi to try the GPU.
+    if (!qEnvironmentVariableIsSet("QT_QUICK_BACKEND"))
+        QQuickWindow::setSceneGraphBackend("software");
+    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
+        qputenv("QT_QPA_PLATFORM", "wayland");
+    qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
+
+    QGuiApplication app(argc, argv);
+    app.setApplicationName(name);
+    app.setApplicationVersion(ELIOS_VERSION);
+    app.setDesktopFileName(name);
+    app.setQuitOnLastWindowClosed(!shell);
+    if (QIcon::themeName().isEmpty() || QIcon::themeName() == "hicolor")
+        QIcon::setThemeName("Adwaita");
+    QIcon::setFallbackThemeName("hicolor");
+
+    qmlRegisterSingletonType<Config>("EliOS.System", 1, 0, "Config", [](QQmlEngine *, QJSEngine *) -> QObject * {
+        QJSEngine::setObjectOwnership(Config::shared(), QJSEngine::CppOwnership);
+        return Config::shared();
+    });
+    singleton<Device>("Device");
+    singleton<Wifi>("Wifi");
+    singleton<Bluetooth>("Bluetooth");
+    singleton<Audio>("Audio");
+    singleton<Applications>("Applications");
+    singleton<Files>("FileSystem");
+    singleton<TextFile>("TextFile");
+    singleton<Pin>("Pin");
+    singleton<Catalogue>("Catalogue");
+    singleton<Alarms>("Alarms");
+    singleton<Calendar>("Calendar");
+    singleton<Notes>("Notes");
+    qmlRegisterType<NoteStyle>("EliOS.System", 1, 0, "NoteStyle");
+    qmlRegisterType<SketchPad>("EliOS.System", 1, 0, "SketchPad");
+    singleton<Player>("Player");
+    qmlRegisterSingletonType<Document>("EliOS.System", 1, 0, "Document", [](QQmlEngine *, QJSEngine *) -> QObject * {
+        QJSEngine::setObjectOwnership(Document::shared(), QJSEngine::CppOwnership);
+        return Document::shared();
+    });
+    singleton<Songs>("Songs");
+    if (shell) {
+        singleton<NowPlaying>("NowPlaying");
+        singleton<Compositor>("Compositor");
+        singleton<Notifications>("Notifications");
+        singleton<Keyboard>("Keyboard");
+        singleton<Headphones>("Headphones");
+    }
+    QQmlApplicationEngine engine;
+    engine.addImageProvider("icon", new IconProvider);
+    engine.addImageProvider("glyph", new GlyphProvider);
+    if (name == "elios-music")
+        engine.addImageProvider("cover", new CoverProvider);
+    if (name == "elios-reader")
+        engine.addImageProvider("page", new PageProvider);
+    engine.rootContext()->setContextProperty("Arguments", app.arguments().mid(1));
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    engine.loadFromModule(shell ? "EliOS.Shell" : "EliOS.Apps", shell ? "Shell" : apps[name]);
+    return app.exec();
+}

@@ -1,0 +1,44 @@
+#!/bin/bash
+# Create the EliOS build environment under .work/ (about 5 GB). Needs bubblewrap and curl,
+# no root rights, and changes nothing outside the project. Safe to run again.
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+DEV_PKGS="qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtwayland-dev qt6-qtsvg-dev layer-shell-qt-dev alsa-lib-dev libsndfile-dev faad2-dev taglib-dev poppler-qt6-dev
+ wlroots0.20-dev wayland-dev wayland-protocols libxkbcommon-dev pixman-dev libinput-dev libdrm-dev linux-headers"
+HOST_PKGS="ffmpeg qpdf openssh-keygen cpio kmod qemu-hw-display-virtio-gpu qemu-hw-display-virtio-gpu-pci build-base clang21 lld21 meson cmake samurai pkgconf python3 bash coreutils
+ grim foot wvkbd dbus font-inter font-dejavu font-liberation adwaita-icon-theme hicolor-icon-theme mesa-dri-gallium qt6-qtbase-x11
+ qemu-aarch64 qemu-system-aarch64 qemu-img e2fsprogs dosfstools mtools fakeroot zstd wtype wl-clipboard py3-dbus py3-gobject3"
+
+mkdir -p "$WORK/dl"
+fetch() { # arch
+    local f=alpine-minirootfs-$ALPINE_VERSION-$1.tar.gz sum=SHA_$1
+    [ -f "$WORK/dl/$f" ] || curl -fsS -o "$WORK/dl/$f" "$ALPINE_MIRROR/$ALPINE_BRANCH/releases/$1/$f"
+    echo "${!sum}  $WORK/dl/$f" | sha256sum -c --quiet
+}
+repos() { printf '%s\n' "$ALPINE_MIRROR/$ALPINE_BRANCH/main" "$ALPINE_MIRROR/$ALPINE_BRANCH/community"; }
+fetch x86_64 & a=$!; fetch aarch64 & b=$!; wait $a; wait $b
+
+if [ ! -f "$DEVROOT/etc/alpine-release" ]; then
+    mkdir -p "$DEVROOT"; tar -xzf "$WORK/dl/alpine-minirootfs-$ALPINE_VERSION-x86_64.tar.gz" -C "$DEVROOT"
+fi
+mkdir -p "$DEVROOT"/{src,work} "$SYSROOT/etc/apk/keys"
+repos > "$DEVROOT/etc/apk/repositories"; repos > "$SYSROOT/etc/apk/repositories"
+# apk checks the arm64 packages' signatures with Alpine's arm64 keys.
+tar -xzf "$WORK/dl/alpine-minirootfs-$ALPINE_VERSION-aarch64.tar.gz" -C "$SYSROOT" ./etc/apk/keys
+
+# usermode: one user id is mapped in the sandbox, so apk must not change file owners. Install scripts
+# cannot run there and are not needed for building.
+in_devroot apk add --usermode --no-cache --no-progress --no-scripts $HOST_PKGS $DEV_PKGS > "$WORK/devroot.log" 2>&1 & a=$!
+# apk refuses to create a user-mode database as uid 0, so this one runs as a plain user id.
+init=--initdb; [ -f "$SYSROOT/usr/lib/apk/db/installed" ] || [ -f "$SYSROOT/lib/apk/db/installed" ] && init=
+BWRAP_EXTRA=(--uid 1000 --gid 1000)
+in_devroot apk add --usermode --root /work/sysroot --arch aarch64 $init --no-cache --no-progress \
+    --no-scripts musl-dev gcc libstdc++-dev $DEV_PKGS > "$WORK/sysroot.log" 2>&1 & b=$!
+# apk counts scripts that could not run as errors, also ones from earlier runs: look at the result.
+installed() { # root packages...
+    local db; db=$(ls "$1"/usr/lib/apk/db/installed "$1"/lib/apk/db/installed 2>/dev/null | head -1); shift
+    local p; for p in "$@"; do grep -qx "P:$p" "$db" || { echo "not installed: $p"; return 1; }; done
+}
+rc=0; wait $a || installed "$DEVROOT" $HOST_PKGS $DEV_PKGS || { rc=1; tail -15 "$WORK/devroot.log"; }; wait $b || { rc=1; tail -15 "$WORK/sysroot.log"; }
+[ $rc = 0 ] && echo "Build environment ready in $WORK"
+exit $rc

@@ -1,0 +1,11 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-2.0-or-later
+description="Switch the speakers on"
+depend() { after udev-trigger; }
+start() {  # the card can take a while to appear; nothing waits for it
+    ebegin "Switching the speakers on"
+    start-stop-daemon --start --background --make-pidfile --pidfile /run/elios-sound.pid \
+        --stdout /run/elios-sound.log --stderr /run/elios-sound.log --exec /usr/libexec/elios/sound
+    eend $?
+}
+stop() { return 0; }

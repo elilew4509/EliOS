@@ -1,0 +1,10 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-2.0-or-later
+description="SSH for the computer: keys only, no root (Orchard's installer adds the key)"
+command="/usr/sbin/dropbear"
+command_args="-F -E -R -s -g -w -P /run/dropbear.pid"
+command_background=true
+pidfile="/run/elios-ssh.pid"
+output_log="/run/elios-ssh.log"
+error_log="/run/elios-ssh.log"
+start_pre() { checkpath --directory --mode 0700 --owner root:root /etc/dropbear; }

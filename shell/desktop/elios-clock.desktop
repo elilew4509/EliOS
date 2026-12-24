@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Clock
+Exec=elios-clock
+Icon=elios-clock
+Keywords=alarm;timer;stopwatch;wake;

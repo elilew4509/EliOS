@@ -1,0 +1,1 @@
+option('shell', type: 'boolean', value: true, description: 'Build the Qt shell and apps')
