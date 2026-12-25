@@ -449,3 +449,55 @@ The owner asked for a release of the new look, tested, and not on `main` yet. It
 Tested: PC 16 + 35 + 5 and the units, no failures. `tools/test release`: Orchard's installer put it on a virtual disk, and everything passed there, `installed`
 and `clock_rings` too, and the start with a destroyed boot partition. 221 MB of 965 in use at the home screen. Download 154 MB, 2.0 GB on the iPad.
 `root.blocks.zst` begins with sha256 e04d7cd1; that of the repaired old one with 2d5c1215. Neither has been on a real iPad.
+
+## 2026-12-25: Real keyboards, text, books, and a review
+
+The owner asked for everything on the list (selecting text, word suggestions, EPUB, more glows, a review of all code) and for Bluetooth keyboards. All of
+it is on the branch `phosphor`. Other interface languages wait for an answer: which, and who reads them over.
+
+### D55. A real keyboard is a full way to use EliOS, not only for text
+- **It works**: Orchard's list for this iPad (J71) reports a Bluetooth keyboard typing; its kernel package has `uhid` and `hidp`, which EliOS loads. **Never tried on our iPad.**
+- **Cmd is Ctrl for apps**, because the keyboards people pair with an iPad say Cmd, and Linux programs listen to Ctrl. What the system takes: Cmd alone, Cmd+H,
+  Cmd+Tab, Cmd+Space, Cmd+W, Cmd+comma, the keys for light, sound and music. Alt+Tab and Ctrl do what people from PCs expect.
+- **On the home screen typing searches**, so an app opens with its first letters and Enter.
+- The on-screen keyboard makes room while a real one is there, and is back when it goes, for instance because its battery is empty.
+- Layout and Caps Lock are settings; the layout begins with the language of the on-screen keyboard.
+- **Tested with a keyboard made of software** (`tests/btkeyboard.py`): a Bluetooth LE keyboard on a second virtual controller, through real BlueZ, the kernel's
+  HID driver and libinput. Pairing with the code that EliOS shows, typing a note, copy and paste, volume keys, low battery, sleep and return without Settings.
+  What that leaves out: radio, the iPad's own Bluetooth chip, older keyboards without LE.
+
+### D56. Copied text outlives its app
+On Wayland the app that was copied from hands the text over at each paste, so it is lost when that app closes, and on 1 GB apps are closed often. The compositor
+keeps the last text, up to 1 MB, not what an app marks as secret (password managers do). Pictures are not kept.
+
+### D57. Word suggestions without a service and without guessing sentences
+Word lists of the Android Open Source Project (Apache 2.0, its text is beside them) for ten languages, sorted for search and mapped from the flash, so they
+cost next to no memory. It completes and corrects single words. Nothing is changed by itself: a wrong correction annoys more than a missing one. A word of the user's own
+counts after its second use. It stays on the iPad, readable by the user alone, and Settings can empty it.
+
+### D58. Text is selected by touch in our own apps
+Qt has no handles or menu for that. `TextTools.qml` has: hold a word, drag the handles, Cut, Copy, Paste, Select all. The terminal and foreign apps have their own.
+
+### D59. EPUB in the sandbox that reads PDFs, laid out by Qt
+A book is a web page in a zip file, and comes from strangers as PDFs do. No web engine (size, D-series of the start): Qt's text document knows enough HTML and CSS for
+novels. Pages have the shape of the screen; the book's colours and font sizes are ignored so that night mode and A-/A+ work. Not shown: fixed layouts such as comics,
+formulas, embedded fonts. Copy-protected books are named as such. Moby Dick opens in 0.4 s on the PC, with 75 to 99 MB for the helper; the A7 will take several times as long.
+
+### D60. Three more glows, and a tube that warms up
+Violet, rose, lime. At the start the picture opens from a line, once. **No scanlines or flicker over the whole screen**: every frame would be drawn in full by the
+processor, on an iPad without a usable GPU.
+
+### D61. Review of all our code
+Read in full: compositor, shell and apps' C++, helpers, scripts that run as root. Tried with memory-error detection (AddressSanitizer, UBSan): the compositor's and
+the shell's tests, and 32,000 damaged songs and 800 damaged books, with no error left. Found and fixed:
+
+| Fault | What could happen |
+|---|---|
+| The compositor used a client's memory after freeing it, when a program sent a command and hung up at once | **The whole screen session could crash**, with every open app. Only programs of the user could do it, not sandboxed apps |
+| An app's name or window title that isn't valid UTF-8 | The shell could not read the list of open apps any more |
+| A sound file with nothing in it, on repeat | Two or more processor cores busy until it was stopped |
+| A sound card that disappears | The shell busy for ever |
+
+Not found: a way out of the sandbox, a way for apps to reach the control socket or the session's bus, names that are taken for HTML.
+Left as it is: pictures in Pictures and Sketch are decoded in the app itself, with the user's rights, by Qt's decoders. PDFs, books and foreign apps are in sandboxes.
+Two tests were wrong rather than the program: one connected a keyboard twice, and the first version of the one for empty songs did not reach the fault.

@@ -28,10 +28,12 @@ everything stays in this folder, under `.work/` and `out/`.
     . tools/env.sh; in_devroot python3 tests/soak.py 30   # endurance: does anything grow?
 
 The look: `docs/pictures/phosphor.png`. The one before it is the git tag `gui-classic` (project_log.md, D52).
+Typing, suggestions, books and a Bluetooth keyboard: `docs/pictures/typing-and-books.png`.
 Pictures of the apps in that earlier look: `docs/pictures/apps.png` and `docs/pictures/music-reader.png`.
 
 Gestures: up from the bottom edge for home, and hold for the open apps; in from the left or right edge for back; down
 from the top left for notifications, from the top right for the control center.
+With a keyboard: Cmd for home, type to search, Cmd+Tab to change apps, Cmd+W to close, Esc for back.
 
 ## Where things are
 

@@ -57,7 +57,10 @@ What only the iPad can answer, most important first:
 - [ ] Sound: `/run/elios-sound.log`; then play something **quietly**. `amixer` must never show
       `Speaker Playback Volume` above 192.
 - [ ] On-screen keyboard: write three sentences with two thumbs. Does any letter get lost or arrive late?
-- [ ] Bluetooth keyboard: pair, type, reconnect.
+- [ ] **Bluetooth keyboard.** Settings > Bluetooth > Pair: a code appears; type it on the keyboard, then Enter. Then: Cmd alone goes home, typing
+      a name there opens an app, Cmd+Tab changes apps, Cmd+C and Cmd+V copy. Its light and volume keys. Switch it off: the on-screen keyboard is back.
+      Switch it on and press a key: it reconnects without Settings, also after a restart of the iPad and after sleep.
+- [ ] A keyboard and Bluetooth headphones and Wi-Fi at the same time: does typing lag, does the music stutter?
 - [ ] Bluetooth headphones: pair, play a video with mpv, volume from the slider and from their own buttons, switch
       them off (the speakers must play again, at their own volume), and Wi-Fi at the same time: does the music stutter?
 - [ ] Battery values against iOS's. Brightness slider from end to end; the lowest step must stay readable.
@@ -71,4 +74,6 @@ What only the iPad can answer, most important first:
 - [ ] Music: an album through the speakers with the screen off, for ten minutes. No gaps; how much battery does it take?
 - [ ] Music with Bluetooth headphones: it goes over to them, their buttons work, and it pauses when they are taken off.
 - [ ] Bluetooth headphones: **lay them on the table for the first connection** and start music. Quiet (40%)? Again after switching them off and on.
+- [ ] The glow warming up at the start: smooth, or does it only cost time?
+- [ ] Reader: a whole novel as EPUB. How long until it opens (PC: 0.4 s for Moby Dick), and after A+? `free -m` meanwhile (about 90 MB for the helper on the PC).
 - [ ] Reader: a real PDF with pictures. How long does a page take? The virtual iPad says little about the A7.

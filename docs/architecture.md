@@ -69,9 +69,21 @@ Music reads `~/Music` and `~/Downloads`; what the songs' tags say is kept in `~/
 in `/usr/lib/elios/media.so`, which only Music loads. It speaks MPRIS on the session bus: the shell shows and steers it from
 there (control center, lock screen, buttons on headphones), pauses it for alarms, and does not sleep while it plays.
 
-Reader shows the PDFs in `~/Documents` and `~/Downloads` and remembers the page in `~/.local/share/elios/reader.json`. The PDFs
+Reader shows the PDFs and EPUBs in `~/Documents` and `~/Downloads` and remembers the page in `~/.local/share/elios/reader.json`. The files
 themselves are read by `/usr/libexec/elios/pages` in a sandbox without network and files; it is handed the open document and
 answers with pictures of pages. What it answers is checked, and if it crashes over a page, only that page stays empty.
+
+An EPUB is laid out by the same helper (`shell/pages/book.cpp`, with Qt's own text engine), on pages in the shape of the iPad's screen. Its
+styles are kept but tamed: no colours or sizes of its own, so that night mode and A-/A+ work. Copy-protected books are recognised and refused.
+
+**Words.** The on-screen keyboard's suggestions come from word lists in `/usr/share/elios/words` (`shell/src/words.cpp`; mapped, not loaded).
+Words of the user's own are kept after the second use, in `~/.local/share/elios/words`, readable by the user alone; Settings can empty it.
+Nothing is suggested or learned in password fields, in the terminal, or in fields whose app asks for that.
+
+**The clipboard.** The compositor keeps the last copied text (`compositor/clipboard.c`), so it survives the app it came from.
+
+**Real keyboards** go through libinput like any other. Cmd or Alt with Tab changes the app, Cmd+H goes home, Cmd+W closes, Cmd+Space searches; Cmd with a
+letter reaches apps as Ctrl. While one is connected the on-screen keyboard stays away.
 
 The bells are computed (`shell/src/chime.cpp`) and go to the speakers even with headphones connected, loud enough to be
 heard but never above the speakers' safe limit.
