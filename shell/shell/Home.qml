@@ -167,4 +167,29 @@ Window {
             }
         }
     }
+
+    // Once, when EliOS starts: a tube warming up, a line that opens to the picture. It takes no touches and nothing waits
+    // for it, and each step draws only what it uncovers.
+    onFrameSwapped: if (tube.status === Loader.Ready) tube.item.running = true
+    Loader {
+        id: tube
+        anchors.fill: parent; z: 10
+        sourceComponent: Item {
+            id: dark
+            property real open: 0
+            property alias running: warm.running
+            Rectangle { width: parent.width; height: Math.round(parent.height * (1 - dark.open) / 2); color: "#000000" }
+            Rectangle { width: parent.width; height: Math.round(parent.height * (1 - dark.open) / 2); anchors.bottom: parent.bottom; color: "#000000" }
+            Repeater {
+                model: 2
+                Rectangle { required property int index; width: dark.width; height: 2; y: Math.round(dark.height * (index ? 1 + dark.open : 1 - dark.open) / 2) - 1; color: Theme.glow }
+            }
+            SequentialAnimation {
+                id: warm
+                PauseAnimation { duration: 120 }
+                NumberAnimation { target: dark; property: "open"; to: 1; duration: 420; easing.type: Easing.InOutQuad }
+                ScriptAction { script: tube.active = false }
+            }
+        }
+    }
 }

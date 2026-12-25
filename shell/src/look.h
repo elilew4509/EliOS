@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include <QColor>
+#include <QHash>
 #include <QString>
 
 // The colours of ui/Theme.qml for programs that aren't drawn with it: the terminal and apps from elsewhere.
@@ -9,7 +10,8 @@ struct Look {
     QColor ground, ink;
     Look(const QString &phosphor, bool dark)
     {
-        const QColor glow = phosphor == "amber" ? "#ffb02e" : phosphor == "white" ? "#e9efe6" : phosphor == "ice" ? "#7cd8ff" : "#4dff88";
+        static const QHash<QString, QColor> glows{{"amber", "#ffb02e"}, {"white", "#e9efe6"}, {"ice", "#7cd8ff"}, {"violet", "#b9a0ff"}, {"rose", "#ff8cc6"}, {"lime", "#d8ff3e"}};
+        const QColor glow = glows.value(phosphor, "#4dff88");
         ground = dark ? mix(Qt::black, glow, 0.035) : mix(Qt::white, glow, 0.3);
         ink = dark ? glow : mix(glow, Qt::black, 0.86);
     }

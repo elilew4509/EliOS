@@ -9,7 +9,7 @@ QtObject {
     // One glow on black, as on a phosphor tube; or, in daylight, the same turned round: ink on a lit screen.
     // Everything between the two is a mixture of them.
     readonly property bool dark: Config.darkTheme
-    readonly property var phosphors: ({ green: "#4dff88", amber: "#ffb02e", white: "#e9efe6", ice: "#7cd8ff" })
+    readonly property var phosphors: ({ green: "#4dff88", amber: "#ffb02e", white: "#e9efe6", ice: "#7cd8ff", violet: "#b9a0ff", rose: "#ff8cc6", lime: "#d8ff3e" })
     readonly property color glow: phosphors[Config.phosphor] || phosphors.green
     readonly property color background: dark ? mix("#000000", glow, 0.035) : mix("#ffffff", glow, 0.3)
     readonly property color accent: dark ? glow : mix(glow, "#000000", 0.86)

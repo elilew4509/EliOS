@@ -8,15 +8,16 @@ Column {
         width: parent.width; height: 124; color: Theme.surface
         Label { x: 18; y: 14; text: qsTr("Phosphor") }
         Row {
-            x: 18; y: 50; spacing: 12
+            id: tubes
+            x: 18; y: 50; width: parent.width - 36; spacing: 8
             Repeater {
-                model: [["green", qsTr("Green")], ["amber", qsTr("Amber")], ["white", qsTr("White")], ["ice", qsTr("Ice")]]
+                model: [["green", qsTr("Green")], ["amber", qsTr("Amber")], ["white", qsTr("White")], ["ice", qsTr("Ice")], ["violet", qsTr("Violet")], ["rose", qsTr("Rose")], ["lime", qsTr("Lime")]]
                 Rectangle {
                     id: tube
                     required property var modelData
                     readonly property bool current: Config.phosphor === modelData[0]
                     readonly property color glow: Theme.phosphors[modelData[0]]
-                    width: 104; height: 56; color: current ? glow : "#000000"; border { width: current ? 0 : 1; color: glow }
+                    width: Math.floor((tubes.width - 48) / 7); height: 56; color: current ? glow : "#000000"; border { width: current ? 0 : 1; color: glow }
                     Label { anchors.centerIn: parent; text: tube.modelData[1]; color: tube.current ? "#000000" : tube.glow; font.weight: Font.Bold }
                     TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: Config.phosphor = tube.modelData[0] }
                     Accessible.role: Accessible.RadioButton

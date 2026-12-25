@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The shell and apps, used by touch on a pretend iPad. Positions are for landscape, 1024 x 768."""
 import json
-import os, subprocess, time
+import os
+import re, subprocess, time
 from harness import pixel, run_all
 from epub import make_epub
 from pdf import make_pdf
@@ -44,7 +45,7 @@ def test_tap_opens_an_app_once_and_again_resumes_it():
 
 
 def test_the_terminal_looks_like_the_rest():
-    for name, ink in ("green", ACCENT), ("amber", (0xFF, 0xB0, 0x2E)):
+    for name, ink in ("green", ACCENT), ("amber", (0xFF, 0xB0, 0x2E)), ("violet", (0xB9, 0xA0, 0xFF)):
         with ShellSession(config=f"phosphor={name}\n") as s:
             s.pump(2.5)
             s.tap(596, 702); s.wait(lambda: active_app(s) == "foot", "the terminal"); s.pump(1.2)
@@ -52,6 +53,19 @@ def test_the_terminal_looks_like_the_rest():
             ground = mix((0, 0, 0), ink, 0.035)
             assert near(pixel(shot, 1500, 300), ground, 2), (pixel(shot, 1500, 300), ground)
             assert any(near(pixel(shot, x, y), ink, 8) for x in range(20, 400, 4) for y in range(60, 130, 4)), "no cursor"
+
+
+def test_every_glow():
+    """Theme.qml and look.h name the same ones, and each can be chosen."""
+    names = lambda path: dict(re.findall(r'"?([a-z]+)"?[:,] "(#[0-9a-f]{6})"', next(l for l in open(path) if "lime" in l)))
+    top = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); ours = names(f"{top}/shell/ui/Theme.qml"); assert len(ours) == 7
+    assert ours == names(f"{top}/shell/src/look.h") | {"green": "#4dff88"}
+    with ShellSession() as s:
+        ready(s); s.start("elios-settings"); s.pump(1.2); s.tap(120, 341); s.pump(0.5)
+        for i, name in enumerate(("green", "amber", "white", "ice", "violet", "rose", "lime")):
+            s.tap(330 + i * 101, 166); ink = tuple(bytes.fromhex(ours[name][1:]))
+            s.wait(lambda: near(pixel(s.shot(), 40, 660), ink, 4), f"{name}; {pixel(s.shot(), 40, 660)}", 4)
+        s.shot("test-glows"); assert not qml(s), qml(s)
 
 
 def test_chosen_things_can_be_read():
