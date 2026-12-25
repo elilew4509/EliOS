@@ -29,6 +29,7 @@ public:
     void setInk(const QColor &c);
     void setGround(const QColor &c);
     void setDeep(const QVariantList &areas);
+    Q_INVOKABLE void touch(QPointF at); // a finger in the water: a ripple, and the fish dart away
     void paintTile(QPainter *painter, int column, int row);
 
 signals:
@@ -43,6 +44,7 @@ private:
         QPointF head;
         double heading = 0;  // from straight down, in radians
         double length = 0, speed = 0, phase = 0, wander = 0;
+        double fright = 0, flight = 0; // how much, 1 to 0, and where to
         quint32 seed = 0;
     };
     struct Ripple {

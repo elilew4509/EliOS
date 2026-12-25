@@ -17,6 +17,7 @@ fails is answered with `{"event":"error"}`; success is silent.
 | `blank on\|off` | black screen; the touch that wakes it does nothing else. Ends when the client that asked for it goes away |
 | `awake on\|off` | no `idle` while on. Ends when the client goes away. Apps use the Wayland idle-inhibit protocol instead |
 | `lock`, `unlock PIN` | lock if a PIN is set, else `error`; check the PIN |
+| `cover`, `open` | as `lock`, but without a PIN the screen is locked all the same, and `open` opens it; `error` if there is a PIN |
 | `idle SECONDS` | send `idle` after this long without input; 0 for never |
 | `gesture OPTION VALUE` | `edge-size` 4 to 60, `commit-distance` 20 to 300, `hold-ms` 100 to 1500, or an edge and its action |
 | `layout LAYOUT VARIANT OPTIONS` | the real keyboards' layout, in XKB's names; `-` for no variant |
@@ -33,7 +34,7 @@ fails is answered with `{"event":"error"}`; success is silent.
 | `keyboard`, value `on` or `off` | a real keyboard is there or gone; the on-screen one makes room. Sent on connecting if there is one |
 | `text`, value TEXT | typed on a real keyboard while no app was there to take it: on the home screen it begins a search. Also Enter (`\r`), Backspace (`\b`), Escape and the space |
 | `words` | only after `words on`: `before` (the text before the cursor), `open`, `inside`, `cut`, and the field's `hint` and `purpose` |
-| `locked`, value `on` or `off` | sent on every change, and on connecting if locked |
+| `locked`, value `on`, `swipe` (no PIN: `open` is enough) or `off` | sent on every change, and on connecting if locked |
 | `unlock`, value `wrong`, `wait SECONDS` or `failed` | the PIN was refused |
 | `idle`, `wake` | no input for the set time; input again |
 | `stats` | `frames`, `ms` (total), `max_ms` |

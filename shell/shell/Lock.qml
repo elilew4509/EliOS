@@ -5,6 +5,7 @@ import org.kde.layershell as LayerShell
 import EliOS.Ui
 import EliOS.System
 // The lock screen. It only asks: the compositor has the PIN checked and decides (compositor/lock.c).
+// Without a PIN it is opened by a swipe up, a key or the home button.
 Window {
     id: root
     property int unread
@@ -16,16 +17,43 @@ Window {
     property bool powerOpen: false
     property bool lit: true // the screen is on
     readonly property bool wide: width > height
+    readonly property bool pin: Compositor.pinNeeded
+    property real lift: 0 // how far a finger has pushed it up
+    onPinChanged: { lift = 0; pin ? pad.forceActiveFocus() : keys.forceActiveFocus(); }
     visible: true
     color: Theme.background
     Shade { anchors.fill: parent; pattern: "scan"; color: Theme.surface; smooth: false } // sharp, as the pond draws them
     Loader {
+        id: water
         anchors.fill: parent; active: Config.lockPond
         sourceComponent: Pond {
             ink: Theme.accent; ground: Theme.background
             running: root.lit && root.ringing === null
-            deep: [Qt.rect(clock.x - 10, clock.y - 8, Math.max(clock.width, 380) + 20, clock.height + 16), Qt.rect(pad.x - 12, pad.y - 6, pad.width + 24, pad.height + 18)]
+            deep: [Qt.rect(clock.x - 10, clock.rest - 8, Math.max(clock.width, root.pin ? 380 : 0) + 20, clock.height + 16)].concat(root.pin
+                ? [Qt.rect(pad.x - 12, pad.y - 6, pad.width + 24, pad.height + 18)] : [Qt.rect(hint.x - 10, hint.y - 4, hint.width + 20, hint.height + 8)])
         }
+    }
+    Item { // below the keys, which take their touches for themselves
+        anchors.fill: parent
+        PointHandler {
+            enabled: root.ringing === null
+            onActiveChanged: {
+                if (active) {
+                    if (water.item)
+                        water.item.touch(point.position);
+                } else {
+                    if (!root.pin && root.lift > 100)
+                        Compositor.send("open");
+                    root.lift = 0;
+                }
+            }
+            onPointChanged: if (active && !root.pin) root.lift = Math.max(0, point.pressPosition.y - point.position.y)
+        }
+    }
+    Item {
+        id: keys
+        focus: !root.pin
+        Keys.onPressed: event => { if (event.text || event.key === Qt.Key_Escape) { event.accepted = true; Compositor.send("open"); } }
     }
     LayerShell.Window.scope: "elios-lock"
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
@@ -52,17 +80,19 @@ Window {
     Column {
         id: clock
         opacity: root.solid
-        x: root.wide ? 72 : (root.width - width) / 2
-        y: root.wide ? (root.height - height) / 2 : root.height * 0.12
+        readonly property real rest: !root.pin ? root.height * 0.24 : root.wide ? (root.height - height) / 2 : root.height * 0.12
+        x: root.wide && root.pin ? 72 : (root.width - width) / 2
+        y: rest - Math.round(root.lift * 0.6)
         spacing: 6
-        BigText { text: Clock.bigTime; block: 19; height: 158 }
-        Label { text: Clock.longDate; size: Theme.title }
-        Label { text: root.unread ? qsTr("%n notification(s)", "", root.unread) : " "; color: Theme.muted }
+        BigText { x: root.pin ? 0 : (parent.width - width) / 2; text: Clock.bigTime; block: root.pin ? 19 : 25; height: root.pin ? 158 : 205 }
+        Label { x: root.pin ? 0 : (parent.width - width) / 2; text: Clock.longDate; size: Theme.title }
+        Label { x: root.pin ? 0 : (parent.width - width) / 2; text: root.unread ? qsTr("%n notification(s)", "", root.unread) : " "; color: Theme.muted }
         Item { width: 1; height: 10 }
         NowBar { width: 360; visible: NowPlaying.available }
     }
     PinPad {
         id: pad
+        visible: root.pin; focus: root.pin
         opacity: root.solid
         x: root.wide ? root.width - width - 110 : (root.width - width) / 2
         y: root.wide ? (root.height - height) / 2 : root.height * 0.42
@@ -73,6 +103,13 @@ Window {
             busy = true;
             Compositor.send("unlock " + pin);
         }
+    }
+    Column {
+        id: hint
+        visible: !root.pin
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 26 }
+        Label { anchors.horizontalCenter: parent.horizontalCenter; text: "^"; size: Theme.title; height: 18; color: root.lift > 100 ? Theme.accent : Theme.muted }
+        Label { text: qsTr("Swipe up to open"); color: root.lift > 100 ? Theme.accent : Theme.muted }
     }
     Row {
         anchors { right: parent.right; top: parent.top; margins: 16 }

@@ -277,7 +277,11 @@ static void run_command(struct client *c, char *line) {
 		enum gesture_action action;
 		enum wl_output_transform transform;
 		if (strcmp(command, "lock") == 0) {
-			ok = lock(s);
+			ok = lock(s, false);
+		} else if (strcmp(command, "cover") == 0) {
+			ok = lock(s, true);
+		} else if (strcmp(command, "open") == 0) {
+			ok = lock_open(s);
 		} else if (strcmp(command, "home") == 0) {
 			app_show(s, NULL);
 			ok = true;
@@ -404,8 +408,8 @@ static int on_connect(int fd, uint32_t mask, void *data) {
 			client_send(c, letters, sizeof(letters) - 1);
 		}
 		if (s->locked) {
-			static const char locked[] = "{\"event\":\"locked\",\"value\":\"on\"}\n";
-			client_send(c, locked, sizeof(locked) - 1);
+			char locked[48];
+			client_send(c, locked, snprintf(locked, sizeof(locked), "{\"event\":\"locked\",\"value\":\"%s\"}\n", lock_state(s)));
 		}
 	}
 	return 0;

@@ -61,6 +61,10 @@ Scope {
             Applications.launch(app.id);
         }
     }
+    function lock() {
+        if (Pin.isSet || Config.lockWithoutPin)
+            Compositor.send(Config.lockWithoutPin ? "cover" : "lock"); // with a PIN, both are the same
+    }
     function setScreen(on) {
         if (screenOn === on)
             return;
@@ -71,8 +75,7 @@ Scope {
             Clock.refresh();
         } else {
             panel = "";
-            if (Pin.isSet)
-                Compositor.send("lock");
+            lock();
             Device.setScreen(false);
         }
         Compositor.send(on ? "blank off" : "blank on");

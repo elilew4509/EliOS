@@ -87,7 +87,7 @@ struct server {
 	bool is_idle, blanked;
 	struct wlr_idle_inhibit_manager_v1 *inhibitors;
 
-	bool locked;
+	bool locked, covered; /* covered: locked, but without a PIN */
 	const char *pin_file, *pin_command;
 	pid_t pin_pid;
 	int pin_answer;
@@ -163,7 +163,9 @@ void clipboard_forget(void);
 /* lock.c */
 void lock_init(struct server *s);
 bool lock_possible(struct server *s); /* a PIN is set */
-bool lock(struct server *s);
+bool lock(struct server *s, bool without_pin);
+bool lock_open(struct server *s); /* only what was locked without a PIN, and only while there is none */
+const char *lock_state(struct server *s); /* "off", "on" or "swipe" */
 bool unlock(struct server *s, const char *pin);
 bool lock_child(struct server *s, pid_t pid, bool success);
 /* guests.c */

@@ -19,7 +19,7 @@ Panel {
             visible: !isNaN(next); width: parent.width; wrapMode: Text.Wrap; color: Theme.danger; size: Theme.small
             text: visible ? qsTr("The alarm or timer at %1 can't ring while the iPad sleeps or is off.").arg(Theme.time(Qt.formatTime(next, "HH:mm"))) : ""
         }
-        PushButton { width: parent.width; text: qsTr("Sleep"); glyph: "moon"; onClicked: { if (Pin.isSet) Compositor.send("lock"); Device.power("suspend"); root.closed(); } }
+        PushButton { width: parent.width; text: qsTr("Sleep"); glyph: "moon"; onClicked: { if (Pin.isSet || Config.lockWithoutPin) Compositor.send(Config.lockWithoutPin ? "cover" : "lock"); Device.power("suspend"); root.closed(); } }
         PushButton { width: parent.width; text: qsTr("Restart"); glyph: "rotate"; danger: true; onClicked: Device.power("reboot") }
         PushButton { width: parent.width; text: qsTr("Turn off"); glyph: "power"; danger: true; onClicked: Device.power("poweroff") }
         PushButton { width: parent.width; text: qsTr("Cancel"); onClicked: root.closed() }

@@ -94,6 +94,9 @@ static void send_key(struct server *s, uint32_t key) {
 
 void input_action(struct server *s, enum gesture_action action) {
 	if (s->locked) {
+		if (action == ACTION_HOME || action == ACTION_OVERVIEW) {
+			lock_open(s); /* the home button, or a swipe up from the edge, also a slow one; does nothing if there is a PIN */
+		}
 		return;
 	}
 	switch (action) {
@@ -348,7 +351,7 @@ static void run_shortcut(struct server *s, struct device *d, const struct shortc
 	bool media = shortcut->kind == SHORTCUT_EVENT && (strncmp(shortcut->name, "volume", 6) == 0 || strcmp(shortcut->name, "mute") == 0 ||
 		strcmp(shortcut->name, "power") == 0 || strcmp(shortcut->name, "play-pause") == 0 || strcmp(shortcut->name, "next") == 0 ||
 		strcmp(shortcut->name, "previous") == 0 || strncmp(shortcut->name, "brightness", 10) == 0);
-	if (s->locked && !media && shortcut->kind != SHORTCUT_KEY) {
+	if (s->locked && !media && shortcut->kind != SHORTCUT_KEY && shortcut->kind != SHORTCUT_HOME) {
 		return; /* someone may be logged in on another console, too */
 	}
 	switch (shortcut->kind) {

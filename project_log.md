@@ -541,3 +541,13 @@ The user's wish: an ASCII animation, seen from above, of fish swimming down a po
 - The compositor (wlroots) draws the whole screen if more than 20 rectangles changed. Opaque things above the pond get cut out of the changed area, which made about 60 of
   a dozen. Hence the opacity of 0.996 in `Lock.qml` and the shape of the tiles.
 - Settings, Screen lock, "Fish pond" switches it off. As before, there is a lock screen only if a PIN is set.
+
+### D65. Fish that shy away, and a lock screen without a PIN
+Both the user's wish.
+
+- **A touch on the water** makes a ripple; fish within about 250 points turn away from it and dart off, the nearer the faster, and are calm again after a second or so.
+  Keys above the water keep their touches to themselves.
+- **Without a PIN** the screen is now "covered" whenever it was off (`cover` in the protocol): a large clock and the pond; a swipe up, any key or the home button opens it.
+  On by default, since the pond is wanted either way; Settings, Screen lock switches it off. Not after a start: the home screen comes up as before.
+- **It must never become a way around a PIN.** So the compositor, not the shell, decides: `open` works only for what was locked without a PIN, and only if there still is none,
+  looked up at that moment. A PIN file that disappears opens nothing. `test_a_cover_is_no_way_around_a_pin`.

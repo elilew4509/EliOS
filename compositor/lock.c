@@ -3,7 +3,10 @@
  *
  * It belongs to the compositor so that nothing else can open it by crashing: while locked, everything but the
  * shell's lock screen is covered and gets no input, and only a right PIN, checked by a program that the session
- * starts us with (--pin-command, as root), ends it. With a PIN set, a new session begins locked. */
+ * starts us with (--pin-command, as root), ends it. With a PIN set, a new session begins locked.
+ *
+ * Without a PIN the screen can be covered: the same, but whoever asks may open it. It keeps pockets out, not people.
+ * Whether there is a PIN is looked up here each time, so that this never becomes a way around one. */
 #include "server.h"
 #include <ctype.h>
 #include <fcntl.h>
@@ -23,14 +26,36 @@ static void set_locked(struct server *s, bool locked) {
 	}
 	wlr_scene_node_set_enabled(&s->lock_tree->node, locked);
 	app_focus(s);
-	ipc_event(s, "locked", locked ? "on" : "off");
+	ipc_event(s, "locked", lock_state(s));
 }
 
-bool lock(struct server *s) {
-	if (!s->locked && lock_possible(s)) {
+const char *lock_state(struct server *s) {
+	return !s->locked ? "off" : s->covered ? "swipe" : "on";
+}
+
+bool lock(struct server *s, bool without_pin) {
+	bool pin = lock_possible(s);
+	if (!s->locked && (pin || without_pin)) {
+		s->covered = !pin;
 		set_locked(s, true);
+	} else if (s->covered && pin) { /* one was set meanwhile */
+		s->covered = false;
+		ipc_event(s, "locked", lock_state(s));
 	}
 	return s->locked;
+}
+
+bool lock_open(struct server *s) {
+	if (!s->locked || !s->covered) {
+		return false;
+	}
+	if (lock_possible(s)) {
+		lock(s, false);
+		return false;
+	}
+	s->covered = false;
+	set_locked(s, false);
+	return true;
 }
 
 /* Ask the PIN program. The answer comes when it ends: lock_child(). */
@@ -89,6 +114,7 @@ bool lock_child(struct server *s, pid_t pid, bool success) {
 		}
 	}
 	if (success) {
+		s->covered = false;
 		set_locked(s, false);
 	} else {
 		ipc_event(s, "unlock", *text ? text : "failed");

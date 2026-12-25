@@ -309,6 +309,44 @@ def test_fish_on_the_lock_screen():
         s.pump(2.5); s.stats(); s.pump(1); assert s.stats()["frames"] <= 1 and not bright(s.shot(), open_water)
 
 
+def test_lock_screen_without_a_pin():
+    with ShellSession(config="showMeters=false\n") as s:
+        ready(s); a = s.start("elios-calculator"); s.pump(0.3)
+        def cover():
+            s.events.clear(); s.send("key power"); s.wait(lambda: ("locked", "swipe") in s.events, "covered"); s.pump(0.2)
+            s.send("key power"); s.pump(0.8); s.events.clear()
+        is_open = lambda: ("locked", "off") in s.events
+        cover(); s.shot("test-swipe-lock")
+        s.tap(512, 400); s.swipe(512, 600, 512, 560); s.swipe(300, 400, 700, 400); s.swipe(512, 200, 512, 600); s.pump(0.3); assert not is_open(), "only a swipe up opens it"
+        s.send("touch down 3 512 600"); [s.send(f"touch move 3 512 {y}") for y in range(590, 470, -10)]; s.pump(0.4); s.shot("test-swipe-half")
+        s.send("touch move 3 512 590"); s.send("touch up 3"); s.pump(0.3); assert not is_open(), "whoever goes back doesn't want to"
+        s.swipe(512, 700, 512, 400); s.wait(is_open, "open by a swipe"); assert s.active == a["id"]
+        cover(); subprocess.run(["wtype", " "], env=s.env, check=True); s.wait(is_open, "open by a key")
+        cover(); s.ok("action home"); s.wait(is_open, "open by the home button")
+        # The shell dies: still covered, and it can still be opened.
+        cover(); subprocess.run(["pkill", "-9", "-P", str(s.proc.pid)], check=True); s.pump(3); assert not is_open()
+        s.swipe(512, 700, 512, 400); s.wait(is_open, "open after the crash")
+        # A PIN set meanwhile: the swipe only brings up the pad.
+        cover(); write(s.pin, "x"); s.pump(0.3); s.swipe(512, 700, 512, 400); s.pump(0.6); s.shot("test-swipe-pin"); assert not is_open()
+        assert near(pixel(s.shot(), 2 * PAD[0] - 60, 2 * PAD[1]), SURFACE), "no PIN pad"
+    with ShellSession(config="lockWithoutPin=false\n") as s:
+        ready(s); s.send("key power"); s.pump(0.5); s.send("key power"); s.pump(0.5); assert not any(e == "locked" for e, _ in s.events)
+
+
+def test_fish_shy_away_from_a_finger():
+    with ShellSession(config="showMeters=false\n") as s:
+        ready(s); s.send("key power"); s.pump(0.3); s.send("key power"); s.pump(1)
+        def fish(shot):  # rows and columns of bright characters, without the clock and the water lily
+            return {(x // 24, y // 24) for y in range(1000, 1440, 6) for x in range(60, 1640, 6) if near(pixel(shot, x, y), ACCENT)}
+        s.wait(lambda: len(fish(s.shot())) > 6, "a fish", 30)
+        a = s.shot("test-fright-0"); s.pump(0.5); b = s.shot(); calm = len(fish(a) ^ fish(b)) / len(fish(a) | fish(b))
+        x = sum(c for c, _ in fish(b)) / len(fish(b)) * 12; y = sum(r for _, r in fish(b)) / len(fish(b)) * 12
+        s.tap(x, y); s.pump(0.25); s.shot("test-fright-1"); s.pump(0.6); s.shot("test-fright-2"); after = fish(s.shot())
+        near_finger = lambda f: sum(abs(c * 12 - x) < 60 and abs(r * 12 - y) < 60 for c, r in f)
+        s.pump(0.5); assert near_finger(fish(s.shot())) <= near_finger(fish(b)) / 2 or near_finger(fish(b)) < 4, (near_finger(fish(b)), near_finger(after), calm)
+        assert not any(v == "off" for e, v in s.events if e == "locked"), "a tap must not open it"
+
+
 def test_setting_a_pin():
     with ShellSession() as s:
         ready(s); s.start("elios-settings"); s.pump(0.8)
@@ -398,7 +436,7 @@ def test_clock_alarm_rings():
         s.wait(lambda: s.read(f"{s.light}/bl_power") == "0", "the alarm to light the screen", 70); s.pump(0.8); s.shot("test-ringing")
         assert "2|" + soon + "||off|Tea" in setting(s, "alarms"), setting(s, "alarms")
         s.tap(512, 702); s.swipe(500, 766, 500, 450); s.pump(0.3); assert s.apps == []  # nothing below can be reached
-        s.tap(640, 612); s.pump(0.6); s.shot("test-ringing-stopped"); ready(s)
+        s.tap(640, 612); s.pump(0.6); s.shot("test-ringing-stopped"); s.swipe(512, 700, 512, 400); ready(s)
 
 
 def test_timer_rings_over_the_lock():

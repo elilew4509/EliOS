@@ -141,6 +141,22 @@ void Pond::enter(Fish &fish, double y)
         fish.path.append(fish.head - QPointF(std::sin(fish.heading), std::cos(fish.heading)) * s);
 }
 
+void Pond::touch(QPointF at)
+{
+    if (!running())
+        return;
+    m_ripples = {{at, 0}}; // one at a time: see the tiles
+    for (Fish &fish : m_fish) {
+        const QPointF away = fish.head - QPointF(std::sin(fish.heading), std::cos(fish.heading)) * fish.length * 0.3 - at;
+        const double fright = 1.25 - length(away) / 240;
+        if (fright > 0.2 && fright > fish.fright) {
+            fish.fright = std::min(1.0, fright);
+            fish.flight = std::atan2(away.x(), away.y());
+        }
+    }
+    look();
+}
+
 void Pond::step(double seconds)
 {
     for (Fish &fish : m_fish) {
@@ -158,11 +174,20 @@ void Pond::step(double seconds)
             if (away.y() < 0)
                 hurry = std::min(hurry, 0.6 + 0.4 * distance / 150); // whoever is behind waits
         }
-        fish.heading += (std::clamp(aim, -1.1, 1.1) - fish.heading) * std::min(1.0, seconds * 1.1);
+        aim = std::clamp(aim, -1.1, 1.1);
+        double turn = 1.1;
+        if (fish.fright > 0.15) {
+            aim = fish.flight;
+            turn = 5;
+            hurry = 1;
+        }
+        fish.heading = std::remainder(fish.heading + std::remainder(aim - fish.heading, 2 * M_PI) * std::min(1.0, seconds * turn), 2 * M_PI);
+        hurry *= 1 + 5 * fish.fright;
+        fish.fright = std::max(0.0, fish.fright - seconds * 0.75);
         // Fish push and glide.
         const double push = 1 + 0.35 * std::sin(fish.wander * 3.1);
         const double way = fish.speed * push * hurry * seconds;
-        fish.phase += seconds * (2.2 + 3.2 * push * hurry * fish.speed / 40);
+        fish.phase += seconds * std::min(15.0, 2.2 + 3.2 * push * hurry * fish.speed / 40);
         fish.head += QPointF(std::sin(fish.heading), std::cos(fish.heading)) * way;
         while (length(fish.head - fish.path.first()) >= SPINE) {
             const QPointF from = fish.path.first(), to = fish.head - from;

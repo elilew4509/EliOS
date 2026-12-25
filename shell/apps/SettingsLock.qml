@@ -42,8 +42,13 @@ Column {
         PushButton { text: Pin.isSet ? qsTr("Change") : qsTr("Set a PIN"); primary: !Pin.isSet; onClicked: { note.text = ""; root.begin(false); } }
     }
     Row2 {
+        visible: !root.step && !Pin.isSet
+        title: qsTr("Lock screen without a PIN"); detail: qsTr("Appears when the screen was off. Swipe up to open it.")
+        Toggle { checked: Config.lockWithoutPin; onToggled: on => Config.lockWithoutPin = on }
+    }
+    Row2 {
         visible: !root.step
-        title: qsTr("Fish pond"); detail: qsTr("Fish swim behind the clock while the lock screen is lit.")
+        title: qsTr("Fish pond"); detail: qsTr("Fish swim behind the clock while the lock screen is lit. They shy away from fingers.")
         Toggle { checked: Config.lockPond; onToggled: on => Config.lockPond = on }
     }
     Label { id: note; visible: text && !root.step; width: parent.width; padding: 6; wrapMode: Text.Wrap }

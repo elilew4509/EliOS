@@ -218,6 +218,31 @@ def test_lock_keeps_everything_out():
         subprocess.run(["wtype", "x"], env=s.env, timeout=5)
 
 
+def test_a_cover_is_no_way_around_a_pin():
+    import tempfile
+    d = tempfile.mkdtemp(); black = lambda s: pixel(s.shot(), 1000, 700) == (0, 0, 0)
+    with Session(options=locked(d, there=False)) as s:
+        a = foot(s, "one", *RED, sh=f"stty raw; cat > {d}/typed"); s.pump(0.4)
+        s.fails("open")  # nothing to open
+        # Without a PIN: covered, nothing gets in, and whoever asks may open it.
+        s.ok("cover"); assert ("locked", "swipe") in s.events; s.pump(0.2); assert black(s)
+        subprocess.run(["wtype", "secret"], env=s.env, timeout=5); s.tap(500, 400); s.swipe(1, 400, 200, 400); s.swipe(900, 1, 900, 300); s.pump(0.2)
+        assert open(f"{d}/typed").read() == "" and black(s)
+        s.events.clear(); s.ok("open"); assert ("locked", "off") in s.events; s.pump(0.2); assert not black(s) and s.active == a["id"]
+        for hold in (0, 0.5):  # up from the edge, where the compositor takes the finger; it opens, and does not go home as well
+            s.ok("cover"); s.events.clear(); s.swipe(500, 766, 500, 400, hold=hold); s.pump(0.2); assert ("locked", "off") in s.events and s.active == a["id"], (hold, s.events)
+        s.ok("cover"); s.ok("action home"); s.pump(0.1); assert ("locked", "off") in s.events and s.active == a["id"], s.events  # the home button
+        # A PIN is set while it is covered: from then on only that opens it.
+        s.ok("cover"); open(f"{d}/pin", "w").close(); s.events.clear()
+        s.fails("open"); assert ("locked", "on") in s.events; s.fails("open"); s.ok("action home"); s.swipe(500, 766, 500, 400); s.swipe(500, 766, 500, 400, hold=0.5); s.pump(0.1); assert black(s)
+        os.unlink(f"{d}/pin"); s.fails("open"); assert black(s), "a missing file must not open what a PIN has locked"
+        open(f"{d}/pin", "w").close(); s.ok("unlock 2468"); s.wait(lambda: ("locked", "off") in s.events, "open")
+        # With a PIN, "cover" is "lock"; and what is covered becomes locked by either.
+        s.events.clear(); s.ok("cover"); assert ("locked", "on") in s.events; s.fails("open"); assert black(s)
+        s.ok("unlock 2468"); s.wait(lambda: ("locked", "off") in s.events, "open again")
+        os.unlink(f"{d}/pin"); s.ok("cover"); open(f"{d}/pin", "w").close(); s.events.clear(); s.ok("lock"); assert ("locked", "on") in s.events; s.fails("open"); assert black(s)
+
+
 def test_lock_at_the_start_and_through_a_shell_crash():
     import tempfile
     d = tempfile.mkdtemp()

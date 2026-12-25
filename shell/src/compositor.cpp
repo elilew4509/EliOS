@@ -34,8 +34,14 @@ void Compositor::read()
         } else if (event == "key") {
             emit key(value);
         } else if (event == "locked") {
-            m_locked = value == "on";
-            emit lockedChanged();
+            if (value != "off" && m_pinNeeded != (value != "swipe")) { // first, so that the lock screen appears as the right one
+                m_pinNeeded = !m_pinNeeded;
+                emit pinNeededChanged();
+            }
+            if (m_locked != (value != "off")) {
+                m_locked = !m_locked;
+                emit lockedChanged();
+            }
         } else if (event == "unlock") {
             emit unlockFailed(value);
         } else if (event == "typing") {
