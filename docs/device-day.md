@@ -51,7 +51,7 @@ What only the iPad can answer, most important first:
       ([compositor-protocol.md](compositor-protocol.md)). Landscape is the slow case.
 - [ ] The picture has the right orientation, and rotation follows the iPad in all four directions. If two
       directions are swapped, correct `Device::transformFor` in `shell/src/device.cpp`.
-- [ ] Right after a start, tap an app at once. Does the first tap count? (It once didn't in a rehearsal, cause unknown: D62.)
+- [ ] Right after a start, tap an app at once. Does the first tap count? (It once didn't in a rehearsal: D62.)
 - [ ] Touch: taps, scrolling, all five edge gestures, ten minutes without a stall.
 - [ ] Power button, volume buttons, Home button; the screen lights again after each.
 - [ ] Wi-Fi radio: `/run/elios-wifi.log`; join a network; join again by itself after a restart.

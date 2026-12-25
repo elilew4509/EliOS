@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The compositor on its own, with real apps (foot) and no shell."""
-import os, socket, subprocess, sys, time
+import os, signal, socket, subprocess, sys, time
 from harness import Session, pixel, run_all
 
 RED = ["-o", "colors-dark.background=ff0000", "-o", "colors-dark.foreground=ffffff"]
@@ -59,6 +59,22 @@ def test_gestures():
         s.ok("gesture bottom none"); s.ok("gesture bottom-hold none"); s.events.clear()
         s.swipe(500, 766, 500, 500)
         assert s.active == a["id"] and s.events == []
+
+
+def test_a_busy_moment_makes_no_hold():
+    """The compositor is stopped in mid-swipe. What the finger did meanwhile counts before the clock does."""
+    with Session() as s:
+        a = foot(s, "one"); s.pump(0.2)
+        def held_up(first, rest):
+            s.events.clear()
+            for line in first: s.send(f"touch {line}")
+            s.pump(0.03); s.proc.send_signal(signal.SIGSTOP)
+            for line in rest: s.send(f"touch {line}")
+            time.sleep(0.6); s.proc.send_signal(signal.SIGCONT); s.pump(0.3)
+        for start in 660, 764:  # well on its way, and still at the edge
+            s.ok(f"show {a['id']}")
+            held_up(["down 1 500 766", f"move 1 500 {start}"], ["move 1 500 600", "move 1 500 500", "up 1"])
+            assert s.active == 0 and ("action", "home") in s.events and ("action", "overview") not in s.events, (start, s.events)
 
 
 def test_back_sends_a_key_to_the_app():

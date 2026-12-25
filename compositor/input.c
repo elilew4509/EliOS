@@ -199,8 +199,15 @@ static void schedule_tick(struct server *s) {
 	wl_event_source_timer_update(s->gesture_timer, wait);
 }
 
-int input_gesture_timer(void *data) {
+static void after_waiting_touches(void *data) {
 	schedule_tick(data);
+}
+
+/* After a busy moment timers come before the touches that waited with them, and a swipe would pass for a finger
+ * at rest. So the clock is looked at only when those are done. */
+int input_gesture_timer(void *data) {
+	struct server *s = data;
+	wl_event_loop_add_idle(wl_display_get_event_loop(s->display), after_waiting_touches, s);
 	return 0;
 }
 
