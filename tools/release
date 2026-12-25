@@ -14,10 +14,20 @@ if [ "$(git -C "$ORCHARD" rev-parse HEAD 2>/dev/null)" != "$ORCHARD_COMMIT" ]; t
     git -C "$ORCHARD" -c advice.detachedHead=false checkout -q FETCH_HEAD
 fi
 [ "${1:-}" = --as-is ] || { tools/build arm64 > "$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log"; exit 1; }; tools/image; }
-rm -rf out/release.new; mkdir -p out/release.new
-PYTHONPATH=$ORCHARD/src python3 -m orchard.image.root_image out/elios-rootfs.tar.gz --output out/release.new
-python3 tools/manifest.py out/release.new out/elios-rootfs.tar.gz
-PYTHONPATH=$ORCHARD/src python3 -m orchard.manifests --verify-local out/release.new/index.toml
-PYTHONPATH=$ORCHARD/src python3 -m orchard.manifests --verify-local out/release.new/release.toml
+package() { # in out/release.new
+    rm -rf out/release.new; mkdir -p out/release.new
+    PYTHONPATH=$ORCHARD/src python3 -m orchard.image.root_image out/elios-rootfs.tar.gz --output out/release.new &&
+        python3 tools/manifest.py out/release.new out/elios-rootfs.tar.gz &&
+        checked env PYTHONPATH="$ORCHARD/src" python3 -m orchard.manifests --verify-local out/release.new/index.toml &&
+        checked env PYTHONPATH="$ORCHARD/src" python3 -m orchard.manifests --verify-local out/release.new/release.toml &&
+        checked tools/unpacked out/release.new out/elios-rootfs.tar.gz
+}
+checked() { "$@" || "$@" || "$@"; } # faulty memory spoils a check now and then; it can't make a wrong image pass
+# It spoils images too, before their checksum is taken (project_log.md, D54): then make another.
+for try in 1 2 3 4; do
+    package && break
+    [ $try -lt 4 ] || { echo "FAIL four images, none of them right"; exit 1; }
+    echo "     image $try is not right, making another"
+done
 rm -rf out/release; mv out/release.new out/release
 ls -l out/release

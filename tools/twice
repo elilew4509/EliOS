@@ -20,9 +20,9 @@ for n in 1 2; do
     # quietly writes something wrong is what the comparison is for.
     for try in 1 2 3 4 5 6 7 8 9 10; do
         timeout -k 5 420 tools/build arm64 > "$WORK/build.log" 2>&1 && break || rc=$?
-        [ $rc -ge 124 ] || grep -qE 'PLEASE submit|Segmentation fault|Illegal instruction|internal compiler error|Bus error' "$WORK/build.log" && [ $try -lt 10 ] ||
+        [ $rc -ge 124 ] || grep -qE 'PLEASE submit|Segmentation fault|Illegal instruction|internal compiler error|Bus error|terminated due to signal (4|7|11)\b' "$WORK/build.log" && [ $try -lt 10 ] ||
             { tail -30 "$WORK/build.log"; exit 1; }
-        echo "     build $n: a compiler crashed or hung, going on (try $try)"
+        echo "     build $n: a compiler or generator crashed or hung, going on (try $try)"
     done
     tools/image --fresh | tail -1
     listing | sort > "$WORK/contents.$n"

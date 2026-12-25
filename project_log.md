@@ -431,3 +431,21 @@ memory; a tap opens System Monitor) and System Monitor (graph of the last minute
 
 Checked: units with a pretend iPad and a pretend GPU driver; `test_meters` on the PC; on the virtual iPad `meters` fills both cores and
 looks for the red bar, 4 of 4. Its other tests pass too. The A7's own clock and a real powervr driver were never seen: the files' names are the kernel's usual ones.
+
+### D54. A release with the phosphor look, and images that are checked after packaging
+The owner asked for a release of the new look, tested, and not on `main` yet. It is in `out/release`, made from the branch `phosphor`. `main` and the tag
+`gui-classic` are as they were; the release with the old look stays in `out/release-classic`.
+
+- **Two builds from nothing, equal**: 12,214 entries. Build tools crashed five times on the way (one of them Qt's `moc`, whose "terminated due to signal 11"
+  `tools/twice` didn't know; now it does and goes on).
+- **Fault found: the PC's memory spoils images while they are packaged**, which is after that comparison and before the checksum is taken, so nothing saw it.
+  The release of D51 had it: one bit made `usr/lib/libmenuw.so.6.6` into `libmenuw.so.>.6`, and with that the folder's checksum was wrong.
+  Its rehearsal passed all the same. Nothing of EliOS uses that library.
+- **`tools/unpacked`** unpacks a release's image, checks its file system and compares every file, link and folder with the archive (not owners and
+  permissions). `tools/release` makes another image until one passes, at most four. A failure may be the check's own memory, so it is tried three times; a pass can't be luck.
+  Of seven images packaged with it today, five were wrong. The memory is getting worse: **repair the PC before relying on anything it makes without such a check.**
+- **`out/release-classic` was packaged again** from its archive, which was right; checked in the same way. The damaged files are in `.work/classic-damaged`.
+
+Tested: PC 16 + 35 + 5 and the units, no failures. `tools/test release`: Orchard's installer put it on a virtual disk, and everything passed there, `installed`
+and `clock_rings` too, and the start with a destroyed boot partition. 221 MB of 965 in use at the home screen. Download 154 MB, 2.0 GB on the iPad.
+`root.blocks.zst` begins with sha256 e04d7cd1; that of the repaired old one with 2d5c1215. Neither has been on a real iPad.
