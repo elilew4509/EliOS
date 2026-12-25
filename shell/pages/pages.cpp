@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Reads a PDF for Reader. PDFs come from strangers and their format is large, so this runs in a
+// Reads a PDF or an EPUB (book.h) for Reader. Documents come from strangers and their formats are large, so this runs in a
 // sandbox (shell/src/document.cpp): no network, no files; the document is the open file 3.
 // It answers one command at a time, from its standard input:
 //   password TEXT                     tries it: info or locked
 //   render PAGE WIDTH X Y W H         the page WIDTH pixels wide, or a part of that: image W H, then the pixels
 //   find FROM TEXT                    a few pages: found PAGE [[x,y,w,h],...] for each, then next PAGE or end
+//   size PERCENT PAGE                 of a book's text: info, with where that page's text is now
 //   links PAGE                        links [[x,y,w,h,page],...]
-// Places on a page are fractions of its size. "pages --cover WIDTH" writes the first page and ends.
+// Places on a page are fractions of its size. "pages --cover WIDTH" writes the first page and ends;
+// "pages --size PERCENT" starts with that size.
+#include "book.h"
 #include <QFile>
+#include <QGuiApplication>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -97,12 +101,65 @@ static void describe(Poppler::Document &d)
     say("info " + QJsonDocument(QJsonObject{{"title", d.title().simplified().left(300)}, {"shapes", sizes}, {"outline", outline}}).toJson(QJsonDocument::Compact));
 }
 
+static void describe(Book &b, int at)
+{
+    QJsonArray sizes;
+    for (int i = 0; i < b.pages(); i++)
+        sizes.append(Book::HEIGHT / Book::WIDTH);
+    say("info " + QJsonDocument(QJsonObject{{"title", b.title()}, {"shapes", sizes}, {"outline", b.outline()}, {"book", true}, {"at", at}}).toJson(QJsonDocument::Compact));
+}
+
+static int readBook(QFile *file, const QByteArray &option, int number)
+{
+    Book b;
+    const Book::Result result = b.open(file);
+    if (option == "--cover") {
+        send(result == Book::Good ? b.cover(number) : QImage());
+        return 0;
+    }
+    if (result != Book::Good) {
+        say(result == Book::Protected ? "protected" : "broken");
+        return 0;
+    }
+    b.arrange(option == "--size" ? number : 100);
+    describe(b, 0);
+    std::string input;
+    while (std::getline(std::cin, input)) {
+        const QByteArray line = QByteArray::fromStdString(input);
+        const QByteArray command = line.split(' ').first(), rest = line.mid(command.size() + 1);
+        const QList<QByteArray> n = rest.split(' ');
+        if (command == "render" && n.size() == 6) {
+            send(b.draw(n[0].toInt(), n[1].toInt(), QRect(n[2].toInt(), n[3].toInt(), n[4].toInt(), n[5].toInt())));
+        } else if (command == "find") {
+            QList<std::pair<int, QJsonArray>> found;
+            const int next = b.find(n[0].toInt(), QString::fromUtf8(rest.mid(n[0].size() + 1)), &found);
+            for (const auto &[page, places] : std::as_const(found))
+                say("found " + QByteArray::number(page) + ' ' + QJsonDocument(places).toJson(QJsonDocument::Compact));
+            say(next >= 0 ? "next " + QByteArray::number(next) : QByteArray("end"));
+        } else if (command == "links") {
+            say("links " + QJsonDocument(b.links(rest.toInt())).toJson(QJsonDocument::Compact));
+        } else if (command == "size" && n.size() == 2) {
+            const auto place = b.placeOf(n[1].toInt());
+            b.arrange(n[0].toInt());
+            describe(b, b.pageOf(place));
+        } else {
+            say("failed");
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
     // Some files ask for endless memory. The answer is the end of this program, not of the iPad's memory.
     const rlimit memory{700u << 20, 700u << 20}, none{0, 0};
     setrlimit(RLIMIT_DATA, &memory);
     setrlimit(RLIMIT_CORE, &none);
+    if (QFile file; file.open(3, QIODevice::ReadOnly) && file.seek(0) && file.peek(4) == "PK\3\4") {
+        qputenv("QT_QPA_PLATFORM", "offscreen"); // for its fonts
+        QGuiApplication app(argc, argv);
+        return readBook(&file, argc == 3 ? argv[1] : "", argc == 3 ? atoi(argv[2]) : 0);
+    }
     Document d = load();
     if (argc == 3 && std::string(argv[1]) == "--cover") {
         send(d && !d->isLocked() ? draw(*d, 0, atoi(argv[2]), {}) : QImage());

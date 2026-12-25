@@ -2,19 +2,27 @@
 import QtQuick
 import EliOS.Ui
 import EliOS.System
-// PDFs: those in Documents and Downloads, and one at a time, its pages below each other. Only the
+// PDFs and EPUBs: those in Documents and Downloads, and one at a time, its pages below each other. Only the
 // pages on the screen are in memory. Started with a file, it shows that one.
 AppWindow {
     id: root
     readonly property bool reading: Document.state !== ""
     readonly property bool opened: Document.state === "open"
-    readonly property string name: Document.file.split("/").pop().replace(/\.pdf$/i, "")
+    readonly property string name: Document.book && Document.title ? Document.title : Document.file.split("/").pop().replace(/\.(pdf|epub)$/i, "")
     property var library: Arguments[0] ? [] : Document.library()
     property bool looking: false     // for a text
     property bool night: false // in the screen's own colours
     readonly property string phosphor: Theme.hex(Theme.background) + "-" + Theme.hex(Theme.text)
     readonly property string colours: night ? phosphor : "0"
     property int match: -1
+    readonly property var sizes: [70, 85, 100, 120, 145, 175, 210]
+    function resize(by) {
+        const at = sizes.reduce((best, s, i) => Math.abs(s - Config.bookSize) < Math.abs(sizes[best] - Config.bookSize) ? i : best, 0);
+        const size = sizes[Math.max(0, Math.min(sizes.length - 1, at + by))];
+        if (size === Config.bookSize) return;
+        Config.bookSize = size; match = -1;
+        Document.resize(size, view.page);
+    }
     title: !reading ? qsTr("Reader") : looking ? "" : name
     canGoBack: looking || (reading && !Arguments[0])
     onBack: () => {
@@ -45,6 +53,8 @@ AppWindow {
         PushButton { visible: root.looking; enabled: Document.found.length > 0; glyph: "back"; onClicked: root.go(root.match - 1) },
         PushButton { visible: root.looking; enabled: Document.found.length > 0; glyph: "chevron-right"; onClicked: root.go(root.match + 1) },
         Label { visible: root.opened && !root.looking; height: Theme.touch; color: Theme.muted; text: qsTr("%1 of %2").arg(view.page + 1).arg(view.count) },
+        PushButton { visible: root.opened && !root.looking && Document.book; text: "A-"; enabled: Config.bookSize > root.sizes[0]; onClicked: root.resize(-1); Accessible.name: qsTr("Smaller text") },
+        PushButton { visible: root.opened && !root.looking && Document.book; text: "A+"; enabled: Config.bookSize < root.sizes[root.sizes.length - 1]; onClicked: root.resize(1); Accessible.name: qsTr("Larger text") },
         PushButton { visible: root.opened && !root.looking; glyph: "search"; onClicked: { root.looking = true; words.input.forceActiveFocus(); } },
         PushButton { visible: root.opened && !root.looking; glyph: root.night ? "sun" : "moon"; onClicked: root.night = !root.night },
         PushButton { visible: root.opened && !root.looking; glyph: "contents"; onClicked: side.visible = !side.visible }
@@ -61,6 +71,7 @@ AppWindow {
     Connections {
         target: Document
         function onChanged() { if (root.opened && !view.count) view.arrange(); else if (!root.reading) view.clear(); }
+        function onResized(page) { view.clear(); view.arrange(); view.show(page, 0); root.keep(); }
         function onSearched() { // to the first one from here on
             if (root.match < 0 && Document.found.length) {
                 const at = Document.found.findIndex(f => f.page >= view.page);
@@ -106,8 +117,9 @@ AppWindow {
             Accessible.name: modelData.name
         }
     }
-    Empty { visible: !root.reading && !root.library.length; glyph: "book"; title: qsTr("Nothing to read yet"); detail: qsTr("PDFs in Documents and Downloads show up here.") }
-    Empty { visible: Document.state === "broken"; glyph: "book"; title: qsTr("This document can't be opened"); detail: qsTr("It is damaged, or not a PDF.") }
+    Empty { visible: !root.reading && !root.library.length; glyph: "book"; title: qsTr("Nothing to read yet"); detail: qsTr("PDFs and EPUB books in Documents and Downloads show up here.") }
+    Empty { visible: Document.state === "broken"; glyph: "book"; title: qsTr("This document can't be opened"); detail: qsTr("It is damaged, or neither a PDF nor an EPUB.") }
+    Empty { visible: Document.state === "protected"; glyph: "lock"; title: qsTr("This book is copy-protected"); detail: qsTr("Only the shop's own app can open it. Many shops also sell books without protection.") }
     Column {
         visible: Document.state === "locked"
         anchors.horizontalCenter: parent.horizontalCenter; y: 60; width: 340; spacing: 14

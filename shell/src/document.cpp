@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "document.h"
+#include "config.h"
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -85,7 +86,7 @@ void Document::begin()
 {
     m_busy = true; // it speaks first
     m_patience.start();
-    if (!start(&m_process, m_file, {})) {
+    if (!start(&m_process, m_file, {"--size", QString::number(Config::shared()->value("bookSize").toInt())})) {
         m_busy = false;
         m_patience.stop();
         setState("broken");
@@ -115,7 +116,8 @@ void Document::close()
     m_outline.clear();
     m_found.clear();
     m_bad.clear();
-    m_wrong = m_busy = false;
+    m_wrong = m_busy = m_book = m_sized = false;
+    m_size = 0;
     m_next = m_links = m_asked = m_have = -1;
     m_crashes = 0;
     emit changed();
@@ -147,6 +149,18 @@ void Document::askLinks(int page)
     next();
 }
 
+void Document::resize(int percent, int page)
+{
+    if (!m_book || m_state != "open")
+        return;
+    m_size = percent;
+    m_keep = page;
+    m_found.clear(); // their places are old
+    m_next = m_text.isEmpty() ? -1 : 0;
+    emit searched();
+    next();
+}
+
 void Document::enqueue(PageResponse *response)
 {
     m_queue << response;
@@ -160,6 +174,13 @@ void Document::next()
         if (m_state != "open" && m_state != "opening")
             for (PageResponse *r : std::exchange(m_queue, {}))
                 r->finish({});
+        return;
+    }
+    if (m_size) {
+        m_process.write("size " + QByteArray::number(std::exchange(m_size, 0)) + ' ' + QByteArray::number(m_keep) + '\n');
+        m_sized = true;
+        m_busy = true;
+        m_patience.start();
         return;
     }
     while (!m_queue.isEmpty()) {
@@ -257,8 +278,11 @@ void Document::answer(const QByteArray &line)
         if (!m_tried.isEmpty())
             m_password = m_tried;
         m_wrong = false;
+        m_book = o["book"].toBool();
         m_state = m_shapes.isEmpty() ? "broken" : "open";
         emit changed();
+        if (std::exchange(m_sized, false))
+            emit resized(std::clamp<int>(o["at"].toInt(), 0, std::max<int>(0, int(m_shapes.size()) - 1)));
         done({});
     } else if (kind == "locked") {
         if (m_tried.isEmpty() && !m_password.isEmpty()) { // after a crash
@@ -271,8 +295,8 @@ void Document::answer(const QByteArray &line)
         m_state = "locked";
         emit changed();
         done({});
-    } else if (kind == "broken") {
-        m_state = "broken";
+    } else if (kind == "broken" || kind == "protected") {
+        m_state = kind;
         emit changed();
         done({});
     } else if (kind == "found") {
@@ -310,6 +334,8 @@ void Document::ended()
         m_next = -1;
         emit searched();
     }
+    if (m_state == "protected")
+        return;
     if (m_state == "opening" || m_state == "broken" || ++m_crashes > 20) {
         m_state = "broken";
         emit changed();
@@ -325,12 +351,12 @@ QVariantList Document::library() const
     const QJsonObject seen = history();
     QList<std::pair<qint64, QVariantMap>> all;
     for (const char *folder : {"/Documents", "/Downloads"}) {
-        QDirIterator it(QDir::homePath() + folder, {"*.pdf"}, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
+        QDirIterator it(QDir::homePath() + folder, {"*.pdf", "*.epub"}, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
         while (it.hasNext() && all.size() < 2000) {
             const QFileInfo i = it.nextFileInfo();
             const QJsonObject s = seen[i.filePath()].toObject();
             all.append({std::max(i.lastModified().toMSecsSinceEpoch(), qint64(s["seen"].toDouble())),
-                {{"path", i.filePath()}, {"name", i.completeBaseName()}, {"page", s["page"].toInt()}, {"pages", s["pages"].toInt()}}});
+                {{"path", i.filePath()}, {"name", s["title"].toString(i.completeBaseName())}, {"page", s["page"].toInt()}, {"pages", s["pages"].toInt()}}});
         }
     }
     std::stable_sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
@@ -340,7 +366,13 @@ QVariantList Document::library() const
     return out;
 }
 
-int Document::remembered(const QString &file) const { return history()[QFileInfo(file).absoluteFilePath()].toObject()["page"].toInt(); }
+int Document::remembered(const QString &file) const
+{
+    const QJsonObject s = history()[QFileInfo(file).absoluteFilePath()].toObject();
+    const int page = s["page"].toInt(), pages = s["pages"].toInt();
+    // A book has other pages since the size of its text was changed.
+    return m_book && pages > 0 && pages != m_shapes.size() ? int(qint64(page) * m_shapes.size() / pages) : page;
+}
 
 void Document::remember(int page)
 {
@@ -348,6 +380,11 @@ void Document::remember(int page)
         return;
     QJsonObject all = history();
     all[m_file] = QJsonObject{{"page", page}, {"pages", m_shapes.size()}, {"seen", double(QDateTime::currentMSecsSinceEpoch())}};
+    if (m_book && !m_title.isEmpty()) { // its file is often called something else
+        QJsonObject one = all[m_file].toObject();
+        one["title"] = m_title;
+        all[m_file] = one;
+    }
     while (all.size() > 500) { // forget the one that wasn't read for longest
         auto oldest = all.begin();
         for (auto it = all.begin(); it != all.end(); ++it)

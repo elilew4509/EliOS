@@ -32,6 +32,7 @@ const QVariantMap &Config::defaults()
         {"hardwareLayout", "us -"},     // of real keyboards: XKB's layout and variant
         {"capsLock", ""},               // or "ctrl:nocaps", "caps:escape": XKB options
         {"keyboardAlways", false},      // the on-screen keyboard also beside a real one
+        {"bookSize", 100},              // percent, of the text of books in Reader
         {"doNotDisturb", false},
         {"offlineApps", QStringList{}}, // apps without network
         {"openWith", QStringList{}},   // "type=app": the user's choice in Files

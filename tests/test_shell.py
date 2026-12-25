@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The shell and apps, used by touch on a pretend iPad. Positions are for landscape, 1024 x 768."""
+import json
 import os, subprocess, time
 from harness import pixel, run_all
+from epub import make_epub
 from pdf import make_pdf
 from shellenv import ACCENT, GROUND, LINE, SURFACE, mix, ShellSession, write
 
@@ -487,7 +489,7 @@ def test_reader():
         kept = lambda: s.read(f"{s.home}/.local/share/elios/reader.json") if os.path.exists(f"{s.home}/.local/share/elios/reader.json") else ""
         ready(s); s.start("elios-reader"); s.pump(2.0); s.shot("test-reader-shelf")
         s.tap(100, 180); page(RED, "page 1"); s.shot("test-reader")
-        args = [l for l in open(f"{s.home}/bwrap.log").read().splitlines() if l.endswith("/usr/libexec/elios/pages")]
+        args = [l for l in open(f"{s.home}/bwrap.log").read().splitlines() if "/usr/libexec/elios/pages --size" in l]
         assert args and "--unshare-net" in args[0] and "--clearenv" in args[0] and s.home not in args[0].split(" -- ")[0], args
         s.tap(929, 58); s.wait(lambda: near(pixel(s.shot(), 1024, 700), GROUND), "the paper in the screen's colour"); s.shot("test-reader-night"); s.tap(929, 58); page(RED, "its own colours")
         s.tap(250, 88 + 235); page(GREEN, "the link to page 8")          # 7 % 3 = 1
@@ -508,6 +510,38 @@ def test_reader():
         type_text(s, "open sesame", "-k Return"); page(BLUE, "the locked document"); s.shot("test-reader-unlocked")
         s.tap(34, 58); s.pump(0.8); s.tap(440, 180); s.pump(1.0); s.shot("test-reader-broken")
         assert not [w for w in s.warnings() if ".qml" in w], s.warnings()
+
+
+def test_books():
+    with ShellSession() as s:
+        docs = f"{s.home}/Documents"; os.makedirs(docs, exist_ok=True)
+        lines = "".join(f"<p>Beans want warm soil, <i>and</i> a wall to the south; row {n}.</p>" for n in range(120))
+        make_epub(f"{docs}/x-0042.epub", "The Kitchen Garden", [("Soil", '<p class="loud">See <a href="chapter%202.xhtml#hut">the hut</a>.</p>' + lines), ("Water", lines + '<p id="hut">A caf\u00e9 in the hut.</p>')])
+        make_epub(f"{docs}/old.epub", "Old", [("One", "<p>Text.</p>")], ncx=True, cover=(255, 0, 0)); make_epub(f"{docs}/shop.epub", "Shop", [("One", "<p>x</p>")], locked=True, cover=(0, 160, 0))
+        write(f"{docs}/torn.epub", "PK\3\4 and nothing")
+        stamp = time.time()
+        for i, n in enumerate(("x-0042", "old", "shop", "torn")):
+            os.utime(f"{docs}/{n}.epub", (stamp - i * 100,) * 2)
+        record = f"{s.home}/.local/share/elios/reader.json"
+        kept = lambda: json.loads(s.read(record))[f"{docs}/x-0042.epub"] if os.path.exists(record) else {"page": 0, "pages": 0}
+        at = lambda: kept()["page"]
+        ready(s); s.start("elios-reader"); s.pump(2.5); s.shot("test-books-shelf")
+        s.tap(100, 180); s.pump(1.0); s.shot("test-books-cover")
+        assert near(pixel(s.shot(), 1024, 700), (0, 0, 255), 12), "the cover"
+        real(s, "Right"); s.wait(lambda: at() == 1, "the first page to be remembered", 8); before = kept()["pages"]; s.shot("test-books-page")
+        assert kept()["title"] == "The Kitchen Garden"
+        # The link is on the second line, under the heading.
+        s.tap(196, 251); s.wait(lambda: at() > before / 2, f"the link; {kept()}", 8); page = at()
+        # Larger: more pages, and the same text.
+        s.tap(815, 58); s.wait(lambda: kept()["pages"] > before, f"larger text; {kept()}", 8); assert at() >= page; s.shot("test-books-larger")
+        # What was found has its new place after the program that reads it died.
+        s.tap(872, 58); s.wait(lambda: ("typing", "on") in s.events, "the search"); type_text(s, "cafe IN"); s.pump(0.2)
+        os.kill(int(s.pid("pages")), 9); s.pump(1.0); subprocess.run(["wtype", "-k", "Return"], env=s.env, check=True); s.pump(1.0); s.shot("test-books-found")
+        s.tap(34, 58); s.pump(0.2); s.tap(34, 58); s.pump(1.0); s.shot("test-books-shelf-2")
+        s.tap(270, 180); s.pump(0.8); assert near(pixel(s.shot(), 1024, 700), (255, 0, 0), 12), "the second book"; s.tap(34, 58); s.pump(0.8)
+        s.tap(440, 180); s.pump(1.0); s.shot("test-books-locked"); s.tap(34, 58); s.pump(0.8); s.tap(610, 180); s.pump(1.0); s.shot("test-books-torn")
+        assert "bookSize=120" in open(f"{s.home}/.config/elios/settings.conf").read()
+        assert not qml(s), qml(s)
 
 
 def test_settings_reach_the_shell():
@@ -601,22 +635,22 @@ def test_a_file_goes_to_one_sandboxed_app():
               "Exec=foot -c /dev/null --app-id org.test.Reader tail -f /dev/null %f\n")
         # Its plugin says what it opens, like Zathura's.
         write(f"{s.home}/share/applications/org.test.Reader-pdf.desktop", "[Desktop Entry]\nType=Application\nName=Hidden\nNoDisplay=true\n"
-              "MimeType=application/epub+zip;\nExec=foot %f\n")
-        write(f"{s.home}/Documents/my paper.epub", "PK"); write(f"{s.home}/Documents/odd.zzz", "\0\1\2")
+              "MimeType=image/vnd.djvu;\nExec=foot %f\n")
+        write(f"{s.home}/Documents/my paper.djvu", "AT&TFORM"); write(f"{s.home}/Documents/odd.zzz", "\0\1\2")
         ready(s); s.start("elios-files"); s.pump(0.6)
         s.tap(300, 178); s.pump(0.5); s.tap(300, 178); s.pump(0.6); s.shot("test-files-no-app")
         assert active_app(s) == "elios-files"
         s.tap(300, 154); s.wait(lambda: active_app(s) == "org.test.Reader", "the reader")
         call = open(f"{s.home}/bwrap.log").read()
-        assert f"--ro-bind {s.home}/Documents/my paper.epub /run/opened/my paper.epub " in call and call.rstrip().endswith("/dev/null /run/opened/my paper.epub"), call
+        assert f"--ro-bind {s.home}/Documents/my paper.djvu /run/opened/my paper.djvu " in call and call.rstrip().endswith("/dev/null /run/opened/my paper.djvu"), call
         # With two apps for it, the last one chosen by "Open with" stays the first.
-        write(f"{s.home}/share/applications/org.test.Aaa.desktop", "[Desktop Entry]\nType=Application\nName=Aaa\nMimeType=application/epub+zip;\n"
+        write(f"{s.home}/share/applications/org.test.Aaa.desktop", "[Desktop Entry]\nType=Application\nName=Aaa\nMimeType=image/vnd.djvu;\n"
               "Exec=foot -c /dev/null --app-id org.test.Aaa tail -f /dev/null %f\n")
         s.ok(f"close {s.active}"); s.pump(1.2); s.ok(f"show {s.apps[0]['id']}"); s.pump(0.6)
         s.tap(970, 118); s.pump(0.6); s.shot("test-open-with")
         assert "openWith" not in open(f"{s.home}/.config/elios/settings.conf").read()
         s.tap(512, 326); s.wait(lambda: active_app(s) == "org.test.Reader", "the second choice"); s.pump(0.5)
-        assert "openWith=application/epub+zip=org.test.Reader" in open(f"{s.home}/.config/elios/settings.conf").read().replace('"', "")
+        assert "openWith=image/vnd.djvu=org.test.Reader" in open(f"{s.home}/.config/elios/settings.conf").read().replace('"', "")
 
 
 CODES = {c: i for first, row in ((2, "1234567890-="), (16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm,.")) for i, c in enumerate(row, first)} | {
@@ -625,6 +659,8 @@ CODES = {c: i for first, row in ((2, "1234567890-="), (16, "qwertyuiop"), (30, "
 
 def real(s, *names):
     """Keys of a real keyboard, all but the last held."""
+    if not getattr(s, "real", False):
+        s.ok("keyboard on"); s.real = True; s.pump(0.1)
     for n in names:
         s.send(f"keyboard {CODES[n]} 1")
     for n in reversed(names):
