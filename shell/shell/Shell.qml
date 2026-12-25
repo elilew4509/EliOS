@@ -186,7 +186,7 @@ Scope {
         function onIdle() { shell.setScreen(false); }
         function onWake() { shell.setScreen(true); }
         function onTyping(on) { shell.typing = on; Keyboard.setShown(on && shell.wantsKeyboard); }
-        function onText(text) { home.openSearch(text); }
+        function onText(text) { home.typed(text); }
     }
     Connections {
         target: Config

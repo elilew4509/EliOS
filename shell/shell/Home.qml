@@ -14,6 +14,15 @@ Window {
     readonly property var gridApps: Applications.list
     function closeSearch() { searching = false; search.text = ""; menuApp = null; }
     function openSearch(text) { menuApp = null; searching = true; search.forceActiveFocus(); if (text) search.insert(search.length, text); }
+    // Keys that came before the search had the keyboard. Without a search only a letter begins one.
+    function typed(key) {
+        if (key > " ") openSearch(key);
+        else if (!searching) return;
+        else if (key === "\r") search.accepted();
+        else if (key === "\b") search.remove(search.length - 1, search.length);
+        else if (key === " ") search.insert(search.length, key);
+        else closeSearch();
+    }
     function inDock(id) { return Config.dock.indexOf(id) >= 0; }
 
     visible: true

@@ -2,7 +2,7 @@
 """The shell and apps, used by touch on a pretend iPad. Positions are for landscape, 1024 x 768."""
 import json
 import os
-import re, subprocess, time
+import re, signal, subprocess, time
 from harness import pixel, run_all
 from epub import make_epub
 from pdf import make_pdf
@@ -712,7 +712,7 @@ def test_a_file_goes_to_one_sandboxed_app():
 
 
 CODES = {c: i for first, row in ((2, "1234567890-="), (16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm,.")) for i, c in enumerate(row, first)} | {
-    " ": 57, "Esc": 1, "Tab": 15, "Enter": 28, "Ctrl": 29, "Shift": 42, "Alt": 56, "Super": 125, "Left": 105, "Right": 106, "Down": 108, "Up": 103, "BrightUp": 225, "BrightDown": 224}
+    " ": 57, "Backspace": 14, "Esc": 1, "Tab": 15, "Enter": 28, "Ctrl": 29, "Shift": 42, "Alt": 56, "Super": 125, "Left": 105, "Right": 106, "Down": 108, "Up": 103, "BrightUp": 225, "BrightDown": 224}
 
 
 def real(s, *names):
@@ -778,6 +778,22 @@ def test_a_real_keyboard_takes_over():
         # Panels go with Esc.
         controls(s); real(s, "Esc"); s.wait(lambda: not near(pixel(s.shot(), 1520, 90), SURFACE), "the panel to close")
         assert not qml(s), qml(s)
+
+
+def test_typing_faster_than_the_search_opens():
+    """On a busy iPad the keys are ahead of the search field. None of them may get lost."""
+    with ShellSession() as s:
+        ready(s); s.ok("keyboard on"); shell = int(s.pid("elios-shell"))
+        def while_busy(*keys):
+            os.kill(shell, signal.SIGSTOP)
+            for k in keys: real(s, k)
+            os.kill(shell, signal.SIGCONT); s.pump(0.5)
+        while_busy("Enter", " ", "Backspace"); s.pump(0.3); assert not s.apps  # nothing to search for
+        until_pixel(s, 118, 250, pixel(s.shot(), 236, 500), "the icons still")
+        while_busy(*"calx", "Backspace", "c", "Enter")
+        s.wait(lambda: active_app(s) == "elios-calculator", "the calculator")
+        real(s, "Super"); while_busy(*"system m", "Enter"); s.wait(lambda: active_app(s) == "elios-monitor", "an app with a space in its name")
+        real(s, "Super"); while_busy(*"calc", "Esc", "Enter"); assert s.active == 0
 
 
 def test_the_layout_of_a_real_keyboard():

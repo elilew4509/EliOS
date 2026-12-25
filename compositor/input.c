@@ -386,12 +386,13 @@ static void run_shortcut(struct server *s, struct device *d, const struct shortc
 	}
 }
 
-/* On the home screen no surface has the keyboard. Whoever types there is looking for an app. */
+/* On the home screen no surface has the keyboard. Whoever types there is looking for an app. Enter, Backspace, Escape
+ * and the space count as well: the shell may need a moment to open its search, and they must not get lost meanwhile. */
 static void typed_at_home(struct server *s, struct device *d, uint32_t code, uint32_t modifiers) {
 	char text[8];
 	int n = xkb_state_key_get_utf8(d->keyboard->xkb_state, code + 8, text, sizeof(text));
 	if (!s->locked && !s->active && !s->layer_focus && !(modifiers & (MOD_CTRL | MOD_ALT | MOD_LOGO)) &&
-			n > 0 && n < (int)sizeof(text) && (unsigned char)text[0] > ' ' && text[0] != 0x7f) {
+			n > 0 && n < (int)sizeof(text) && ((unsigned char)text[0] > ' ' || strchr("\r\b\x1b ", text[0])) && text[0] != 0x7f) {
 		ipc_text(s, "text", text);
 	}
 }

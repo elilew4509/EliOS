@@ -499,6 +499,7 @@ the shell's tests, and 32,000 damaged songs and 800 damaged books, with no error
 | A sound card that disappears | The shell busy for ever |
 | Headphones: after 14 s without an answer from the sound server, or if a command to it hung, the shell gave up | Music stayed on the speakers until they were connected again; likeliest on the slow A7. Now it goes on trying |
 | After a busy moment of a quarter second in mid-swipe, the timer for "hold" ran before the touches that had waited | Home became the overview of open apps, and the next tap only closed that. Now waiting touches come first |
+| With a real keyboard, Enter, space, Backspace and Esc were lost if they came before the search on the home screen had opened | A fast typist's "notes", Enter opened nothing. Seen in a rehearsal under load; the slow A7 would show it often |
 | "Battery low" came only if a reading was exactly 10% | No warning after waking at 9% |
 | Settings searched for Bluetooth devices and Wi-Fi networks as long as such a page was open, also in the background | A drained battery, disturbed headphones and keyboards. Now only in front, and for three minutes |
 

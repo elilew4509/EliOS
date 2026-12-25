@@ -31,7 +31,7 @@ fails is answered with `{"event":"error"}`; success is silent.
 | `key`, value NAME | a button on the case: `power`, `volume-up`, ... |
 | `typing`, value `on` or `off` | a text field has the focus: show or hide the keyboard. `on` comes again after a tap in the app with that field |
 | `keyboard`, value `on` or `off` | a real keyboard is there or gone; the on-screen one makes room. Sent on connecting if there is one |
-| `text`, value TEXT | typed on a real keyboard while no app was there to take it: on the home screen it begins a search |
+| `text`, value TEXT | typed on a real keyboard while no app was there to take it: on the home screen it begins a search. Also Enter (`\r`), Backspace (`\b`), Escape and the space |
 | `words` | only after `words on`: `before` (the text before the cursor), `open`, `inside`, `cut`, and the field's `hint` and `purpose` |
 | `locked`, value `on` or `off` | sent on every change, and on connecting if locked |
 | `unlock`, value `wrong`, `wait SECONDS` or `failed` | the PIN was refused |

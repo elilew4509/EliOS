@@ -302,7 +302,7 @@ def test_a_real_keyboard():
         press(s, "a"); s.wait(lambda: got() == before + "a", "the second")
         press(s, "Super"); assert s.active == 0, "the command key alone goes home"
         s.events.clear(); press(s, "Shift", "c"); press(s, "a"); press(s, "Ctrl", "a"); press(s, "Enter")
-        assert [v for e, v in s.events if e == "text"] == ["C", "a"], s.events
+        assert [v for e, v in s.events if e == "text"] == ["C", "a", "\r"], s.events
         s.ok("keyboard off"); assert ("keyboard", "off") in s.events
 
 
