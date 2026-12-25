@@ -121,6 +121,23 @@ def memory():
     assert int(row[1]) - int(row[6]) < 350
 
 
+def meters():
+    """The numbers in the status bar follow the real processor."""
+    def red():  # how much of the status bar is: its blocks are above 90%
+        width, _, pixels = vm.shot()
+        at = [panel(x / 2, 14) for x in range(1024, 2040)]
+        return sum(p[0] > 200 and p[1] < 160 for p in (pixels[(round(y) * width + round(x)) * 3:][:3] for x, y in at))
+    try:
+        tap(*icon(11)); wait(lambda: running("elios-monitor"), "System Monitor")
+        wait(lambda: red() == 0, "a quiet processor", 30)
+        ssh("(for i in 1 2 3 4; do timeout 12 sh -c 'while :; do :; done' & done) > /dev/null 2>&1; true")
+        wait(lambda: red() > 60, "a full bar", 12)
+        picture("meters")
+        wait(lambda: red() == 0, "a quiet processor again", 30)
+    finally:
+        swipe(512, 767, 512, 300)  # home
+
+
 def join_wifi():
     ssh("modprobe mac80211_hwsim radios=2", root=True)
     wait(lambda: "wlan1" in ssh("iwctl device list"), "simulated radios")
@@ -503,7 +520,7 @@ def switch_off_by_touch():
 
 # Parts that don't depend on each other: tools/test runs each on a machine of its own, at the same time.
 PARTS = {
-    "part1": (services, installed, rights, memory, join_wifi, shell_and_compositor_recover, lock_with_pin, switch_off_by_touch),
+    "part1": (services, installed, rights, memory, meters, join_wifi, shell_and_compositor_recover, lock_with_pin, switch_off_by_touch),
     "part2": (clock_rings, get_an_app),
     "part3": (music, reader, headphones),
     "part4": (sound_limits, app_limits, console_when_the_session_cannot_start),

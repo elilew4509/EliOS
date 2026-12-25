@@ -75,6 +75,26 @@ def test_control_center():
         assert "brightness=" in open(f"{s.home}/.config/elios/settings.conf").read()
 
 
+def test_meters():
+    with ShellSession() as s:
+        stat = f"{s.root}/proc/stat"; os.unlink(stat); ticks = [0, 0]
+        def busy(part, rounds=8):  # what the kernel would count
+            for _ in range(rounds):
+                ticks[0] += round(100 * part); ticks[1] += round(100 * (1 - part))
+                write(stat + ".new", "".join(f"{c} {ticks[0]} 0 0 {ticks[1]} 0 0 0 0 0 0\n" for c in ("cpu ", "cpu0", "cpu1"))); os.rename(stat + ".new", stat); s.pump(0.15)
+        def lit():  # of the status bar's blocks
+            shot = s.shot(); return sum(near(pixel(shot, x, 28), ACCENT) for x in range(1300, 1960))
+        busy(0); ready(s); busy(0); low = lit()
+        busy(0.8); high = lit()
+        assert high > low + 40, (low, high)
+        controls(s); busy(0.5, 4)
+        s.tap(800, 420); s.wait(lambda: active_app(s) == "elios-monitor", "the monitor opens from the control center")
+        busy(0.5); busy(0.8); s.shot("test-meters")
+        s.start("elios-settings"); s.pump(1); s.tap(120, 339); s.pump(0.6); s.tap(962, 494)  # Appearance, the switch
+        busy(0.8); assert "showMeters=false" in s.read(f"{s.home}/.config/elios/settings.conf")
+        assert lit() < low + 40
+
+
 def test_wifi_password():
     with ShellSession() as s:
         ready(s); s.start("elios-settings"); s.pump(1.2)

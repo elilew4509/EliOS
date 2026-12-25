@@ -15,6 +15,7 @@
 #include "headphones.h"
 #include "images.h"
 #include "keyboard.h"
+#include "meters.h"
 #include "notes.h"
 #include "notifications.h"
 #include "nowplaying.h"
@@ -70,6 +71,7 @@ int main(int argc, char *argv[])
         return Config::shared();
     });
     singleton<Device>("Device");
+    singleton<Meters>("Meters");
     singleton<Wifi>("Wifi");
     singleton<Bluetooth>("Bluetooth");
     singleton<Audio>("Audio");

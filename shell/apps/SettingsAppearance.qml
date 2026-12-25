@@ -33,6 +33,7 @@ Column {
         title: qsTr("Home screen"); value: Theme.wallpapers.includes(Config.wallpaper) ? Config.wallpaper : "scan"; onChosen: v => Config.wallpaper = v
         options: [["scan", qsTr("Lines")], ["grid", qsTr("Grid")], ["dots", qsTr("Dots")], ["blank", qsTr("Plain")]]
     }
+    Row2 { title: qsTr("Processor and GPU in the status bar"); detail: qsTr("Measured every two seconds while the screen is on."); Toggle { checked: Config.showMeters; onToggled: on => Config.showMeters = on } }
     Row2 { title: qsTr("On-screen keyboard"); detail: qsTr("Opens by itself when you tap a text field."); Toggle { checked: Config.showKeyboard; onToggled: on => Config.showKeyboard = on } }
     Choice {
         title: qsTr("Keyboard layout"); detail: qsTr("Hold a key for its other letters, and the top row for digits.")

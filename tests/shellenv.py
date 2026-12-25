@@ -38,6 +38,8 @@ class ShellSession(Session):
             os.makedirs(os.path.dirname(f"{root}/proc/{name}"), exist_ok=True); os.symlink(f"/proc/{name}", f"{root}/proc/{name}")
         for pid in ("1", str(os.getpid())):  # two processes for the monitor to show
             os.symlink(f"/proc/{pid}", f"{root}/proc/{pid}")
+        for name, khz in dict(scaling_cur_freq=600000, cpuinfo_max_freq=1392000).items():
+            write(f"{root}/sys/devices/system/cpu/cpu0/cpufreq/{name}", f"{khz}\n")
         write(f"{root}/proc/device-tree/model", "Apple iPad Air (Wi-Fi)\0")
         write(f"{self.home}/.config/elios/settings.conf", f"[General]\nrotation={rotation}\n{config}")
         for d in ("Documents", "Music", "Pictures"):
@@ -61,7 +63,7 @@ class ShellSession(Session):
         shutil.copy("/usr/share/icons/hicolor/index.theme", f"{share}/icons/hicolor/")
         self.buses = []
         session_bus, system_bus = self.bus(), self.bus()
-        env = dict(PATH=f"{bindir}:{os.environ['PATH']}", XDG_CONFIG_HOME=f"{self.home}/.config", ELIOS_SYSROOT=root, ELIOS_POLL_MS="150",
+        env = dict(PATH=f"{bindir}:{os.environ['PATH']}", XDG_CONFIG_HOME=f"{self.home}/.config", ELIOS_SYSROOT=root, ELIOS_POLL_MS=os.environ.get("ELIOS_POLL_MS","150"),
                    HOME=self.home, ELIOS_HOME=self.home, PIN_TEST=f"{BUILD}/helpers/pin-test", HEADPHONES_PAIRED="1" if headphones else "0",
                    ELIOS_MEDIA=f"{BUILD}/shell/media.so", ELIOS_ALSA_CARD="none", ELIOS_CHIME_DEVICE="none", XDG_DATA_DIRS=f"{share}", DBUS_SESSION_BUS_ADDRESS=session_bus, DBUS_SYSTEM_BUS_ADDRESS=system_bus, QT_FORCE_STDERR_LOGGING="1")
         if pin:

@@ -9,6 +9,7 @@ Panel {
     signal openSettings(string page)
     signal powerMenu()
     signal openPlayer()
+    signal openMonitor()
     width: 396; height: column.implicitHeight + 56
     Column {
         id: column
@@ -67,6 +68,18 @@ Panel {
             PushButton { glyph: Config.darkTheme ? "sun" : "moon"; onClicked: Config.darkTheme = !Config.darkTheme }
             PushButton { glyph: "settings"; onClicked: root.openSettings("") }
             PushButton { glyph: "power"; onClicked: root.powerMenu() }
+        }
+        Rectangle {
+            width: parent.width; height: 88; color: tap.pressed ? Theme.pressed : Theme.background; border { width: 1; color: Theme.line }
+            Column {
+                x: 14; y: 14; width: parent.width - 28
+                MeterLine { width: parent.width; name: "CPU"; value: Meters.cpu; text: Math.round(value * 100) + "%" + (Meters.cpuMhz ? " " + (Meters.cpuMhz / 1000).toFixed(1) + " GHz" : "") }
+                MeterLine { width: parent.width; name: "GPU"; value: Math.max(0, Meters.gpuAwake); on: Theme.accent; text: Meters.gpu === "off" ? qsTr("off") : Meters.gpu === "asleep" ? qsTr("asleep") : qsTr("awake") }
+                MeterLine { width: parent.width; name: "MEM"; value: Meters.memory }
+            }
+            TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.openMonitor() }
+            Accessible.role: Accessible.Button
+            Accessible.name: qsTr("System Monitor")
         }
     }
 }

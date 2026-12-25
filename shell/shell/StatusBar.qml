@@ -29,6 +29,15 @@ Window {
     Row {
         anchors { right: parent.right; rightMargin: 16 }
         height: parent.height; spacing: 10
+        Row {
+            visible: Config.showMeters; height: parent.height; spacing: 6
+            Label { height: parent.height; text: "CPU"; size: 14; color: Theme.muted }
+            Bars { width: 49; height: 10; cell: 4; gap: 1; value: Meters.cpu; on: Meters.cpu > 0.9 ? Theme.danger : Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+            Label { width: 32; height: parent.height; text: Math.round(Meters.cpu * 100) + "%"; size: 14; horizontalAlignment: Text.AlignRight }
+            Label { height: parent.height; text: "│ GPU"; size: 14; color: Theme.muted }
+            Label { height: parent.height; text: Meters.gpu === "off" ? qsTr("off") : Meters.gpu === "asleep" ? qsTr("asleep") : Meters.gpuMhz ? qsTr("%1 MHz").arg(Meters.gpuMhz) : qsTr("awake"); size: 14 }
+            Label { height: parent.height; text: "│"; size: 14; color: Theme.line }
+        }
         Glyph { visible: Alarms.list.some(a => a.on) || Config.timerEnd > 0; name: "alarm"; size: 24; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
         Glyph { visible: Config.doNotDisturb; name: "bell-off"; size: 24; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
         Glyph { visible: Bluetooth.connectedCount > 0; name: "bluetooth"; size: 24; anchors.verticalCenter: parent.verticalCenter }

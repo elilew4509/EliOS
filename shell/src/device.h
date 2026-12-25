@@ -31,7 +31,7 @@ public:
     Q_INVOKABLE void setBrightness(double level); // 0 to 1; 0 is dim, not dark
     Q_INVOKABLE void setScreen(bool on);
     Q_INVOKABLE QVariantMap facts() const;        // for "About" and the system monitor
-    Q_INVOKABLE QVariantList processes();         // largest first
+    Q_INVOKABLE QVariantList processes();         // largest first; "cpu" in percent of all cores together
     Q_INVOKABLE bool endProcess(int pid);
     Q_INVOKABLE bool power(const QString &what);  // suspend, reboot, poweroff
     static QString transformFor(double x, double y, const QString &current);

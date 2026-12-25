@@ -8,12 +8,17 @@
 #include <xkbcommon/xkbcommon.h>
 #include "../shell/src/config.h"
 #include "../shell/src/device.h"
+#include "../shell/src/meters.h"
 #include "../shell/src/sketchpad.h"
 #include "../shell/src/wifi.h"
 #include <QGuiApplication>
 #include <QPainter>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QTimer>
+#include <QEventLoop>
+#include <QFileInfo>
+#include <QDir>
 #include <QJSEngine>
 static int failed, checks;
 #define CHECK(c) do { checks++; if (!(c)) { failed++; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -39,6 +44,57 @@ int main(int argc, char **argv)
     CHECK(Device::transformFor(0.5, 0.5, "90").isEmpty()); // flat
     CHECK(Device::transformFor(6.9, 6.9, "90") == "90" && Device::transformFor(6.9, 6.9, "normal") == "normal"); // no flicker
     CHECK(Device::transformFor(6.9, 6.9, "180").isEmpty());
+
+    // The meters, on a pretend iPad: two cores, a GPU without a driver, then one with.
+    {
+        QTemporaryDir root;
+        const auto put = [&](const QString &path, const QByteArray &text) {
+            QDir().mkpath(QFileInfo(root.path() + path).path());
+            QFile f(root.path() + path);
+            CHECK(f.open(QIODevice::WriteOnly) && f.write(text) == text.size());
+        };
+        const auto stat = [&](int busy0, int idle0, int busy1, int idle1) {
+            put("/proc/stat", QString("cpu  %1 0 0 %2 0 0 0 0 0 0\ncpu0 %3 0 0 %4 0 0 0 0 0 0\ncpu1 0 0 %5 0 %6 0 0 0 0 0\nintr 5\n")
+                .arg(busy0 + busy1).arg(idle0 + idle1).arg(busy0).arg(idle0).arg(busy1).arg(idle1).toUtf8());
+        };
+        const auto next = [](Meters &m) { QEventLoop wait; QObject::connect(&m, &Meters::changed, &wait, &QEventLoop::quit); QTimer::singleShot(3000, &wait, &QEventLoop::quit); wait.exec(); };
+        qputenv("ELIOS_SYSROOT", root.path().toUtf8());
+        qputenv("ELIOS_POLL_MS", "40");
+        stat(1000, 1000, 1000, 1000);
+        put("/proc/meminfo", "MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 600 kB\n");
+        put("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "600000\n");
+        put("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", "1392000\n");
+        Meters m;
+        CHECK(!m.running() && m.history().isEmpty());
+        m.setRunning(true);
+        CHECK(m.history().isEmpty()); // since the start of the system is not now
+        CHECK(m.gpu() == "off" && m.gpuAwake() < 0 && m.gpuMhz() == 0);
+        stat(1090, 1010, 1010, 1090); // 90% and 10%; waiting for the disk is not work
+        next(m);
+        CHECK(qAbs(m.cpu() - 0.5) < 0.001 && m.cores().size() == 2 && qAbs(m.cores()[0].toDouble() - 0.9) < 0.001 && qAbs(m.cores()[1].toDouble() - 0.1) < 0.001);
+        CHECK(m.cpuMhz() == 600 && m.cpuMaxMhz() == 1392 && qAbs(m.memory() - 0.4) < 0.001 && m.history().size() == 1);
+        const QString gpu = "/sys/class/drm/renderD128/device/";
+        put(gpu + "power/runtime_status", "active\n");
+        put(gpu + "power/runtime_active_time", "5000\n");
+        put(gpu + "power/runtime_suspended_time", "9000\n");
+        put(gpu + "devfreq/201000000.gpu/cur_freq", "200000000\n");
+        next(m);
+        CHECK(m.gpu() == "awake" && m.gpuMhz() == 200 && m.gpuAwake() < 0);
+        put(gpu + "power/runtime_active_time", "5025\n");
+        put(gpu + "power/runtime_suspended_time", "9075\n");
+        put(gpu + "power/runtime_status", "suspended\n");
+        m.setRunning(false);
+        const auto before = m.history().size();
+        m.setRunning(true); // starts to compare again
+        CHECK(m.gpu() == "asleep" && m.gpuAwake() < 0 && m.history().size() == before);
+        put(gpu + "power/runtime_active_time", "5050\n");
+        put(gpu + "power/runtime_suspended_time", "9150\n");
+        next(m);
+        CHECK(qAbs(m.gpuAwake() - 0.25) < 0.001);
+        CHECK(m.cpu() == 0); // nothing moved
+        qunsetenv("ELIOS_SYSROOT");
+        qunsetenv("ELIOS_POLL_MS");
+    }
     // Desktop entry command lines.
     using A = Applications;
     CHECK((A::parseExec("foot") == QStringList{"foot"}));

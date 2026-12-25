@@ -178,6 +178,7 @@ Scope {
             else if (key === "screenOffSeconds") Compositor.send("idle " + Config.screenOffSeconds);
         }
     }
+    Binding { target: Meters; property: "running"; value: shell.screenOn && !Compositor.locked && (Config.showMeters || shell.panel === "control-center") }
     Binding { target: Device; property: "watchRotation"; value: Config.autoRotate && shell.screenOn }
     Connections {
         target: Device
@@ -209,6 +210,7 @@ Scope {
         delegate: ControlCenter {
             onOpenSettings: page => { shell.openApp("elios-settings"); }
             onPowerMenu: shell.panel = "power"
+            onOpenMonitor: shell.openApp("elios-monitor")
             onOpenPlayer: shell.openApp(NowPlaying.app || "elios-music")
         }
     }

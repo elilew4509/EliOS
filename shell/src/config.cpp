@@ -15,6 +15,7 @@ const QVariantMap &Config::defaults()
         {"phosphor", "green"},        // Theme.qml
         {"wallpaper", "scan"},
         {"clock24h", true},
+        {"showMeters", true},         // processor and GPU in the status bar
         {"brightness", 0.6},
         {"volume", 0.75},             // of the speakers; about -18 dB, as at the start
         {"headphoneVolume", 0.4},     // of Bluetooth headphones

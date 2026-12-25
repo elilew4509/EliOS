@@ -172,7 +172,6 @@ QVariantList Device::processes()
     QHash<int, quint64> seen;
     QVariantList list;
     const qint64 page = sysconf(_SC_PAGESIZE);
-    const int cpus = std::max<long>(1, sysconf(_SC_NPROCESSORS_ONLN));
     for (const QString &name : QDir(m_root + "/proc").entryList(QDir::Dirs)) {
         bool ok;
         const int pid = name.toInt(&ok);
@@ -186,7 +185,7 @@ QVariantList Device::processes()
         const quint64 used = m_cpu.contains(pid) && ticks >= m_cpu[pid] ? ticks - m_cpu[pid] : 0;
         list << QVariantMap{{"pid", pid}, {"name", stat.sliced(stat.indexOf('(') + 1, end - stat.indexOf('(') - 1)},
             {"memory", f[21].toLongLong() * page},
-            {"cpu", elapsed ? 100.0 * cpus * used / elapsed : 0.0},
+            {"cpu", elapsed ? 100.0 * used / elapsed : 0.0},
             {"mine", QFileInfo(m_root + "/proc/" + name).ownerId() == getuid()}};
     }
     m_cpu = seen;

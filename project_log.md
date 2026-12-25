@@ -413,3 +413,21 @@ The owner asked for an interface like a phosphor terminal, in characters, still 
 Checked: 34 shell tests on the PC, one of them for the terminal's colours and one that words on filled places can be read; all tests on the virtual
 iPad (219 MB in use with the home screen, 222 before). Processor time against the old look, same touches, twice each: shell start 190 ms (was 240),
 control center 18-20 (13-15), eight pages of Settings 83-87 (60-63), the rest alike. No release was made of it: first the owner should say whether it stays.
+
+### D53. Meters for the processor and the GPU
+The owner asked for them. They are in three places: the status bar (always, with a switch in Settings, Appearance), the control center (with
+memory; a tap opens System Monitor) and System Monitor (graph of the last minutes, each core, clock, GPU).
+
+- **The GPU says "off", because it is.** EliOS draws with the processor (D4), and the kernel's driver takes the A7's GPU only with
+  `powervr.exp_hw_support=1`, which EliOS doesn't set. A made-up percentage, or the processor's drawing called "GPU", would be a lie. In its place
+  System Monitor shows what the compositor takes of the processor. That leaves out what apps spend on drawing themselves.
+- **If the driver is ever on**, the meters show "awake" or "asleep", the clock, and which part of the time the GPU had power. That is more than it
+  worked, because it falls asleep 1 to 2 s after its last job. The true counter (`busy_ns`) is in debugfs, for root alone; not worth a way in for a GPU we don't use.
+- **No temperature of the chip.** The kernel package has a sensor driver for the A9, none for the A7. The battery's is in Settings.
+- **Cheap.** Read every 2 s, only while the screen is on and unlocked. On the PC 0.45 ms of processor time a second for the shell and 0.09 for the compositor;
+  with the switch off nothing that can be measured. The meter counts itself.
+- System Monitor's list now counts in parts of the whole processor, as the meter does; before, 100% was one core. "Processor" there was the load average,
+  which is not how busy the processor is; it is still shown as "load".
+
+Checked: units with a pretend iPad and a pretend GPU driver; `test_meters` on the PC; on the virtual iPad `meters` fills both cores and
+looks for the red bar, 4 of 4. Its other tests pass too. The A7's own clock and a real powervr driver were never seen: the files' names are the kernel's usual ones.
