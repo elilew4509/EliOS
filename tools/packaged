@@ -1,0 +1,36 @@
+#!/usr/bin/env -S python3 -I
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""tools/packaged ARCHIVE [CHANGED...]: is every file that came in a package what that package says? For a PC whose memory
+spoils files (tools/ramtest). apk notes a SHA-1 of each file it unpacks, out of the signed package. CHANGED: files that
+EliOS changes on purpose."""
+import base64, hashlib, sys, tarfile
+
+files, links, database = {}, {}, None
+with tarfile.open(sys.argv[1]) as t:
+    for m in t:
+        name = m.name.removeprefix("./")
+        if m.isreg():
+            data = t.extractfile(m).read()
+            files[name] = hashlib.sha1(data).digest()
+            if name.endswith("apk/db/installed"):
+                database = data.decode()
+        elif m.islnk():
+            links[name] = m.linkname.removeprefix("./")
+if not database:
+    sys.exit("FAIL no package database in it")
+folder, name, checked, wrong = "", None, 0, []
+for line in database.splitlines():
+    if line.startswith("F:"):
+        folder, name = line[2:], None
+    elif line.startswith("R:"):
+        name = f"{folder}/{line[2:]}".lstrip("/")
+    elif line.startswith("Z:Q1") and name:
+        have = files.get(links.get(name, name))
+        if have is not None:  # links and what the image leaves out have none
+            checked += 1
+            if have != base64.b64decode(line[4:]):
+                wrong.append(name)
+        name = None
+wrong = [w for w in wrong if w not in sys.argv[2:]]
+print(f"FAIL not as packaged: {' '.join(wrong)}" if wrong else f"ok   {checked} files are as their packages say")
+sys.exit(bool(wrong))
