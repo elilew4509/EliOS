@@ -174,6 +174,33 @@ def shell_and_compositor_recover():
     picture("recovered")
 
 
+def lock_screen_without_a_pin():
+    """The screen goes dark by itself; a touch lights the pond, and only a swipe up gets past it."""
+    conf = "~/.config/elios/settings.conf"
+    def dark_after(seconds):
+        ssh(f"mkdir -p ~/.config/elios; touch {conf}; (echo '[General]'; echo screenOffSeconds={seconds}; grep -v '^screenOffSeconds\\|^.General' {conf}) > {conf}.new; mv {conf}.new {conf}")
+    dark = lambda: max(vm.shot()[2]) == 0
+    dark_after(8)
+    wait(dark, "the screen to go dark", 40)
+    dark_after(120)
+    time.sleep(1)
+    tap(512, 702)
+    wait(lambda: not dark(), "light")
+    time.sleep(2)
+    picture("pond")
+    before = vm.shot()[2]
+    time.sleep(2)
+    assert vm.shot()[2] != before, "the fish don't move"
+    tap(512, 702, 2)
+    assert not running("elios-settings"), "a touch reached the home screen"
+    swipe(512, 600, 512, 250)
+    time.sleep(1.5)
+    tap(512, 702)
+    wait(lambda: running("elios-settings"), "settings after the swipe")
+    ssh("kill " + running("elios-settings"))
+    wait(lambda: not running("elios-settings"), "settings to end")
+
+
 def lock_with_pin():
     pin = "doas -n /usr/libexec/elios/pin"
     assert ssh(f"printf '\\n2468\\n' | {pin} set") == "ok"
@@ -596,7 +623,7 @@ def switch_off_by_touch():
 
 # Parts that don't depend on each other: tools/test runs each on a machine of its own, at the same time.
 PARTS = {
-    "part1": (services, installed, rights, memory, meters, join_wifi, shell_and_compositor_recover, lock_with_pin, switch_off_by_touch),
+    "part1": (services, installed, rights, memory, meters, join_wifi, shell_and_compositor_recover, lock_screen_without_a_pin, lock_with_pin, switch_off_by_touch),
     "part2": (clock_rings, get_an_app),
     "part3": (music, reader, headphones),
     "part4": (sound_limits, app_limits, bluetooth_keyboard, console_when_the_session_cannot_start),
