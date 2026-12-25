@@ -4,7 +4,7 @@
 
 A Bluetooth LE keyboard as today's are: "HID over GATT". Radio protocol, pairing with a code, encryption, the kernel's
 driver and libinput are the real ones. It wants its code typed, as keyboards do. Commands arrive as lines in the FIFO
-named as first argument: "text WORDS", "key NAME[+NAME...]", "battery 15"; what happens is written to the second.
+named as first argument: "text WORDS", "key NAME[+NAME...]", "battery 15", "sleep", "wake", "agent"; what happens is written to the second.
 Needs py3-dbus and py3-gobject3. Runs as root.
 """
 import os, sys
@@ -160,6 +160,13 @@ def command(source, condition):
                 press(["shift", c.lower()] if c.isupper() else [c])
         elif kind == "key":
             press(what.split("+"))
+        elif kind == "agent":  # both sides share one BlueZ here, and Settings has just become the one who answers
+            manager.RequestDefaultAgent("/keyboardagent"); say("answering")
+        elif kind == "sleep":  # keyboards do, to save their battery
+            adverts.UnregisterAdvertisement("/advert")
+            dbus.Interface(bus.get_object("org.bluez", f"{ADAPTER}/dev_00_AA_01_00_00_00"), "org.bluez.Device1").Disconnect(**done("asleep"))
+        elif kind == "wake":
+            adverts.RegisterAdvertisement("/advert", {}, **done("awake"))
         elif kind == "battery":
             level.tell(bytes([int(what)]))
     return True
@@ -179,8 +186,9 @@ for name, value in dict(Powered=True, Alias="Test Keyboard", Discoverable=False,
     dbus.Interface(adapter, PROPS).Set("org.bluez.Adapter1", name, value)
 # For what comes in. The tablet's own agent stays the one for what the tablet starts.
 manager = dbus.Interface(bus.get_object("org.bluez", "/org/bluez"), "org.bluez.AgentManager1")
-manager.RegisterAgent("/keyboardagent", "KeyboardOnly"); manager.RequestDefaultAgent("/keyboardagent")
+manager.RegisterAgent("/keyboardagent", "KeyboardOnly")
 done = lambda what: dict(reply_handler=lambda: say(what), error_handler=lambda e: say(f"{what} failed: {e}"))
 dbus.Interface(adapter, "org.bluez.GattManager1").RegisterApplication(R, {}, **done("services"))
-dbus.Interface(adapter, "org.bluez.LEAdvertisingManager1").RegisterAdvertisement("/advert", {}, **done("advertised"))
+adverts = dbus.Interface(adapter, "org.bluez.LEAdvertisingManager1")
+adverts.RegisterAdvertisement("/advert", {}, **done("advertised"))
 GLib.MainLoop().run()

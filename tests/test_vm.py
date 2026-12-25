@@ -348,8 +348,8 @@ def get_an_app():
     assert "gnome" not in ssh("ls /usr/share/applications")
 
 
-def headphones():
-    """Real BlueZ, PipeWire and SBC, against pretend headphones on a second virtual controller."""
+def second_controller(program):
+    """Two virtual Bluetooth controllers, and what the tests need to be a device on the second."""
     out = ""
     if "missing" in ssh("python3 -c 'import dbus, gi' 2>/dev/null || echo missing"):
         subprocess.run([TOP / "tools/vm", "online"], check=True)
@@ -361,9 +361,77 @@ def headphones():
     btvirt = TOP / ".work/bluez/out/btvirt"
     if not btvirt.exists() or "missing" in ssh("python3 -c 'import dbus, gi' 2>/dev/null || echo missing"):
         raise Skipped("no emulator (tools/btvirt) or no internet: " + out[-300:])
-    for source, target in ((btvirt, "btvirt"), (TOP / "tests/headset.py", "headset.py")):
+    for source, target in ((btvirt, "btvirt"), (TOP / "tests" / program, program)):
         with source.open("rb") as f:
             subprocess.run([TOP / "tools/vm", "ssh", f"cat > /tmp/{target}; chmod +x /tmp/{target}"], stdin=f, check=True)
+
+
+FOUND = "/org/bluez/hci0/dev_00_AA_01_01_00_01"
+known = lambda: ssh("dbus-send --system --print-reply --dest=org.bluez / org.freedesktop.DBus.ObjectManager.GetManagedObjects")
+
+
+def bluetooth_keyboard():
+    """Real BlueZ, uhid, the kernel's HID driver and libinput, against a pretend keyboard on a second virtual controller."""
+    second_controller("btkeyboard.py")
+    said = lambda: ssh("cat /tmp/keyboard.log").splitlines()
+    ssh("modprobe -a hci_vhci snd-aloop; rm -f /tmp/code /tmp/keyboard.log; (setsid /tmp/btvirt -l2 >/dev/null 2>&1 &); sleep 3; bluetoothctl power on; "
+        "(setsid dbus-monitor --system \"interface='org.bluez.Agent1'\" >/tmp/agent.log 2>&1 &); "
+        "(setsid python3 /tmp/btkeyboard.py /tmp/keyboard /tmp/keyboard.log >/tmp/keyboard.err 2>&1 &); sleep 2", root=True)
+    wait(lambda: "advertised" in said() and "services" in said(), f"the keyboard; {said()} {ssh('cat /tmp/keyboard.err')}", 20)
+    do = lambda line: ssh(f"echo '{line}' > /tmp/keyboard", root=True)  # its fifo is root's
+    note = lambda: ssh("find Documents -name '*.txt' -exec cat {} +")
+    swipe(512, 766, 512, 300)
+    tap(512, 702, 3)  # Settings
+    tap(120, 170, 1)  # Bluetooth
+    wait(lambda: FOUND in known(), "the keyboard to be found", 40)
+    time.sleep(2)
+    picture("keyboard-found")
+    do("agent")
+    wait(lambda: "answering" in said(), "the keyboard's own answers")
+    tap(955, 186)  # Pair
+    # EliOS shows a code, which is typed on the keyboard.
+    code = wait(lambda: [line.split()[-1] for line in ssh("grep -A3 member=DisplayPasskey /tmp/agent.log").splitlines() if "uint32" in line], "a code", 30)[0]
+    time.sleep(1)
+    picture("keyboard-code")
+    ssh(f"echo {code} > /tmp/code")
+    wait(lambda: any(line.startswith("listened") for line in said()), f"the connection; {said()}", 40)
+    wait(lambda: "Test Keyboard" in ssh("cat /proc/bus/input/devices"), "the kernel's keyboard", 20)
+    time.sleep(2)
+    picture("keyboard-connected")
+    # From here on nothing is touched. The home screen by the Cmd key alone, Notes by its name, a note, saved by itself.
+    do("key cmd"); time.sleep(1); do("text notes"); time.sleep(2); picture("keyboard-search"); do("key enter"); time.sleep(4)
+    do("key cmd+n"); time.sleep(1.5); do("text Beans from the keyboard, 3 rows.")
+    wait(lambda: "Beans from the keyboard, 3 rows." in note(), f"the note; {note()!r}", 20)
+    picture("keyboard-note")
+    do("key cmd+a"); do("key cmd+c"); do("key right"); do("key cmd+v")
+    wait(lambda: note().count("Beans from") == 2, f"copy and paste; {note()!r}", 15)
+    # Its volume keys, as the kernel hands them on. (The virtual iPad has no speaker to turn up.)
+    ssh("""(setsid timeout 6 python3 -c '
+import glob, os, select, struct
+files = [os.open(f"/dev/input/{os.path.basename(p)}", os.O_RDONLY) for d in glob.glob("/sys/class/input/input*") if "Test Keyboard" in open(d + "/name").read() for p in glob.glob(d + "/event*")]
+while True:
+    for f in select.select(files, [], [])[0]:
+        for *_, kind, code, value in struct.iter_unpack("llHHi", os.read(f, 2400)):
+            if kind == 1: print(code, value, flush=True)
+' > /tmp/codes 2>&1 &); sleep 2""", root=True)
+    do("key volume-up"); do("key volume-down")
+    wait(lambda: ssh("cat /tmp/codes").splitlines() == ["115 1", "115 0", "114 1", "114 0"], f"the volume keys; {ssh('cat /tmp/codes')}", 8)
+    do("battery 8"); time.sleep(2); picture("keyboard-battery")
+    # It falls asleep, and is back with the next key: nobody has to open Settings.
+    there = lambda: "Test Keyboard" in ssh("cat /proc/bus/input/devices")
+    do("sleep")
+    wait(lambda: not there(), "it to be gone", 20)
+    tap(700, 300, 2); picture("keyboard-gone")  # the on-screen keyboard is back
+    do("wake")
+    wait(there, "it to come back by itself", 30)
+    time.sleep(2); do("text Again.")
+    wait(lambda: "Again." in note(), f"what it types after its sleep; {note()!r}", 15)
+    picture("keyboard-again")
+
+
+def headphones():
+    """Real BlueZ, PipeWire and SBC, against pretend headphones on a second virtual controller."""
+    second_controller("headset.py")
     assert not running("pipewire"), "the sound server runs without headphones"
     heard = lambda: ssh("cat /tmp/heard").splitlines()
     ssh("modprobe -a hci_vhci snd-aloop; rm -f /tmp/heard; (setsid /tmp/btvirt -l2 >/dev/null 2>&1 &); sleep 3; "
@@ -372,7 +440,7 @@ def headphones():
     swipe(512, 766, 512, 300)
     tap(512, 702, 3)  # Settings
     tap(120, 170, 1)  # Bluetooth
-    wait(lambda: "/org/bluez/hci0/dev_00_AA_01_01_00_01" in ssh("dbus-send --system --print-reply --dest=org.bluez / org.freedesktop.DBus.ObjectManager.GetManagedObjects"), "the headphones to be found", 30)
+    wait(lambda: FOUND in known(), "the headphones to be found", 30)
     time.sleep(2)
     picture("headphones")
     # Headphones have no screen and no keys. (Both controllers share one BlueZ here, which gives them the tablet's.)
@@ -521,7 +589,7 @@ def switch_off_by_touch():
 # Parts that don't depend on each other: tools/test runs each on a machine of its own, at the same time.
 PARTS = {
     "part1": (services, installed, rights, memory, meters, join_wifi, shell_and_compositor_recover, lock_with_pin, switch_off_by_touch),
-    "part2": (clock_rings, get_an_app),
+    "part2": (clock_rings, get_an_app, bluetooth_keyboard),
     "part3": (music, reader, headphones),
     "part4": (sound_limits, app_limits, console_when_the_session_cannot_start),
 }

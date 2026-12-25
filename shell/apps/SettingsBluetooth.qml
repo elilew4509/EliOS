@@ -23,10 +23,11 @@ Column {
             id: row
             required property var modelData
             title: modelData.name; glyph: (modelData.kind || "").startsWith("input-") ? "keyboard" : modelData.audio ? "headphones" : "bluetooth"
-            readonly property bool busy: Bluetooth.busy === modelData.path
-            detail: busy ? (modelData.paired ? qsTr("Connecting...") : qsTr("Pairing...")) : (modelData.connected ? qsTr("Connected") : modelData.paired ? qsTr("Paired") : "") + (modelData.battery >= 0 ? qsTr(", %1% battery").arg(modelData.battery) : "")
+            readonly property bool there: modelData.paired && modelData.connected // a keyboard connects before it is paired
+            readonly property bool busy: Bluetooth.busy === modelData.path && !there
+            detail: busy ? (modelData.paired ? qsTr("Connecting...") : qsTr("Pairing...")) : (there ? qsTr("Connected") : modelData.paired ? qsTr("Paired") : "") + (modelData.battery >= 0 ? qsTr(", %1% battery").arg(modelData.battery) : "")
             PushButton { visible: row.modelData.paired; text: qsTr("Forget"); onClicked: Bluetooth.remove(row.modelData.path) }
-            PushButton { enabled: !row.busy; text: row.modelData.connected ? qsTr("Disconnect") : row.modelData.paired ? qsTr("Connect") : qsTr("Pair"); onClicked: row.modelData.connected ? Bluetooth.disconnect(row.modelData.path) : Bluetooth.connectTo(row.modelData.path) }
+            PushButton { enabled: !row.busy; text: row.there ? qsTr("Disconnect") : row.modelData.paired ? qsTr("Connect") : qsTr("Pair"); onClicked: row.there ? Bluetooth.disconnect(row.modelData.path) : Bluetooth.connectTo(row.modelData.path) }
         }
     }
 }
