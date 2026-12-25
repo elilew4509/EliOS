@@ -583,3 +583,10 @@ Decided by the user on 2026-12-25:
 A release with the sliders of D68 was stopped by `tools/twice`: the two builds differed in `usr/bin/elios`, our own program, after seven compiler crashes. Nothing was packaged.
 The PC's memory seems to be getting worse. `tools/twice` now goes on, with up to five builds, until one equals an earlier one in every file, and reads compilers, headers and
 sources from the disk again before each: a file spoiled in the kernel's cache could have spoiled two builds in the same way.
+
+### D70. The release with any colour
+`out/release`, made on 2026-12-25 from commit dc4e7a3; `root.blocks.zst` begins with sha256 fec8543d. It replaces that of D67, which stays as `out/release-phosphor`.
+
+- Builds 1 and 2 equal in 12,226 entries, after six compiler crashes; 8,380 packaged files as their packages say; image and installer checks passed.
+- `tools/test release`: everything passed, nothing skipped. 214 MB of 965 in use at the home screen. PC: 49 + 23 + 5 tests and the units.
+- Never on a real iPad.
