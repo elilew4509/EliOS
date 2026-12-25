@@ -504,3 +504,12 @@ the shell's tests, and 32,000 damaged songs and 800 damaged books, with no error
 Not found: a way out of the sandbox, a way for apps to reach the control socket or the session's bus, names that are taken for HTML.
 Left as it is: pictures in Pictures and Sketch are decoded in the app itself, with the user's rights, by Qt's decoders. PDFs, books and foreign apps are in sandboxes.
 Two tests were wrong rather than the program: one connected a keyboard twice, and the first version of the one for empty songs did not reach the fault.
+
+### D62. Checking what came in packages, and rehearsals that say what failed
+- **The faulty memory again.** Of the two builds for this release, one had a damaged `libLLVM.so.22.1`, a file that comes ready-made from Alpine. `tools/twice` saw it,
+  the package's own checksum said which copy was right, and an image made anew was equal to the good build in all 12,226 entries.
+- **`tools/packaged`** (new) compares every packaged file in the image with the checksum apk noted for it. Two equal builds can share damage, for instance from one bad
+  download; this finds that too. `tools/release` stops on any difference beyond the 14 files that EliOS changes on purpose.
+- **The rehearsal**: unpacking the image is tried twice (zstd's checksum tells); each failed test leaves its own picture; installing an app fails when the download
+  stands still, not after three minutes, because the line gave only 0.2 MB/s; the Bluetooth keyboard no longer waits for that install.
+- Once the first tap on Clock had no effect within 15 s in a rehearsal. Three fresh copies of the same system and the next rehearsal didn't repeat it. **The cause is not known.**
