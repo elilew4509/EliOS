@@ -7,6 +7,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 
+static constexpr int RETRY = 700; // ms
 static const QByteArray MARK = "# Written by EliOS while Bluetooth headphones are connected.\n";
 
 QString Headphones::routeFile()
@@ -63,11 +64,14 @@ Headphones::Headphones(QObject *parent) : QObject(parent)
         }
     });
     m_retry.setSingleShot(true);
-    m_retry.setInterval(700);
+    m_limit.setSingleShot(true); // for a wpctl that hangs with its server
+    m_limit.setInterval(5000);
+    connect(&m_limit, &QTimer::timeout, &m_control, &QProcess::kill);
     connect(&m_retry, &QTimer::timeout, this, &Headphones::applyVolume);
     m_check.setSingleShot(true);
     connect(&m_check, &QTimer::timeout, this, &Headphones::readVolume);
     connect(&m_control, &QProcess::finished, this, [this](int code) {
+        m_limit.stop();
         if (!m_connected)
             return;
         const double volume = code == 0 && m_control.arguments().value(0) == "get-volume" ? parseVolume(QString::fromUtf8(m_control.readAllStandardOutput())) : -1;
@@ -77,10 +81,11 @@ Headphones::Headphones(QObject *parent) : QObject(parent)
             judge(volume);
         } else if (code == 0) {
             m_check.start(routed() ? 1100 : 400); // is it still so after a moment?
-        } else if (!routed() && ++m_tries < 20) {
-            if (m_tries == 8)
+        } else if (!routed()) {
+            // It never gives up while they are connected: a busy iPad may need long to start the server.
+            if (++m_tries % 20 == 8)
                 emit noSound();
-            m_retry.start();
+            m_retry.start(m_tries < 20 ? RETRY : 5000);
         }
     });
     connect(Config::shared(), &Config::updated, this, [this](const QString &key) {
@@ -107,7 +112,7 @@ void Headphones::start()
     if (m_connected) { // it crashed while they were in use
         m_since.start();
         m_tries = m_corrections = 0;
-        m_retry.start();
+        m_retry.start(RETRY);
     }
 }
 
@@ -154,6 +159,7 @@ void Headphones::applyVolume()
     }
     m_check.stop();
     m_control.start("wpctl", {"set-volume", "@DEFAULT_AUDIO_SINK@", QString::number(target(), 'f', 3)});
+    m_limit.start();
 }
 
 void Headphones::transportChanged(const QString &interface, const QVariantMap &values, const QStringList &)
@@ -165,10 +171,12 @@ void Headphones::transportChanged(const QString &interface, const QVariantMap &v
 
 void Headphones::readVolume()
 {
-    if (m_control.state() == QProcess::NotRunning)
+    if (m_control.state() == QProcess::NotRunning) {
         m_control.start("wpctl", {"get-volume", "@DEFAULT_AUDIO_SINK@"});
-    else
+        m_limit.start();
+    } else {
         m_check.start(200);
+    }
 }
 
 // Headphones announce a volume of their own when they connect, often the full one, and that may come

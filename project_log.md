@@ -497,6 +497,7 @@ the shell's tests, and 32,000 damaged songs and 800 damaged books, with no error
 | An app's name or window title that isn't valid UTF-8 | The shell could not read the list of open apps any more |
 | A sound file with nothing in it, on repeat | Two or more processor cores busy until it was stopped |
 | A sound card that disappears | The shell busy for ever |
+| Headphones: after 14 s without an answer from the sound server, or if a command to it hung, the shell gave up | Music stayed on the speakers until they were connected again; likeliest on the slow A7. Now it goes on trying |
 | "Battery low" came only if a reading was exactly 10% | No warning after waking at 9% |
 | Settings searched for Bluetooth devices and Wi-Fi networks as long as such a page was open, also in the background | A drained battery, disturbed headphones and keyboards. Now only in front, and for three minutes |
 

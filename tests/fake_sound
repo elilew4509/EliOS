@@ -14,6 +14,8 @@ headphones)
     echo "server off" >> "$log" ;;
 wpctl)
     [ -e "$ELIOS_HOME/server" ] || exit 3
+    if [ -e "$ELIOS_HOME/hang" ]; then rm "$ELIOS_HOME/hang"; exec sleep 100; fi
+    [ -e "$ELIOS_HOME/busy" ] && exit 2
     if [ "$1" = get-volume ]; then
         echo "Volume: $(cat "$ELIOS_HOME/device-volume")"
     else

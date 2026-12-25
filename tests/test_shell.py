@@ -236,6 +236,17 @@ def test_headphones():
         s.wait(lambda: log()[-1] == "server off", "the server to end")
 
 
+def test_headphones_with_a_slow_sound_server():
+    """As on a busy iPad: the first command hangs, then the server isn't ready for long."""
+    with ShellSession(headphones=True) as s:
+        route = f"{s.home}/.config/alsa/asoundrc"; hang, busy = f"{s.home}/hang", f"{s.home}/busy"
+        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 170); s.pump(0.9)
+        write(hang, ""); write(busy, ""); s.tap(955, 186)
+        s.wait(lambda: not os.path.exists(hang), "the first command"); s.pump(22)
+        assert not os.path.exists(route); os.remove(busy)
+        s.wait(lambda: os.path.exists(route), "the switch to them, however late", 12)
+
+
 def test_power_menu_asks_first():
     with ShellSession() as s:
         ready(s); controls(s); s.tap(992, 308); s.pump(0.7); s.shot("test-power")

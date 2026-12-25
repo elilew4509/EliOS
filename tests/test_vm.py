@@ -323,7 +323,14 @@ def get_an_app():
     tap(*icon(4), 3)  # Get Apps
     picture("store")
     tap(950, 488)  # Mines
-    wait(lambda: "gnome-mines" in ssh("cat /etc/apk/world"), "the app to install", 180)
+    start_of_install = time.time()
+    # However slow the line is; not if nothing moves for two minutes.
+    moved, last = time.time(), ""
+    while "gnome-mines" not in ssh("cat /etc/apk/world"):
+        if (now := ssh("cat /proc/net/dev /run/elios-apps.log", root=True)) != last:
+            moved, last = time.time(), now
+        assert time.time() - moved < 120 and time.time() - start_of_install < 1500, f"the app does not install; {now[-300:]}"
+        time.sleep(2)
     wait(lambda: not ssh("pidof apk"), "apk to end", 60)
     time.sleep(2)
     assert max(vm.shot()[2]) > 0, "the screen went dark while installing"
@@ -590,9 +597,9 @@ def switch_off_by_touch():
 # Parts that don't depend on each other: tools/test runs each on a machine of its own, at the same time.
 PARTS = {
     "part1": (services, installed, rights, memory, meters, join_wifi, shell_and_compositor_recover, lock_with_pin, switch_off_by_touch),
-    "part2": (clock_rings, get_an_app, bluetooth_keyboard),
+    "part2": (clock_rings, get_an_app),
     "part3": (music, reader, headphones),
-    "part4": (sound_limits, app_limits, console_when_the_session_cannot_start),
+    "part4": (sound_limits, app_limits, bluetooth_keyboard, console_when_the_session_cannot_start),
 }
 chosen = [t for part, tests in PARTS.items() for t in tests if not sys.argv[1:] or part in sys.argv[1:] or t.__name__ in sys.argv[1:]]
 assert chosen, "no such test"
@@ -607,5 +614,9 @@ for test in chosen:
         print(f"SKIP {test.__name__}: {e}", flush=True)
     except Exception as e:
         failed += 1
+        try:
+            (TOP / ".work/shots/vm-failed.png").replace(TOP / f".work/shots/vm-failed-{test.__name__}.png")
+        except OSError:
+            pass  # it failed without a picture
         print(f"FAIL {test.__name__} ({time.time() - start:.1f} s): {type(e).__name__}: {str(e)[-1500:]}", flush=True)
 sys.exit(failed != 0)

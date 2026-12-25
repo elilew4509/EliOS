@@ -62,7 +62,8 @@ vm)
     system_test disk.img; exit $? ;;
 release)
     echo "== installing out/release on a virtual disk"
-    python3 tests/test_install.py disk & a=$!
+    # Twice if need be: faulty memory spoils an unpacking now and then, which zstd's checksum notices.
+    { python3 tests/test_install.py disk || python3 tests/test_install.py disk; } & a=$!
     tools/vm disk || exit 1
     wait $a || exit 1
     start_vm -drive file=/work/vm/installed.img,format=raw,if=none,id=t -device virtio-blk-pci,drive=t &&

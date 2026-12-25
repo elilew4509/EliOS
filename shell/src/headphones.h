@@ -43,6 +43,6 @@ private:
     int m_tries = 0, m_delay = 1000;
     QProcess m_server, m_control;
     int m_steady = 0, m_corrections = 0;
-    QTimer m_restart, m_retry, m_check;
+    QTimer m_restart, m_retry, m_check, m_limit;
     QElapsedTimer m_since; // the connection, or the server's start
 };
