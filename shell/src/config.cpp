@@ -12,7 +12,7 @@ const QVariantMap &Config::defaults()
 {
     static const QVariantMap map{
         {"darkTheme", true},
-        {"phosphor", "green"},        // Theme.qml
+        {"phosphor", "green"},        // Theme.qml; or "#rrggbb"
         {"wallpaper", "scan"},
         {"lockWithoutPin", true},       // a lock screen that a swipe opens
         {"lockPond", true},             // fish on the lock screen

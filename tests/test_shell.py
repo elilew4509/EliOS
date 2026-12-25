@@ -45,7 +45,7 @@ def test_tap_opens_an_app_once_and_again_resumes_it():
 
 
 def test_the_terminal_looks_like_the_rest():
-    for name, ink in ("green", ACCENT), ("amber", (0xFF, 0xB0, 0x2E)), ("violet", (0xB9, 0xA0, 0xFF)):
+    for name, ink in ("green", ACCENT), ("amber", (0xFF, 0xB0, 0x2E)), ("violet", (0xB9, 0xA0, 0xFF)), ("#ff7a4d", (0xFF, 0x7A, 0x4D)):
         with ShellSession(config=f"phosphor={name}\n") as s:
             s.pump(2.5)
             s.tap(596, 702); s.wait(lambda: active_app(s) == "foot", "the terminal"); s.pump(1.2)
@@ -66,6 +66,20 @@ def test_every_glow():
             s.tap(330 + i * 101, 166); ink = tuple(bytes.fromhex(ours[name][1:]))
             s.wait(lambda: near(pixel(s.shot(), 40, 660), ink, 4), f"{name}; {pixel(s.shot(), 40, 660)}", 4)
         s.shot("test-glows"); assert not qml(s), qml(s)
+        # Any other colour: while the finger is down only the sample changes, then everything.
+        own = lambda: next((l[9:] for l in s.read(f"{s.home}/.config/elios/settings.conf").split("\n") if l.startswith("phosphor=")), "").strip('"')
+        s.send("touch down 4 450 232"); s.pump(0.1)
+        for x in range(460, 741, 20): s.send(f"touch move 4 {x} 232"); s.pump(0.03)
+        s.pump(0.3); assert own() == "lime"; s.shot("test-glow-sliding"); s.send("touch up 4")
+        s.wait(lambda: own().startswith("#"), "a colour of one's own"); ink = tuple(bytes.fromhex(own()[1:]))
+        s.wait(lambda: near(pixel(s.shot(), 40, 660), ink, 4), f"{own()}; {pixel(s.shot(), 40, 660)}", 4); s.pump(0.5); s.shot("test-glow-own")
+        # However it is chosen, it can be read on black.
+        linear = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+        for x in range(425, 830, 37):
+            for y in 232, 288:
+                s.tap(x, y); s.pump(0.15); r, g, b = (linear(v / 255) for v in bytes.fromhex(own()[1:]))
+                assert (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) / 0.053 > 7, (x, y, own())
+        s.tap(330, 166); s.wait(lambda: own() in ("", "green"), "green again")
 
 
 def test_chosen_things_can_be_read():
@@ -106,7 +120,7 @@ def test_meters():
         controls(s); busy(0.5, 4)
         s.tap(800, 420); s.wait(lambda: active_app(s) == "elios-monitor", "the monitor opens from the control center")
         busy(0.5); busy(0.8); s.shot("test-meters")
-        s.start("elios-settings"); s.pump(1); s.tap(120, 339); s.pump(0.6); s.tap(962, 494)  # Appearance, the switch
+        s.start("elios-settings"); s.pump(1); s.tap(120, 339); s.pump(0.6); s.tap(962, 610)  # Appearance, the switch
         busy(0.8); assert "showMeters=false" in s.read(f"{s.home}/.config/elios/settings.conf")
         assert lit() < low + 40
 

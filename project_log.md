@@ -568,3 +568,13 @@ without a PIN, and the headphones' volume on a slow start (D64 to D66).
   crashes, and one file that was read wrongly by a check and rightly by the next.
 - `tools/test release`: everything passed, nothing skipped, now with `lock_screen_without_a_pin`. 216 MB of 965 in use at the home screen. PC: 49 + 23 + 5 tests and the units.
 - Open: the one headphones failure of D66 has no explanation. Never on a real iPad.
+
+### D68. The phosphor look stays; any colour for it; English
+Decided by the user on 2026-12-25:
+
+- **The phosphor look is EliOS's look**: `main` has moved to it. Backups, all of them checked: tags `gui-classic` (the first look) and `gui-phosphor` (as released in D67), releases
+  `out/release-classic` and `out/release-phosphor`, and the whole history in `out/backup/elios-2026-12-25.bundle` (`git clone` it). All on this PC's one disk.
+- **English** is the language of EliOS. It was already; no translations are planned. The keyboard's word suggestions in other languages stay.
+- **Any colour**: Settings, Appearance has a slider for the color and one for its strength besides the seven. Only the sample follows the finger, the rest changes when it lets go,
+  since on the A7 a new colour means drawing everything. `Theme.tube` makes a colour as light as it takes to be read on black (contrast above 7 to 1, tested over the whole slider).
+  It reaches the terminal and apps from elsewhere as well.

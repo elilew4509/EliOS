@@ -21,7 +21,7 @@ shell_module = qt.qml_module('EliOS.Shell', version: '1.0',
     'shell/VolumeHint.qml'),
   dependencies: qt_deps)
 apps_module = qt.qml_module('EliOS.Apps', version: '1.0',
-  qml_sources: files('apps/Calculator.qml', 'apps/CalendarApp.qml', 'apps/Choice.qml', 'apps/ClockApp.qml', 'apps/Editor.qml', 'apps/Files.qml',
+  qml_sources: files('apps/Calculator.qml', 'apps/CalendarApp.qml', 'apps/Choice.qml', 'apps/ClockApp.qml', 'apps/ColourSlider.qml', 'apps/Editor.qml', 'apps/Files.qml',
     'apps/Meter.qml', 'apps/Monitor.qml', 'apps/MusicApp.qml', 'apps/NotesApp.qml', 'apps/PictureGrid.qml', 'apps/Reader.qml', 'apps/Settings.qml', 'apps/SettingsAbout.qml', 'apps/SettingsAppearance.qml',
     'apps/SettingsApps.qml', 'apps/SettingsBattery.qml', 'apps/SettingsBluetooth.qml', 'apps/SettingsDisplay.qml',
     'apps/SettingsGestures.qml', 'apps/SettingsKeyboard.qml', 'apps/SettingsLock.qml', 'apps/SettingsSound.qml', 'apps/SettingsTime.qml', 'apps/SettingsWifi.qml', 'apps/Sketch.qml', 'apps/Store.qml', 'apps/Viewer.qml'),

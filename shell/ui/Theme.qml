@@ -10,7 +10,16 @@ QtObject {
     // Everything between the two is a mixture of them.
     readonly property bool dark: Config.darkTheme
     readonly property var phosphors: ({ green: "#4dff88", amber: "#ffb02e", white: "#e9efe6", ice: "#7cd8ff", violet: "#b9a0ff", rose: "#ff8cc6", lime: "#d8ff3e" })
-    readonly property color glow: phosphors[Config.phosphor] || phosphors.green
+    // One of these, or the user's own as "#rrggbb"; the same in src/look.h.
+    readonly property color glow: phosphors[Config.phosphor] || (/^#[0-9a-f]{6}$/.test(Config.phosphor) ? Config.phosphor : phosphors.green)
+    // A colour of the user's own, by hue and strength: as light as it takes to read it on black. Pure blue would be too dark.
+    function tube(hue, strength) {
+        const linear = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        let c, light = 0.62;
+        do { c = Qt.hsla(Math.min(hue, 0.9999), strength, light, 1); light += 0.01; }
+        while (light < 0.95 && 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b) < 0.4);
+        return c;
+    }
     readonly property color background: dark ? mix("#000000", glow, 0.035) : mix("#ffffff", glow, 0.3)
     readonly property color accent: dark ? glow : mix(glow, "#000000", 0.86)
     readonly property color inverse: background

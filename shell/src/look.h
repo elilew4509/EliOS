@@ -11,7 +11,8 @@ struct Look {
     Look(const QString &phosphor, bool dark)
     {
         static const QHash<QString, QColor> glows{{"amber", "#ffb02e"}, {"white", "#e9efe6"}, {"ice", "#7cd8ff"}, {"violet", "#b9a0ff"}, {"rose", "#ff8cc6"}, {"lime", "#d8ff3e"}};
-        const QColor glow = glows.value(phosphor, "#4dff88");
+        const QColor own = phosphor.size() == 7 && phosphor.startsWith('#') ? QColor(phosphor) : QColor(); // the user's own
+        const QColor glow = own.isValid() ? own : glows.value(phosphor, "#4dff88");
         ground = dark ? mix(Qt::black, glow, 0.035) : mix(Qt::white, glow, 0.3);
         ink = dark ? glow : mix(glow, Qt::black, 0.86);
     }
