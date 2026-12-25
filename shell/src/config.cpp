@@ -14,6 +14,7 @@ const QVariantMap &Config::defaults()
         {"darkTheme", true},
         {"phosphor", "green"},        // Theme.qml
         {"wallpaper", "scan"},
+        {"lockPond", true},             // fish on the lock screen
         {"clock24h", true},
         {"showMeters", true},         // processor and GPU in the status bar
         {"brightness", 0.6},

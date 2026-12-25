@@ -41,6 +41,11 @@ Column {
         PushButton { visible: Pin.isSet; text: qsTr("Remove"); onClicked: { note.text = ""; root.begin(true); } }
         PushButton { text: Pin.isSet ? qsTr("Change") : qsTr("Set a PIN"); primary: !Pin.isSet; onClicked: { note.text = ""; root.begin(false); } }
     }
+    Row2 {
+        visible: !root.step
+        title: qsTr("Fish pond"); detail: qsTr("Fish swim behind the clock while the lock screen is lit.")
+        Toggle { checked: Config.lockPond; onToggled: on => Config.lockPond = on }
+    }
     Label { id: note; visible: text && !root.step; width: parent.width; padding: 6; wrapMode: Text.Wrap }
     PinPad {
         id: pad

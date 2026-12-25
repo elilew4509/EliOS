@@ -529,3 +529,15 @@ Two tests were wrong rather than the program: one connected a keyboard twice, an
 - **It took six rehearsals.** They led to three faults of EliOS (headphones, keys lost before the search opens, the swipe; all in D61); the other failures were the
   tests' own or the PC's memory. Rehearsing under load, with five machines at once, finds what a quiet PC hides: the A7 will be slow as well.
 - **Never on a real iPad**, like all before it. Bluetooth here is virtual: no radio, no Apple chip.
+
+### D64. A fish pond on the lock screen
+The user's wish: an ASCII animation, seen from above, of fish swimming down a pond. `shell/src/pond.cpp`; `docs/pictures/pond.gif` shows it (at half its pace of pictures).
+
+- **Computed, not a film**: each koi has a backbone that follows the way its head took, with a wave down to the tail; every character is looked at in eight places and gets
+  the sign that fits. So no two are alike, they bend in curves, keep out of each other's way, and it works in any glow and either orientation.
+- **Behind what is to be read** (clock, PIN pad) they are faint, as if deep down.
+- **Cost**, on this PC: shell about 5 %, compositor under 2 % of one core, eight pictures a second; no more memory. **Guess** for the A7: a quarter to a third of one of its two
+  cores, only while the lock screen is lit. To be measured there. It stops when the screen goes dark and while an alarm rings.
+- The compositor (wlroots) draws the whole screen if more than 20 rectangles changed. Opaque things above the pond get cut out of the changed area, which made about 60 of
+  a dozen. Hence the opacity of 0.996 in `Lock.qml` and the shape of the tiles.
+- Settings, Screen lock, "Fish pond" switches it off. As before, there is a lock screen only if a PIN is set.

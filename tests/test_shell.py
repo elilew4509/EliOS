@@ -286,6 +286,29 @@ def test_lock_screen():
         s.events.clear(); pin_tap(s, "2468k"); s.pump(0.5); assert ("locked", "off") not in s.events
 
 
+def test_fish_on_the_lock_screen():
+    """They swim down the pond, stop with the light, dim behind what is to be read, and can be sent away."""
+    def bright(shot, box):  # characters of fish: the brightest level, outside the clock and the pad
+        x0, y0, x1, y1 = box
+        return {(x // 12, y // 24) for y in range(y0, y1, 3) for x in range(x0, x1, 3) if near(pixel(shot, x, y), ACCENT)}
+    open_water = (840, 130, 1240, 1536)  # between the clock and the pad
+    for turn in ("90", "normal"):
+        with ShellSession(pin="2468", rotation=turn, config="showMeters=false\n") as s:
+            box = open_water if turn == "90" else (120, 1660, 1400, 2040)
+            s.wait(lambda: bright(s.shot(), box), "a fish", 30)
+            s.stats(); s.pump(1); frames = s.stats()["frames"]; assert 6 <= frames <= 12, frames
+            if turn == "normal": s.shot("test-pond-upright"); continue
+            # Downward: in a second the fish's lower end comes lower.
+            seen = [bright(s.shot(f"test-pond-{i}"), (0, 0, 2048, 1536)) - bright(s.shot(), (120, 520, 820, 860)) for i in range(2) if not s.pump(i * 1.0)]
+            assert seen[0] != seen[1], "nothing moves"
+            s.send("key power"); s.pump(1); s.stats(); s.pump(1); assert s.stats()["frames"] == 0, "it swims in the dark"
+            s.send("key power"); s.pump(0.8); s.stats(); s.pump(1); assert s.stats()["frames"] >= 6, "it stands still in the light"
+            pin_tap(s, "2468k"); s.wait(lambda: ("locked", "off") in s.events, "open")
+            s.pump(1.5); s.stats(); s.pump(1); frames = s.stats()["frames"]; assert frames <= 2, f"{frames} pictures: it swims behind the home screen"
+    with ShellSession(pin="2468", config="lockPond=false\nshowMeters=false\n") as s:
+        s.pump(2.5); s.stats(); s.pump(1); assert s.stats()["frames"] <= 1 and not bright(s.shot(), open_water)
+
+
 def test_setting_a_pin():
     with ShellSession() as s:
         ready(s); s.start("elios-settings"); s.pump(0.8)

@@ -261,7 +261,7 @@ Scope {
             onOpened: { const n = shell.banner; shell.banner = null; if (n.hasDefault) Notifications.invoke(n.id); shell.openApp(n.desktop || n.app); }
         }
     }
-    Instantiator { active: Compositor.locked; delegate: Lock { unread: Notifications.list.length; ringing: shell.ringing; onStopped: shell.hush(); onSnoozed: shell.snooze() } }
+    Instantiator { active: Compositor.locked; delegate: Lock { lit: shell.screenOn; unread: Notifications.list.length; ringing: shell.ringing; onStopped: shell.hush(); onSnoozed: shell.snooze() } }
     Instantiator {
         active: shell.ringing !== null && !Compositor.locked
         delegate: Window {

@@ -14,10 +14,19 @@ Window {
     property int wait: 0
     property string note: qsTr("Enter the PIN")
     property bool powerOpen: false
+    property bool lit: true // the screen is on
     readonly property bool wide: width > height
     visible: true
     color: Theme.background
-    Shade { anchors.fill: parent; pattern: "scan"; color: Theme.surface }
+    Shade { anchors.fill: parent; pattern: "scan"; color: Theme.surface; smooth: false } // sharp, as the pond draws them
+    Loader {
+        anchors.fill: parent; active: Config.lockPond
+        sourceComponent: Pond {
+            ink: Theme.accent; ground: Theme.background
+            running: root.lit && root.ringing === null
+            deep: [Qt.rect(clock.x - 10, clock.y - 8, Math.max(clock.width, 380) + 20, clock.height + 16), Qt.rect(pad.x - 12, pad.y - 6, pad.width + 24, pad.height + 18)]
+        }
+    }
     LayerShell.Window.scope: "elios-lock"
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
@@ -37,8 +46,12 @@ Window {
     }
     Timer { running: root.wait > 0; interval: 1000; repeat: true; onTriggered: root.wait-- }
 
+    // What is opaque is cut out of the changed part of the picture. The digits and keys above the fish would cut that into so many
+    // pieces that the compositor (wlroots: more than 20) draws the whole screen instead.
+    readonly property real solid: Config.lockPond ? 0.996 : 1
     Column {
         id: clock
+        opacity: root.solid
         x: root.wide ? 72 : (root.width - width) / 2
         y: root.wide ? (root.height - height) / 2 : root.height * 0.12
         spacing: 6
@@ -50,6 +63,7 @@ Window {
     }
     PinPad {
         id: pad
+        opacity: root.solid
         x: root.wide ? root.width - width - 110 : (root.width - width) / 2
         y: root.wide ? (root.height - height) / 2 : root.height * 0.42
         message: root.wait > 0 ? root.waitText(root.wait) : root.note

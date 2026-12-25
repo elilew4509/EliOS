@@ -21,6 +21,7 @@
 #include "nowplaying.h"
 #include "pin.h"
 #include "player.h"
+#include "pond.h"
 #include "sketchpad.h"
 #include "textfile.h"
 #include "wifi.h"
@@ -85,6 +86,7 @@ int main(int argc, char *argv[])
     singleton<Calendar>("Calendar");
     singleton<Notes>("Notes");
     qmlRegisterType<NoteStyle>("EliOS.System", 1, 0, "NoteStyle");
+    qmlRegisterType<Pond>("EliOS.System", 1, 0, "Pond");
     qmlRegisterType<SketchPad>("EliOS.System", 1, 0, "SketchPad");
     singleton<Player>("Player");
     qmlRegisterSingletonType<Document>("EliOS.System", 1, 0, "Document", [](QQmlEngine *, QJSEngine *) -> QObject * {
