@@ -8,12 +8,17 @@ dl = meson.get_compiler('c').find_library('dl', required: false)
 wayland_server = dependency('wayland-server')
 wlroots = dependency('wlroots-0.20')
 xkbcommon = dependency('xkbcommon')
+libinput = dependency('libinput')
 libdrm_headers = dependency('libdrm').partial_dependency(compile_args: true, includes: true)
 
 scanner = find_program('wayland-scanner', native: true)
 layer_shell_header = custom_target('layer-shell-header',
   input: 'protocols/wlr-layer-shell-unstable-v1.xml',
   output: 'wlr-layer-shell-unstable-v1-protocol.h',
+  command: [scanner, 'server-header', '@INPUT@', '@OUTPUT@'])
+text_input_header = custom_target('text-input-header',
+  input: dependency('wayland-protocols').get_variable('pkgdatadir') / 'unstable/text-input/text-input-unstable-v3.xml',
+  output: 'text-input-unstable-v3-protocol.h',
   command: [scanner, 'server-header', '@INPUT@', '@OUTPUT@'])
 
 subdir('compositor')
@@ -24,6 +29,8 @@ endif
 
 test('gesture', executable('test-gesture', 'tests/test_gesture.c', 'compositor/gesture.c',
   dependencies: math, build_by_default: false))
+test('shortcut', executable('test-shortcut', 'tests/test_shortcut.c', 'compositor/shortcut.c',
+  dependencies: xkbcommon, build_by_default: false))
 test('turn', executable('test-turn', 'tests/test_turn.c',
   link_whole: turn, dependencies: [pixman, dl], build_by_default: false))
 if get_option('shell')

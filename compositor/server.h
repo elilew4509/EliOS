@@ -71,6 +71,15 @@ struct server {
 	struct wl_listener motion, motion_absolute, button, axis, pointer_frame;
 	struct wlr_text_input_manager_v3 *text_inputs;
 	bool typing;                /* a text field is focused */
+	struct {                    /* what the "words" event said last */
+		bool open, inside, cut;
+		uint32_t hint, purpose;
+		char before[164];
+	} words;
+	struct xkb_keymap *keymap;  /* of real keyboards */
+	bool letters;               /* one of them can be written with */
+	int switched;               /* apps gone through while the command key is held */
+	struct wl_listener set_selection;
 	struct wl_event_source *typing_timer; /* after a tap in the app with that field */
 
 	struct wl_event_source *idle_timer;
@@ -142,6 +151,15 @@ void input_action(struct server *s, enum gesture_action action);
 void input_touch_down(struct server *s, int32_t id, uint32_t t, double x, double y);
 void input_touch_motion(struct server *s, int32_t id, uint32_t t, double x, double y);
 void input_touch_up(struct server *s, int32_t id, uint32_t t);
+bool input_set_layout(struct server *s, const char *layout, const char *variant, const char *options);
+bool input_test_keyboard(struct server *s, const char *what); /* "on", "off", or a key's code and 1 or 0 */
+/* typing.c */
+void typing_init(struct server *s);
+void typing_words_wanted(struct server *s);
+bool typing_complete(struct server *s, const char *start, const char *word);
+/* clipboard.c */
+void clipboard_init(struct server *s);
+void clipboard_forget(void);
 /* lock.c */
 void lock_init(struct server *s);
 bool lock_possible(struct server *s); /* a PIN is set */
@@ -156,6 +174,9 @@ bool ipc_init(struct server *s, const char *display);
 void ipc_finish(struct server *s);
 /* Tell every connected client. value may be NULL. */
 void ipc_event(struct server *s, const char *event, const char *value);
+void ipc_text(struct server *s, const char *event, const char *text); /* the same, with any text */
 void ipc_apps(struct server *s);
+bool ipc_wants_words(struct server *s);
+void ipc_words(struct server *s); /* s->words, to those who asked for it */
 bool ipc_awake(struct server *s); /* a client asked for the screen to stay on */
 #endif

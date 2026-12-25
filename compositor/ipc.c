@@ -29,6 +29,7 @@ struct client {
 	size_t out_len;
 	bool awake;   /* it wants the screen to stay on, until it says otherwise or goes */
 	bool blanker; /* it switched the screen off, so its end switches it on */
+	bool words;   /* it wants to know what stands before the cursor */
 };
 
 static void client_close(struct client *c) {
@@ -95,6 +96,54 @@ void ipc_event(struct server *s, const char *event, const char *value) {
 	int n = value ? snprintf(line, sizeof(line), "{\"event\":\"%s\",\"value\":\"%s\"}\n", event, value)
 		: snprintf(line, sizeof(line), "{\"event\":\"%s\"}\n", event);
 	broadcast(s, line, n);
+}
+
+void ipc_text(struct server *s, const char *event, const char *value) {
+	char *text = NULL;
+	size_t len;
+	FILE *f = open_memstream(&text, &len);
+	if (!f) {
+		return;
+	}
+	fprintf(f, "{\"event\":\"%s\",\"value\":", event);
+	put_string(f, value);
+	fputs("}\n", f);
+	fclose(f);
+	broadcast(s, text, len);
+	free(text);
+}
+
+bool ipc_wants_words(struct server *s) {
+	struct client *c;
+	wl_list_for_each(c, &s->ipc_clients, link) {
+		if (c->words) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void ipc_words(struct server *s) {
+	char *text = NULL;
+	size_t len;
+	FILE *f = open_memstream(&text, &len);
+	if (!f) {
+		return;
+	}
+	fprintf(f, "{\"event\":\"words\",\"open\":%s,\"inside\":%s,\"cut\":%s,\"hint\":%u,\"purpose\":%u,\"before\":",
+		s->words.open ? "true" : "false", s->words.inside ? "true" : "false", s->words.cut ? "true" : "false",
+		s->words.hint, s->words.purpose);
+	put_string(f, s->words.before);
+	fputs("}\n", f);
+	fclose(f);
+	struct client *c, *next;
+	wl_list_for_each_safe(c, next, &s->ipc_clients, link) {
+		if (c->words) {
+			client_send(c, text, len);
+		}
+	}
+	explicit_bzero(text, len);
+	free(text);
 }
 
 static char *apps_json(struct server *s, size_t *len) {
@@ -192,6 +241,8 @@ static bool run_command(struct client *c, char *line) {
 		if (save) {
 			explicit_bzero(save, strlen(save));
 		}
+	} else if (strcmp(command, "keyboard") == 0) {
+		ok = s->test_input && save && input_test_keyboard(s, save);
 	} else if (strcmp(command, "touch") == 0) {
 		ok = s->test_input && test_touch(s, &save);
 	} else {
@@ -224,6 +275,17 @@ static bool run_command(struct client *c, char *line) {
 		} else if (strcmp(command, "awake") == 0 && parse_on(a, &on)) {
 			c->awake = on;
 			ok = true;
+		} else if (strcmp(command, "words") == 0 && parse_on(a, &on)) {
+			c->words = on;
+			if (on) {
+				typing_words_wanted(s);
+			}
+			ok = true;
+		} else if (strcmp(command, "complete") == 0 && a && b) {
+			ok = typing_complete(s, a, b);
+		} else if (strcmp(command, "layout") == 0 && a && b) {
+			const char *options = strtok_r(NULL, " ", &save);
+			ok = input_set_layout(s, a, strcmp(b, "-") == 0 ? NULL : b, options);
 		} else if (strcmp(command, "idle") == 0 && a) {
 			int seconds = atoi(a);
 			ok = seconds >= 0 && seconds <= 24 * 3600;
@@ -309,6 +371,10 @@ static int on_connect(int fd, uint32_t mask, void *data) {
 	if (text) {
 		bool open = client_send(c, text, len);
 		free(text);
+		if (open && s->letters) {
+			static const char letters[] = "{\"event\":\"keyboard\",\"value\":\"on\"}\n";
+			open = client_send(c, letters, sizeof(letters) - 1);
+		}
 		if (open && s->locked) {
 			static const char locked[] = "{\"event\":\"locked\",\"value\":\"on\"}\n";
 			client_send(c, locked, sizeof(locked) - 1);

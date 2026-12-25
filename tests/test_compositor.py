@@ -245,4 +245,85 @@ def test_clean_exit():
     assert not [f for f in s.leftover if f.startswith("elios-")], s.leftover
 
 
+CODES = {"a": 30, "c": 46, "h": 35, "q": 16, "w": 17, "z": 44, "y": 21, "x": 45, "1": 2, "Tab": 15, "Super": 125, "Shift": 42, "Ctrl": 29, "Alt": 56, "Space": 57,
+         "Left": 105, "Comma": 51, "VolumeUp": 115, "Enter": 28}
+
+
+def press(s, *names):
+    """Keys of a real keyboard, all but the last held."""
+    for n in names:
+        s.send(f"keyboard {CODES[n]} 1")
+    for n in reversed(names):
+        s.send(f"keyboard {CODES[n]} 0")
+    s.pump(0.08)
+
+
+def typed(s, name="one"):
+    """An app that writes down every byte it gets."""
+    out = f"{s.dir}/keys-{name}"
+    foot(s, name, sh=f"stty raw -echo; cat > {out}")
+    s.wait(lambda: os.path.exists(out), "the app"); s.pump(0.3)
+    return lambda: open(out).read()
+
+
+def test_a_real_keyboard():
+    with Session() as s:
+        got = typed(s); s.ok("keyboard on")
+        assert ("keyboard", "on") in s.events
+        press(s, "a"); press(s, "Shift", "a"); press(s, "Ctrl", "a"); press(s, "1")
+        s.wait(lambda: got() == "aA\x011", f"plain keys, not {got()!r}")
+        # The command key is Ctrl to apps, and its own letters never reach them.
+        press(s, "Super", "a"); press(s, "Super", "x"); s.wait(lambda: got() == "aA\x011\x01\x18", f"as Ctrl, not {got()!r}")
+        s.events.clear(); press(s, "Super", "Space"); press(s, "Super", "Comma"); press(s, "VolumeUp")
+        assert [v for e, v in s.events if e == "key"] == ["search", "settings", "volume-up"], s.events
+        press(s, "a"); s.wait(lambda: got().endswith("\x18a"), "nothing left over")
+        # Another layout: Z and Y change places.
+        s.ok("layout de -"); press(s, "z"); s.wait(lambda: got().endswith("y"), "a German keyboard")
+        s.ok("layout us dvorak"); press(s, "a"); press(s, "c"); s.wait(lambda: got().endswith("aj"), "Dvorak")
+        s.ok("layout us - caps:escape"); s.fails("layout nowhere -"); press(s, "z"); s.wait(lambda: got().endswith("z"), "the last good one")
+        # The first key in the dark only makes light.
+        s.ok("blank on"); before = got(); press(s, "a"); assert ("wake", None) in s.events; s.pump(0.2); assert got() == before
+        press(s, "a"); s.wait(lambda: got() == before + "a", "the second")
+        press(s, "Super"); assert s.active == 0, "the command key alone goes home"
+        s.events.clear(); press(s, "Shift", "c"); press(s, "a"); press(s, "Ctrl", "a"); press(s, "Enter")
+        assert [v for e, v in s.events if e == "text"] == ["C", "a"], s.events
+        s.ok("keyboard off"); assert ("keyboard", "off") in s.events
+
+
+def test_switching_apps_with_keys():
+    with Session() as s:
+        ids = {n: foot(s, n)["id"] for n in ("one", "two", "three")}
+        name = lambda: next((n for n, i in ids.items() if i == s.active), None)
+        s.ok("keyboard on")
+        press(s, "Super", "Tab"); assert name() == "two"
+        press(s, "Super", "Tab"); assert name() == "three", "the last two, back and forth"
+        s.send("keyboard 125 1"); seen = []
+        for _ in range(3):
+            press(s, "Tab"); seen.append(name())
+        s.send("keyboard 125 0"); s.pump(0.1)
+        assert seen == ["two", "one", "three"], seen
+        assert s.active, "that was not the command key alone"
+        press(s, "Alt", "Tab"); assert name() == "one"
+        press(s, "Super", "h"); assert s.active == 0
+        press(s, "Super", "Tab"); assert name() == "one", "from the home screen, the last one"
+        press(s, "Super", "w"); s.wait(lambda: len(s.apps) == 2 and s.active == 0, "the app to close")
+
+
+def test_copied_text_outlives_its_app():
+    with Session() as s:
+        paste = lambda: subprocess.run(["timeout", "3", "wl-paste", "-n"], env=s.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+        long = ("Zwölf Boxkämpfer. " * 20000).encode()
+        for text in b"short", long:
+            open(f"{s.dir}/text", "wb").write(text)
+            p = s.run("sh", "-c", f"exec wl-copy --foreground < {s.dir}/text"); s.pump(0.5)
+            assert paste() == text, "from the app itself"
+            p.kill(); p.wait(); s.pump(0.3)
+            assert paste() == text and paste() == text, "after its end"
+        # Nothing old comes back once the clipboard was emptied, or for something that isn't text.
+        subprocess.run(["wl-copy", "--clear"], env=s.env, check=True); s.pump(0.3); assert paste() == b""
+        s.run("wl-copy", "one"); s.pump(0.4)
+        p = s.run("wl-copy", "--foreground", "-t", "image/png", "two"); s.pump(0.4); p.kill(); p.wait(); s.pump(0.3)
+        assert paste() == b""
+
+
 run_all([v for k, v in list(globals().items()) if k.startswith("test_")])

@@ -1,9 +1,14 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  * Touch, keyboard and pointer input, edge gestures, and text field focus. */
 #include "server.h"
+#include "shortcut.h"
+#include <libinput.h>
 #include <linux/input-event-codes.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <wlr/backend/libinput.h>
 #include <wlr/backend/session.h>
 #include <wlr/interfaces/wlr_keyboard.h>
 #include <wlr/types/wlr_compositor.h>
@@ -23,6 +28,9 @@ struct device {
 	struct wlr_input_device *device;
 	struct wlr_keyboard *keyboard;
 	bool is_virtual;
+	bool letters;       /* a real keyboard to write with */
+	bool command_alone; /* the command key went down, and nothing after it */
+	uint8_t taken[96];  /* bit by key code: keys that went down without an app hearing of it */
 	struct wl_listener key, modifiers, destroy;
 };
 
@@ -32,12 +40,6 @@ struct touch {
 	int32_t id;
 	double dx, dy, x0, y0;
 	bool tap; /* so far, in the surface with the keyboard focus */
-};
-
-struct text_input {
-	struct server *server;
-	struct wlr_text_input_v3 *input;
-	struct wl_listener enable, commit, disable, destroy;
 };
 
 /* ---- focus ---- */
@@ -52,6 +54,14 @@ static struct wlr_surface *surface_at(struct server *s, double x, double y, doub
 	return surface ? surface->surface : NULL;
 }
 
+/* What apps are told is held: not the command key, which is the system's. */
+static struct wlr_keyboard_modifiers modifiers_for_apps(const struct wlr_keyboard *keyboard) {
+	struct wlr_keyboard_modifiers m = keyboard->modifiers;
+	m.depressed &= ~(uint32_t)MOD_LOGO;
+	m.latched &= ~(uint32_t)MOD_LOGO;
+	return m;
+}
+
 void input_focus(struct server *s, struct wlr_surface *surface) {
 	if (surface == s->seat->keyboard_state.focused_surface) {
 		return;
@@ -61,117 +71,11 @@ void input_focus(struct server *s, struct wlr_surface *surface) {
 		return;
 	}
 	struct wlr_keyboard *k = wlr_seat_get_keyboard(s->seat);
-	wlr_seat_keyboard_notify_enter(s->seat, surface, k ? k->keycodes : NULL,
-		k ? k->num_keycodes : 0, k ? &k->modifiers : NULL);
-}
-
-/* Qt enables text input for every window it enters, and never disables it when a field loses the
- * focus. A real field also describes itself, and its cursor has a size. */
-static bool in_text_field(const struct wlr_text_input_v3 *input) {
-	const struct wlr_text_input_v3_state *state = &input->current;
-	return input->focused_surface && input->current_enabled && state->features &&
-		(!(state->features & WLR_TEXT_INPUT_V3_FEATURE_CURSOR_RECTANGLE) ||
-			state->cursor_rectangle.height > 0);
-}
-
-static void update_typing(struct server *s) {
-	bool typing = false;
-	struct wlr_text_input_v3 *input;
-	wl_list_for_each(input, &s->text_inputs->text_inputs, link) {
-		typing |= in_text_field(input);
+	struct wlr_keyboard_modifiers m = {0};
+	if (k) {
+		m = modifiers_for_apps(k);
 	}
-	if (typing != s->typing) {
-		s->typing = typing;
-		ipc_event(s, "typing", typing ? "on" : "off");
-	}
-}
-
-/* A tap beside or in the field that has the focus: whoever put the keyboard away may want it back. Not at once,
- * for the tap may have been on something that ends the typing. */
-static int tapped_while_typing(void *data) {
-	struct server *s = data;
-	if (s->typing) {
-		ipc_event(s, "typing", "on");
-	}
-	return 0;
-}
-
-/* Text fields follow the keyboard focus. */
-static void on_keyboard_focus(struct wl_listener *listener, void *data) {
-	struct server *s = wl_container_of(listener, s, keyboard_focus);
-	struct wlr_seat_keyboard_focus_change_event *event = data;
-	struct wlr_surface *surface = event->new_surface;
-	struct wlr_text_input_v3 *input;
-	wl_list_for_each(input, &s->text_inputs->text_inputs, link) {
-		if (input->focused_surface && input->focused_surface != surface) {
-			wlr_text_input_v3_send_leave(input);
-		}
-		if (surface && !input->focused_surface && wl_resource_get_client(input->resource) ==
-				wl_resource_get_client(surface->resource)) {
-			wlr_text_input_v3_send_enter(input, surface);
-		}
-	}
-	update_typing(s);
-}
-
-static void text_input_enable(struct wl_listener *listener, void *data) {
-	struct text_input *t = wl_container_of(listener, t, enable);
-	(void)data;
-	update_typing(t->server);
-}
-
-static void text_input_commit(struct wl_listener *listener, void *data) {
-	struct text_input *t = wl_container_of(listener, t, commit);
-	(void)data;
-	update_typing(t->server);
-}
-
-static void text_input_disable(struct wl_listener *listener, void *data) {
-	struct text_input *t = wl_container_of(listener, t, disable);
-	(void)data;
-	update_typing(t->server);
-}
-
-static int text_input_gone(void *data) {
-	update_typing(data);
-	return 0;
-}
-
-static void text_input_destroy(struct wl_listener *listener, void *data) {
-	struct text_input *t = wl_container_of(listener, t, destroy);
-	(void)data;
-	wl_list_remove(&t->enable.link);
-	wl_list_remove(&t->commit.link);
-	wl_list_remove(&t->disable.link);
-	wl_list_remove(&t->destroy.link);
-	/* It is still in the list now; look again once it is gone. */
-	wl_event_loop_add_idle(wl_display_get_event_loop(t->server->display),
-		(wl_event_loop_idle_func_t)(void (*)(void))text_input_gone, t->server);
-	free(t);
-}
-
-static void new_text_input(struct wl_listener *listener, void *data) {
-	struct server *s = wl_container_of(listener, s, new_text_input);
-	struct wlr_text_input_v3 *input = data;
-	struct text_input *t = calloc(1, sizeof(*t));
-	if (!t) {
-		return;
-	}
-	t->server = s;
-	t->input = input;
-	t->enable.notify = text_input_enable;
-	wl_signal_add(&input->events.enable, &t->enable);
-	t->commit.notify = text_input_commit;
-	wl_signal_add(&input->events.commit, &t->commit);
-	t->disable.notify = text_input_disable;
-	wl_signal_add(&input->events.disable, &t->disable);
-	t->destroy.notify = text_input_destroy;
-	wl_signal_add(&input->events.destroy, &t->destroy);
-	struct wlr_surface *surface = s->seat->keyboard_state.focused_surface;
-	if (surface && wl_resource_get_client(input->resource) ==
-			wl_resource_get_client(surface->resource)) {
-		wlr_text_input_v3_send_enter(input, surface);
-	}
+	wlr_seat_keyboard_notify_enter(s->seat, surface, k ? k->keycodes : NULL, k ? k->num_keycodes : 0, k ? &m : NULL);
 }
 
 /* ---- gestures ---- */
@@ -413,36 +317,76 @@ static void on_touch_frame(struct wl_listener *listener, void *data) {
 
 /* ---- keyboards ---- */
 
-static bool system_key(struct server *s, xkb_keysym_t sym, bool pressed) {
-	const char *name = NULL;
-	switch (sym) {
-	case XKB_KEY_XF86PowerOff: name = "power"; break;
-	case XKB_KEY_XF86AudioRaiseVolume: name = "volume-up"; break;
-	case XKB_KEY_XF86AudioLowerVolume: name = "volume-down"; break;
-	case XKB_KEY_XF86AudioMute: name = "mute"; break;
-	case XKB_KEY_XF86AudioPlay:
-	case XKB_KEY_XF86AudioPause: name = "play-pause"; break;
-	case XKB_KEY_XF86AudioNext: name = "next"; break;
-	case XKB_KEY_XF86AudioPrev: name = "previous"; break;
-	case XKB_KEY_XF86HomePage:
-	case XKB_KEY_Super_L:
-		if (pressed) {
-			input_action(s, ACTION_HOME);
+/* The app in front, or the ones behind it, most recently used first. While the command key stays down the next Tab
+ * goes further back: the oldest one is always the one not seen yet. */
+static void switch_app(struct server *s, bool backwards) {
+	struct app *app, *next = NULL;
+	int at = 0;
+	wl_list_for_each(app, &s->apps, link) {
+		if (!app->mapped || app->toplevel->parent || app == s->active) {
+			continue;
 		}
-		return true;
-	default:
-		if (sym >= XKB_KEY_XF86Switch_VT_1 && sym <= XKB_KEY_XF86Switch_VT_12) {
-			if (pressed && s->session && !s->locked) { /* someone may be logged in there */
-				wlr_session_change_vt(s->session, sym - XKB_KEY_XF86Switch_VT_1 + 1);
-			}
-			return true;
+		if (at++ > s->switched && !backwards) {
+			break;
 		}
-		return false;
+		next = app;
 	}
-	if (pressed) {
-		ipc_event(s, "key", name);
+	if (next) {
+		s->switched++;
+		app_show(s, next);
 	}
-	return true;
+}
+
+static void run_shortcut(struct server *s, struct device *d, const struct shortcut *shortcut, uint32_t code, uint32_t t) {
+	bool media = shortcut->kind == SHORTCUT_EVENT && (strncmp(shortcut->name, "volume", 6) == 0 || strcmp(shortcut->name, "mute") == 0 ||
+		strcmp(shortcut->name, "power") == 0 || strcmp(shortcut->name, "play-pause") == 0 || strcmp(shortcut->name, "next") == 0 ||
+		strcmp(shortcut->name, "previous") == 0 || strncmp(shortcut->name, "brightness", 10) == 0);
+	if (s->locked && !media && shortcut->kind != SHORTCUT_KEY) {
+		return; /* someone may be logged in on another console, too */
+	}
+	switch (shortcut->kind) {
+	case SHORTCUT_NONE:
+	case SHORTCUT_IGNORE:
+		break;
+	case SHORTCUT_HOME: input_action(s, ACTION_HOME); break;
+	case SHORTCUT_BACK: input_action(s, ACTION_BACK); break;
+	case SHORTCUT_OVERVIEW: input_action(s, ACTION_OVERVIEW); break;
+	case SHORTCUT_NEXT_APP: switch_app(s, false); break;
+	case SHORTCUT_PREVIOUS_APP: switch_app(s, true); break;
+	case SHORTCUT_CLOSE:
+		if (s->active && !s->layer_focus) {
+			wlr_xdg_toplevel_send_close(app_dialog(s->active)->toplevel);
+		}
+		break;
+	case SHORTCUT_CONSOLE:
+		if (s->session) {
+			wlr_session_change_vt(s->session, shortcut->number);
+		}
+		break;
+	case SHORTCUT_EVENT: ipc_event(s, "key", shortcut->name); break;
+	case SHORTCUT_KEY: {
+		struct wlr_keyboard_modifiers m = modifiers_for_apps(d->keyboard);
+		uint32_t key = shortcut->key ? shortcut->key : code;
+		m.depressed = shortcut->modifiers;
+		wlr_seat_set_keyboard(s->seat, d->keyboard);
+		wlr_seat_keyboard_notify_modifiers(s->seat, &m);
+		wlr_seat_keyboard_notify_key(s->seat, t, key, WL_KEYBOARD_KEY_STATE_PRESSED);
+		wlr_seat_keyboard_notify_key(s->seat, t, key, WL_KEYBOARD_KEY_STATE_RELEASED);
+		m = modifiers_for_apps(d->keyboard);
+		wlr_seat_keyboard_notify_modifiers(s->seat, &m);
+		break;
+	}
+	}
+}
+
+/* On the home screen no surface has the keyboard. Whoever types there is looking for an app. */
+static void typed_at_home(struct server *s, struct device *d, uint32_t code, uint32_t modifiers) {
+	char text[8];
+	int n = xkb_state_key_get_utf8(d->keyboard->xkb_state, code + 8, text, sizeof(text));
+	if (!s->locked && !s->active && !s->layer_focus && !(modifiers & (MOD_CTRL | MOD_ALT | MOD_LOGO)) &&
+			n > 0 && n < (int)sizeof(text) && (unsigned char)text[0] > ' ' && text[0] != 0x7f) {
+		ipc_text(s, "text", text);
+	}
 }
 
 static void on_key(struct wl_listener *listener, void *data) {
@@ -450,30 +394,78 @@ static void on_key(struct wl_listener *listener, void *data) {
 	struct server *s = d->server;
 	struct wlr_keyboard_key_event *event = data;
 	bool pressed = event->state == WL_KEYBOARD_KEY_STATE_PRESSED;
-	const xkb_keysym_t *syms;
-	int n = d->keyboard->xkb_state
-		? xkb_state_key_get_syms(d->keyboard->xkb_state, event->keycode + 8, &syms) : 0;
-	bool power = n > 0 && syms[0] == XKB_KEY_XF86PowerOff;
-	/* The buttons on headphones: no reason to light the screen. */
-	bool media = n > 0 && (syms[0] == XKB_KEY_XF86AudioPlay || syms[0] == XKB_KEY_XF86AudioPause ||
-		syms[0] == XKB_KEY_XF86AudioNext || syms[0] == XKB_KEY_XF86AudioPrev);
-	if (!d->is_virtual && !power && !media && activity(s)) {
-		return; /* only woke the screen; the power key's meaning is the shell's choice */
+	uint32_t code = event->keycode;
+	if (d->is_virtual || code >= sizeof(d->taken) * 8 || !d->keyboard->xkb_state) {
+		wlr_seat_set_keyboard(s->seat, d->keyboard);
+		wlr_seat_keyboard_notify_key(s->seat, event->time_msec, code, event->state);
+		return;
 	}
-	for (int i = 0; i < n && !d->is_virtual; i++) {
-		if (system_key(s, syms[i], pressed)) {
-			return;
+	const xkb_keysym_t *syms;
+	int n = xkb_state_key_get_syms(d->keyboard->xkb_state, code + 8, &syms);
+	xkb_keysym_t sym = n > 0 ? syms[0] : XKB_KEY_NoSymbol;
+	bool command = sym == XKB_KEY_Super_L || sym == XKB_KEY_Super_R;
+	if (!pressed) {
+		if (command) {
+			s->switched = 0;
+			if (d->command_alone && !activity(s)) {
+				input_action(s, ACTION_HOME); /* pressed and let go with nothing in between */
+			}
+			d->command_alone = false;
+		} else if (sym == XKB_KEY_Alt_L || sym == XKB_KEY_Meta_L) {
+			s->switched = 0;
 		}
+		/* An app hears of a key's end only if it heard of its start. */
+		bool taken = d->taken[code / 8] & 1 << code % 8;
+		d->taken[code / 8] &= ~(1 << code % 8);
+		if (!taken) {
+			wlr_seat_set_keyboard(s->seat, d->keyboard);
+			wlr_seat_keyboard_notify_key(s->seat, event->time_msec, code, event->state);
+		}
+		return;
+	}
+	d->command_alone = false;
+	struct app *front = s->active && !s->layer_focus ? s->active : NULL;
+	bool terminal = front && front->toplevel->app_id && strcmp(front->toplevel->app_id, "foot") == 0;
+	uint32_t modifiers = wlr_keyboard_get_modifiers(d->keyboard);
+	struct shortcut shortcut = shortcut_find(sym, modifiers, terminal);
+	/* The buttons on headphones are no reason to light the screen, and what the power key means then is the shell's choice. */
+	bool dark = shortcut.kind == SHORTCUT_EVENT && (sym == XKB_KEY_XF86PowerOff || sym == XKB_KEY_XF86AudioPlay ||
+		sym == XKB_KEY_XF86AudioPause || sym == XKB_KEY_XF86AudioNext || sym == XKB_KEY_XF86AudioPrev);
+	bool woke = !dark && activity(s);
+	if (woke || command || shortcut.kind != SHORTCUT_NONE) {
+		d->taken[code / 8] |= 1 << code % 8;
+		d->command_alone = command && !woke;
+		if (!woke && !command) {
+			run_shortcut(s, d, &shortcut, code, event->time_msec);
+		}
+		return;
 	}
 	wlr_seat_set_keyboard(s->seat, d->keyboard);
-	wlr_seat_keyboard_notify_key(s->seat, event->time_msec, event->keycode, event->state);
+	wlr_seat_keyboard_notify_key(s->seat, event->time_msec, code, event->state);
+	if (!s->seat->keyboard_state.focused_surface) {
+		typed_at_home(s, d, code, modifiers);
+	}
 }
 
 static void on_modifiers(struct wl_listener *listener, void *data) {
 	struct device *d = wl_container_of(listener, d, modifiers);
 	(void)data;
+	struct wlr_keyboard_modifiers m = modifiers_for_apps(d->keyboard);
 	wlr_seat_set_keyboard(d->server->seat, d->keyboard);
-	wlr_seat_keyboard_notify_modifiers(d->server->seat, &d->keyboard->modifiers);
+	wlr_seat_keyboard_notify_modifiers(d->server->seat, &m);
+}
+
+/* Is there a keyboard to write with? Buttons on the case and on headphones are keyboards too, to Linux. */
+static void update_letters(struct server *s) {
+	bool letters = false;
+	struct device *d;
+	wl_list_for_each(d, &s->devices, link) {
+		letters |= d->letters;
+	}
+	if (letters != s->letters) {
+		s->letters = letters;
+		ipc_event(s, "keyboard", letters ? "on" : "off");
+	}
 }
 
 static void update_capabilities(struct server *s) {
@@ -486,6 +478,8 @@ static void update_capabilities(struct server *s) {
 	}
 	wlr_seat_set_capabilities(s->seat, caps);
 }
+
+static void add_device(struct server *s, struct wlr_input_device *device, bool is_virtual);
 
 static void on_device_destroy(struct wl_listener *listener, void *data) {
 	struct device *d = wl_container_of(listener, d, destroy);
@@ -502,18 +496,72 @@ static void on_device_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&d->link);
 	free(d);
 	update_capabilities(s);
+	update_letters(s);
 }
 
-static void set_keymap(struct wlr_keyboard *keyboard) {
-	/* Layout from the environment (XKB_DEFAULT_LAYOUT and friends). */
+/* The layout the user chose, or else the environment's (XKB_DEFAULT_LAYOUT and friends). */
+static struct xkb_keymap *make_keymap(const char *layout, const char *variant, const char *options) {
+	const struct xkb_rule_names names = {.layout = layout, .variant = variant, .options = options};
 	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 	struct xkb_keymap *keymap = context
-		? xkb_keymap_new_from_names(context, NULL, XKB_KEYMAP_COMPILE_NO_FLAGS) : NULL;
-	if (keymap) {
-		wlr_keyboard_set_keymap(keyboard, keymap);
-	}
-	xkb_keymap_unref(keymap);
+		? xkb_keymap_new_from_names(context, &names, XKB_KEYMAP_COMPILE_NO_FLAGS) : NULL;
 	xkb_context_unref(context);
+	return keymap;
+}
+
+static void set_keymap(struct server *s, struct wlr_keyboard *keyboard) {
+	if (!s->keymap) {
+		s->keymap = make_keymap(NULL, NULL, NULL);
+	}
+	if (s->keymap) {
+		wlr_keyboard_set_keymap(keyboard, s->keymap);
+	}
+}
+
+bool input_set_layout(struct server *s, const char *layout, const char *variant, const char *options) {
+	struct xkb_keymap *keymap = make_keymap(layout, variant, options);
+	if (!keymap) {
+		return false;
+	}
+	xkb_keymap_unref(s->keymap);
+	s->keymap = keymap;
+	struct device *d;
+	wl_list_for_each(d, &s->devices, link) {
+		if (d->keyboard && !d->is_virtual) {
+			set_keymap(s, d->keyboard);
+		}
+	}
+	return true;
+}
+
+/* ---- for tests: a keyboard that isn't there ---- */
+
+static struct wlr_keyboard *test_keyboard;
+
+bool input_test_keyboard(struct server *s, const char *what) {
+	static const struct wlr_keyboard_impl impl = {.name = "elios-test"};
+	int code, down;
+	if (strcmp(what, "on") == 0 && !test_keyboard) {
+		test_keyboard = calloc(1, sizeof(*test_keyboard));
+		if (test_keyboard) {
+			wlr_keyboard_init(test_keyboard, &impl, "elios-test");
+			add_device(s, &test_keyboard->base, false);
+		}
+		return test_keyboard;
+	}
+	if (strcmp(what, "off") == 0 && test_keyboard) {
+		wlr_keyboard_finish(test_keyboard);
+		free(test_keyboard);
+		test_keyboard = NULL;
+		return true;
+	}
+	if (!test_keyboard || sscanf(what, "%d %d", &code, &down) != 2) {
+		return false;
+	}
+	struct wlr_keyboard_key_event event = {.time_msec = now_ms(), .keycode = code, .update_state = true,
+		.state = down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED};
+	wlr_keyboard_notify_key(test_keyboard, &event);
+	return true;
 }
 
 static void add_device(struct server *s, struct wlr_input_device *device, bool is_virtual) {
@@ -530,7 +578,10 @@ static void add_device(struct server *s, struct wlr_input_device *device, bool i
 	if (device->type == WLR_INPUT_DEVICE_KEYBOARD) {
 		d->keyboard = wlr_keyboard_from_input_device(device);
 		if (!is_virtual) {
-			set_keymap(d->keyboard);
+			set_keymap(s, d->keyboard);
+			struct libinput_device *real = wlr_input_device_is_libinput(device) ? wlr_libinput_get_device_handle(device) : NULL;
+			d->letters = real ? libinput_device_keyboard_has_key(real, KEY_Q) == 1 && libinput_device_keyboard_has_key(real, KEY_SPACE) == 1
+				: device->name && strcmp(device->name, "elios-test") == 0;
 			wlr_keyboard_set_repeat_info(d->keyboard, 25, 500);
 		}
 		d->key.notify = on_key;
@@ -541,6 +592,7 @@ static void add_device(struct server *s, struct wlr_input_device *device, bool i
 		wlr_cursor_attach_input_device(s->cursor, device);
 	}
 	update_capabilities(s);
+	update_letters(s);
 	input_map_devices(s);
 }
 
@@ -647,6 +699,9 @@ static void on_request_cursor(struct wl_listener *listener, void *data) {
 static void on_request_selection(struct wl_listener *listener, void *data) {
 	struct server *s = wl_container_of(listener, s, request_selection);
 	struct wlr_seat_request_set_selection_event *event = data;
+	if (!event->source) {
+		clipboard_forget(); /* emptied on purpose, by a password manager for instance */
+	}
 	wlr_seat_set_selection(s->seat, event->source, event->serial);
 }
 
@@ -666,20 +721,18 @@ void input_init(struct server *s) {
 	wlr_cursor_attach_output_layout(s->cursor, s->layout);
 	s->cursors = wlr_xcursor_manager_create(NULL, 24);
 	s->seat = wlr_seat_create(s->display, "seat0");
-	s->text_inputs = wlr_text_input_manager_v3_create(s->display);
+	typing_init(s);
+	clipboard_init(s);
 	wlr_keyboard_init(&s->keys, &keys, "elios-keys");
-	set_keymap(&s->keys);
+	set_keymap(s, &s->keys);
 	wlr_seat_set_keyboard(s->seat, &s->keys);
 	update_capabilities(s);
 #define LISTEN(signal, field, handler) \
 	s->field.notify = handler; \
 	wl_signal_add(&(signal), &s->field)
 	LISTEN(s->backend->events.new_input, new_input, new_input);
-	s->typing_timer = wl_event_loop_add_timer(wl_display_get_event_loop(s->display), tapped_while_typing, s);
 	LISTEN(wlr_virtual_keyboard_manager_v1_create(s->display)->events.new_virtual_keyboard,
 		new_virtual_keyboard, new_virtual_keyboard);
-	LISTEN(s->text_inputs->events.new_text_input, new_text_input, new_text_input);
-	LISTEN(s->seat->keyboard_state.events.focus_change, keyboard_focus, on_keyboard_focus);
 	LISTEN(s->seat->events.request_set_cursor, request_cursor, on_request_cursor);
 	LISTEN(s->seat->events.request_set_selection, request_selection, on_request_selection);
 	LISTEN(s->seat->events.request_set_primary_selection, request_primary, on_request_primary);
