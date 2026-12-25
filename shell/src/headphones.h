@@ -38,11 +38,13 @@ private:
     void applyVolume();
     void readVolume();
     void judge(double volume);
+    bool isFresh() const; // just connected
+    bool isLoud(double volume) const;
     double target() const;
     bool m_wanted = false, m_connected = false, m_again = false;
     int m_tries = 0, m_delay = 1000;
     QProcess m_server, m_control;
     int m_steady = 0, m_corrections = 0;
     QTimer m_restart, m_retry, m_check, m_limit;
-    QElapsedTimer m_since; // the connection, or the server's start
+    QElapsedTimer m_since; // the connection, the server's start, or the switch to them
 };

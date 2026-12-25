@@ -245,6 +245,11 @@ def test_headphones_with_a_slow_sound_server():
         s.wait(lambda: not os.path.exists(hang), "the first command"); s.pump(22)
         assert not os.path.exists(route); os.remove(busy)
         s.wait(lambda: os.path.exists(route), "the switch to them, however late", 12)
+        # Only now do they announce their own volume. That is no wish of the user's, even long after the connection.
+        volume = lambda: float(s.read(f"{s.home}/device-volume")); s.pump(0.3); write(f"{s.home}/device-volume", "0.62")
+        subprocess.run(["gdbus", "call", "--system", "-d", "org.bluez", "-o", "/org/bluez/hci0/dev_2/fd0", "-m", "org.freedesktop.DBus.Properties.Set",
+                        "org.bluez.MediaTransport1", "Volume", "<uint16 79>"], env=s.env, check=True, stdout=subprocess.DEVNULL)
+        s.pump(2.5); assert volume() == 0.4 and "headphoneVolume" not in open(f"{s.home}/.config/elios/settings.conf").read(), volume()
 
 
 def test_power_menu_asks_first():

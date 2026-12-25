@@ -486,7 +486,8 @@ def headphones():
     picture("headphones-connected")
     sound = "export XDG_RUNTIME_DIR=/run/user/1000 PIPEWIRE_RUNTIME_DIR=/run/user/1000/elios-sound; "
     for _ in range(5):  # their own volume, full, may come late
-        assert "Volume: 0.40" in ssh(sound + "wpctl get-volume @DEFAULT_AUDIO_SINK@"), "not quiet at first"
+        said = ssh(sound + "wpctl get-volume @DEFAULT_AUDIO_SINK@")
+        assert "Volume: 0.40" in said, f"not quiet at first: {said[-300:]!r}; {heard()[-4:]}"
         time.sleep(1)
     ssh("""python3 -c 'import wave, math, array
 w = wave.open("/tmp/tone.wav", "wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(48000)

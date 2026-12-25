@@ -551,3 +551,11 @@ Both the user's wish.
   On by default, since the pond is wanted either way; Settings, Screen lock switches it off. Not after a start: the home screen comes up as before.
 - **It must never become a way around a PIN.** So the compositor, not the shell, decides: `open` works only for what was locked without a PIN, and only if there still is none,
   looked up at that moment. A PIN file that disappears opens nothing. `test_a_cover_is_no_way_around_a_pin`.
+
+### D66. Headphones on a slow iPad
+In a rehearsal the headphones step failed once with "not quiet at first". **It could not be repeated**: 15 fresh machines, five at a time under load, all passed, and in the ten
+whose volume was recorded it was 40 % for two to four seconds before any app could play. The step didn't keep the value it had read; now it does. Looked at because of it:
+
+- **Fault found and fixed**: "just connected" was counted from the connection. If the sound server needed longer than 5 s, the headphones' own volume, coming after that, was taken
+  for the user's wish and saved. It counts from the switch to them now. `test_headphones_with_a_slow_sound_server` failed with the old code (0.62 instead of 0.40).
+- If headphones announce a volume that is too loud, it is set right at once; before, EliOS waited 200 ms and asked the sound server first.

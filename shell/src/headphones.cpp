@@ -164,8 +164,13 @@ void Headphones::applyVolume()
 
 void Headphones::transportChanged(const QString &interface, const QVariantMap &values, const QStringList &)
 {
+    if (interface != "org.bluez.MediaTransport1" || !values.contains("Volume") || !m_connected)
+        return;
+    // Too loud: at once, without asking the sound server first. This is what their wearer hears meanwhile.
+    if (m_control.state() == QProcess::NotRunning && isLoud(values["Volume"].toUInt() / 127.0) && ++m_corrections <= 30)
+        applyVolume();
     // Our own changes come back this way as well; those are the same by then.
-    if (interface == "org.bluez.MediaTransport1" && values.contains("Volume") && m_connected)
+    else
         m_check.start(m_check.isActive() ? qMax(200, m_check.remainingTime()) : 200);
 }
 
@@ -182,12 +187,17 @@ void Headphones::readVolume()
 // Headphones announce a volume of their own when they connect, often the full one, and that may come
 // after ours. So nothing is played to them until they have stayed quiet for a second. Later, a small
 // change is a button on them; a leap upwards is not.
+bool Headphones::isFresh() const { return m_since.isValid() && m_since.elapsed() < 5000; }
+
+bool Headphones::isLoud(double volume) const
+{
+    // Some round it to one of sixteen steps.
+    return volume > target() + (!routed() || isFresh() || target() == 0 ? 0.07 : 0.3);
+}
+
 void Headphones::judge(double volume)
 {
-    const bool fresh = m_since.isValid() && m_since.elapsed() < 5000;
-    // Some round it to one of sixteen steps.
-    const bool loud = volume > target() + (!routed() || fresh || target() == 0 ? 0.07 : 0.3);
-    if (loud) {
+    if (isLoud(volume)) {
         if (++m_corrections <= 30)
             applyVolume();
         else
@@ -197,11 +207,12 @@ void Headphones::judge(double volume)
             m_check.start(400);
         } else {
             setRoute(true);
+            m_since.start(); // however long it took until here
             m_tries = 0;
             m_delay = 1000;
             m_check.start(1000);
         }
-    } else if (!fresh && target() > 0 && qAbs(volume - target()) > 0.015) {
+    } else if (!isFresh() && target() > 0 && qAbs(volume - target()) > 0.015) {
         Config::shared()->set("headphoneVolume", volume);
     }
 }
