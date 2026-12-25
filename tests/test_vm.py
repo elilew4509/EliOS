@@ -605,6 +605,9 @@ chosen = [t for part, tests in PARTS.items() for t in tests if not sys.argv[1:] 
 assert chosen, "no such test"
 chosen.sort(key=lambda t: t is switch_off_by_touch)  # the last one
 failed = 0
+# "Ready" means that the compositor runs. On a busy PC the shell needs longer to draw: until then the screen has one colour.
+wait(lambda: (lambda w, h, p: len({p[i:i + 3] for i in range(0, len(p), 3 * 997)}) > 3)(*vm.shot()), "the home screen", 90)
+time.sleep(2)
 for test in chosen:
     start = time.time()
     try:

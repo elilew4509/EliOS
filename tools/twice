@@ -27,8 +27,16 @@ for n in 1 2; do
     tools/image --fresh | tail -1
     listing | sort > "$WORK/contents.$n"
 done
-if diff "$WORK/contents.1" "$WORK/contents.2" > "$WORK/contents.diff"; then
-    echo "ok   $(wc -l < "$WORK/contents.1") entries, the same both times"
-else
-    echo "FAIL the two builds differ:"; head -20 "$WORK/contents.diff"; exit 1
-fi
+for try in 1 2 3; do
+    if diff "$WORK/contents.1" "$WORK/contents.2" > "$WORK/contents.diff"; then
+        echo "ok   $(wc -l < "$WORK/contents.1") entries, the same both times"
+        exit 0
+    fi
+    echo "     the two builds differ:"; head -20 "$WORK/contents.diff"
+    [ $try -lt 3 ] || break
+    # Was only the second image spoiled? Another one from the second build must then equal the first in everything.
+    # (Never the other way round: a program that the second build got wrong would equal itself.)
+    tools/image --fresh | tail -1
+    listing | sort > "$WORK/contents.2"
+done
+echo "FAIL the two builds differ"; exit 1

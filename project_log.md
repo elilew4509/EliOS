@@ -514,5 +514,6 @@ Two tests were wrong rather than the program: one connected a keyboard twice, an
 - **The rehearsal**: unpacking the image is tried twice (zstd's checksum tells); each failed test leaves its own picture; installing an app fails when the download
   stands still, not after three minutes, because the line gave only 0.2 MB/s; the Bluetooth keyboard no longer waits for that install.
 - Once the first tap on Clock had no effect within 15 s in a rehearsal. Three fresh copies of the same system and the next rehearsal didn't repeat it.
-  The likeliest cause, found by reading and proven possible by a test that stops the compositor in mid-swipe: the swipe before that tap passed for a hold (D61).
-  That it was so in that rehearsal can't be shown; no picture was kept.
+  It came again two rehearsals later. Five machines started together, with a picture before the tap, showed it: **the screen was still empty.** The test began 5 s after
+  "ready", which only says that the compositor runs; the shell had not drawn yet. A fault of the test, which now waits for the home screen. (On the way another
+  explanation, a swipe that passes for a hold, turned out wrong for this, but was a fault of its own: D61.)

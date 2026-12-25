@@ -329,7 +329,7 @@ int main(int argc, char *argv[]) {
 	s->scene = wlr_scene_create();
 	s->scene_layout = wlr_scene_attach_output_layout(s->scene, s->layout);
 	/* Bottom to top. The home screen is a surface in the shell's "bottom" layer. */
-	s->backdrop = wlr_scene_rect_create(&s->scene->tree, 0, 0, (float[]){0.07f, 0.08f, 0.10f, 1});
+	s->backdrop = wlr_scene_rect_create(&s->scene->tree, 0, 0, (float[]){2 / 255.f, 8 / 255.f, 4 / 255.f, 1} /* the dark tube, until the shell draws */);
 	s->layers[0] = wlr_scene_tree_create(&s->scene->tree);
 	s->layers[1] = wlr_scene_tree_create(&s->scene->tree);
 	s->app_tree = wlr_scene_tree_create(&s->scene->tree);
