@@ -113,8 +113,11 @@ void Audio::open()
     snd_mixer_poll_descriptors(m_mixer, fds.data(), count);
     for (const pollfd &fd : std::as_const(fds)) {
         auto *n = new QSocketNotifier(fd.fd, QSocketNotifier::Read, this);
-        connect(n, &QSocketNotifier::activated, this, [this] {
-            snd_mixer_handle_events(m_mixer);
+        connect(n, &QSocketNotifier::activated, this, [this, n] {
+            if (snd_mixer_handle_events(m_mixer) < 0) { // the card is gone, and would say so for ever
+                n->setEnabled(false);
+                return;
+            }
             read();
         });
     }

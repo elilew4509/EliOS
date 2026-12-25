@@ -674,7 +674,7 @@ CODES = {c: i for first, row in ((2, "1234567890-="), (16, "qwertyuiop"), (30, "
 def real(s, *names):
     """Keys of a real keyboard, all but the last held."""
     if not getattr(s, "real", False):
-        s.ok("keyboard on"); s.real = True; s.pump(0.1)
+        s.send("keyboard on"); s.real = True; s.pump(0.1)  # refused if it is there already
     for n in names:
         s.send(f"keyboard {CODES[n]} 1")
     for n in reversed(names):

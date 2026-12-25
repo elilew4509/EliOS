@@ -399,7 +399,8 @@ def bluetooth_keyboard():
     time.sleep(2)
     picture("keyboard-connected")
     # From here on nothing is touched. The home screen by the Cmd key alone, Notes by its name, a note, saved by itself.
-    do("key cmd"); time.sleep(1); do("text notes"); time.sleep(2); picture("keyboard-search"); do("key enter"); time.sleep(4)
+    do("key cmd"); time.sleep(1); do("text notes"); time.sleep(2); picture("keyboard-search"); do("key enter")
+    wait(lambda: ssh("pgrep -f elios-notes"), "Notes"); time.sleep(5)
     do("key cmd+n"); time.sleep(1.5); do("text Beans from the keyboard, 3 rows.")
     wait(lambda: "Beans from the keyboard, 3 rows." in note(), f"the note; {note()!r}", 20)
     picture("keyboard-note")

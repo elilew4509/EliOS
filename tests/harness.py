@@ -15,7 +15,7 @@ class Session:
         cmd = [f"{BUILD}/compositor/elios-compositor", "--size", size, "--transform", transform, "--scale", scale, *options]
         if shell:
             cmd += ["--shell", shell]
-        self.log = open(f"{self.dir}/log", "w+")
+        self.log = open(f"{self.dir}/log", "w+", errors="replace")
         self.children = []
         self.proc = subprocess.Popen(cmd, env=self.env, stdout=self.log, stderr=self.log)
         path = self.wait(lambda: next((f"{self.dir}/{f}" for f in os.listdir(self.dir) if f.startswith("elios-wayland") and f.endswith(".sock")), None), "socket")
@@ -83,7 +83,12 @@ class Session:
         raise AssertionError(f"timed out waiting for {name}; apps={getattr(self, 'apps', None)} events={getattr(self, 'events', None)}")
 
     def send(self, line):
-        self.sock.sendall(line.encode() + b"\n")
+        data = line.encode() + b"\n"
+        while data:
+            try:
+                data = data[self.sock.send(data):]
+            except BlockingIOError:
+                self.pump(0.005)
 
     def ok(self, line):
         """Send a command that must succeed."""

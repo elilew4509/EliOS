@@ -30,57 +30,84 @@ struct client {
 	bool awake;   /* it wants the screen to stay on, until it says otherwise or goes */
 	bool blanker; /* it switched the screen off, so its end switches it on */
 	bool words;   /* it wants to know what stands before the cursor */
+	bool gone;    /* nothing more is said to it; on_client() frees it */
 };
 
+/* Only from on_client(), when nothing else can still be looking at it. */
 static void client_close(struct client *c) {
+	c->gone = true;
+	wl_list_remove(&c->link);
+	wl_event_source_remove(c->source);
+	close(c->fd);
 	if (c->blanker) {
 		set_blank(c->server, false);
 	}
-	wl_event_source_remove(c->source);
-	close(c->fd);
-	wl_list_remove(&c->link);
 	free(c->out);
 	free(c);
 }
 
-/* False if the client had to be dropped. Never blocks: a hung shell must not stop the screen. */
-static bool client_send(struct client *c, const char *data, size_t len) {
+/* Its own command may be what is being answered, so it is not freed here: the closed socket calls on_client(). */
+static void client_drop(struct client *c) {
+	c->gone = true;
+	shutdown(c->fd, SHUT_RDWR);
+}
+
+/* Never blocks: a hung shell must not stop the screen. */
+static void client_send(struct client *c, const char *data, size_t len) {
+	if (c->gone) {
+		return;
+	}
 	if (c->out_len == 0) {
 		ssize_t n = send(c->fd, data, len, MSG_NOSIGNAL | MSG_DONTWAIT);
 		if (n < 0 && errno != EAGAIN && errno != EINTR) {
-			client_close(c);
-			return false;
+			client_drop(c);
+			return;
 		}
 		n = n < 0 ? 0 : n;
 		data += n;
 		len -= n;
 	}
 	if (len == 0) {
-		return true;
+		return;
 	}
 	char *out = c->out_len + len <= MAX_PENDING ? realloc(c->out, c->out_len + len) : NULL;
 	if (!out) {
-		client_close(c);
-		return false;
+		client_drop(c);
+		return;
 	}
 	memcpy(out + c->out_len, data, len);
 	c->out = out;
 	c->out_len += len;
 	wl_event_source_fd_update(c->source, WL_EVENT_READABLE | WL_EVENT_WRITABLE);
-	return true;
 }
 
 static void broadcast(struct server *s, const char *data, size_t len) {
-	struct client *c, *next;
-	wl_list_for_each_safe(c, next, &s->ipc_clients, link) {
+	struct client *c;
+	wl_list_for_each(c, &s->ipc_clients, link) {
 		client_send(c, data, len);
 	}
+}
+
+/* The length of the UTF-8 character at p, 0 if there is none: apps can call themselves anything. */
+static int character(const unsigned char *p) {
+	int n = *p < 0x80 ? 1 : *p >= 0xc2 && *p < 0xe0 ? 2 : *p >= 0xe0 && *p < 0xf0 ? 3 : *p >= 0xf0 && *p < 0xf5 ? 4 : 0;
+	for (int i = 1; i < n; i++) {
+		if ((p[i] & 0xc0) != 0x80) {
+			return 0;
+		}
+	}
+	bool wrong = (*p == 0xe0 && p[1] < 0xa0) || (*p == 0xed && p[1] > 0x9f) || (*p == 0xf0 && p[1] < 0x90) || (*p == 0xf4 && p[1] > 0x8f);
+	return wrong ? 0 : n;
 }
 
 static void put_string(FILE *f, const char *text) {
 	fputc('"', f);
 	for (const unsigned char *p = (const unsigned char *)(text ? text : ""); *p; p++) {
-		if (*p == '"' || *p == '\\') {
+		int n = character(p);
+		if (n != 1) {
+			fwrite(n ? (const char *)p : "?", 1, n ? n : 1, f);
+			p += n ? n - 1 : 0;
+		} else if (*p == '"' || *p == '\\') {
 			fprintf(f, "\\%c", *p);
 		} else if (*p < 0x20) {
 			fprintf(f, "\\u%04x", *p);
@@ -136,8 +163,8 @@ void ipc_words(struct server *s) {
 	put_string(f, s->words.before);
 	fputs("}\n", f);
 	fclose(f);
-	struct client *c, *next;
-	wl_list_for_each_safe(c, next, &s->ipc_clients, link) {
+	struct client *c;
+	wl_list_for_each(c, &s->ipc_clients, link) {
 		if (c->words) {
 			client_send(c, text, len);
 		}
@@ -223,18 +250,17 @@ static bool test_touch(struct server *s, char **save) {
 	return true;
 }
 
-/* False if the client is gone afterwards. */
-static bool run_command(struct client *c, char *line) {
+static void run_command(struct client *c, char *line) {
 	struct server *s = c->server;
 	char *save = NULL;
 	const char *command = strtok_r(line, " ", &save);
 	bool ok = false, on;
 	if (!command) {
-		return true;
+		return;
 	}
 	if (strcmp(command, "key") == 0 && s->test_input && save && *save) {
 		ipc_event(s, "key", save); /* for tests: a button on the case */
-		return true;
+		return;
 	}
 	if (strcmp(command, "unlock") == 0) {
 		ok = save && *save && unlock(s, save); /* no word after it: save is NULL */
@@ -301,10 +327,13 @@ static bool run_command(struct client *c, char *line) {
 				s->frames, s->frame_ms, s->frame_ms_max);
 			s->frames = 0;
 			s->frame_ms = s->frame_ms_max = 0;
-			return client_send(c, text, n);
+			client_send(c, text, n);
+			ok = true;
 		}
 	}
-	return ok || client_send(c, "{\"event\":\"error\"}\n", 18);
+	if (!ok) {
+		client_send(c, "{\"event\":\"error\"}\n", 18);
+	}
 }
 
 static int on_client(int fd, uint32_t mask, void *data) {
@@ -328,23 +357,22 @@ static int on_client(int fd, uint32_t mask, void *data) {
 		}
 		c->in_len += n > 0 ? n : 0;
 		char *end;
-		while ((end = memchr(c->in, '\n', c->in_len))) {
+		while ((end = memchr(c->in, '\n', c->in_len))) { /* also of one that has hung up: its last words count */
 			char line[sizeof(c->in)];
 			size_t len = end - c->in;
 			memcpy(line, c->in, len);
 			line[len] = 0;
 			c->in_len -= len + 1;
 			memmove(c->in, end + 1, c->in_len);
-			if (!run_command(c, line)) {
-				return 0;
-			}
+			explicit_bzero(c->in + c->in_len, len + 1); /* it may have been a PIN */
+			run_command(c, line);
 		}
 		if (c->in_len == sizeof(c->in)) {
 			client_close(c); /* no command is that long */
 			return 0;
 		}
 	}
-	if (mask & (WL_EVENT_HANGUP | WL_EVENT_ERROR)) {
+	if (c->gone || mask & (WL_EVENT_HANGUP | WL_EVENT_ERROR)) {
 		client_close(c);
 	}
 	return 0;
@@ -369,13 +397,13 @@ static int on_connect(int fd, uint32_t mask, void *data) {
 	size_t len;
 	char *text = apps_json(s, &len);
 	if (text) {
-		bool open = client_send(c, text, len);
+		client_send(c, text, len);
 		free(text);
-		if (open && s->letters) {
+		if (s->letters) {
 			static const char letters[] = "{\"event\":\"keyboard\",\"value\":\"on\"}\n";
-			open = client_send(c, letters, sizeof(letters) - 1);
+			client_send(c, letters, sizeof(letters) - 1);
 		}
-		if (open && s->locked) {
+		if (s->locked) {
 			static const char locked[] = "{\"event\":\"locked\",\"value\":\"on\"}\n";
 			client_send(c, locked, sizeof(locked) - 1);
 		}

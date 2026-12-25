@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The compositor on its own, with real apps (foot) and no shell."""
-import os, subprocess, sys, time
+import os, socket, subprocess, sys, time
 from harness import Session, pixel, run_all
 
 RED = ["-o", "colors-dark.background=ff0000", "-o", "colors-dark.foreground=ffffff"]
@@ -324,6 +324,24 @@ def test_copied_text_outlives_its_app():
         s.run("wl-copy", "one"); s.pump(0.4)
         p = s.run("wl-copy", "--foreground", "-t", "image/png", "two"); s.pump(0.4); p.kill(); p.wait(); s.pump(0.3)
         assert paste() == b""
+
+
+def test_a_client_that_hangs_up_at_once():
+    """Its command still runs, and tells everyone, it included, while its end of the socket is already closed."""
+    with Session() as s:
+        ids = [foot(s, n)["id"] for n in ("one", "two")]
+        for i in range(60):
+            c = socket.socket(socket.AF_UNIX); c.connect(s.env["ELIOS_SOCKET"]); s.pump(0.02); c.recv(65536)
+            c.sendall(f"show {ids[i % 2]}\nblank on\nblank off\nhome\nshow {ids[i % 2]}\n".encode()); c.close(); s.pump(0.01)
+        s.wait(lambda: s.active == ids[1], "its last words"); s.ok("home"); assert s.active == 0 and len(s.apps) == 2
+
+
+def test_a_name_that_is_no_text():
+    with Session() as s:
+        s.run("foot", "-c", "/dev/null", "--app-id", b"caf\xc3\xa9 \xff \xe2\x82 \xed\xa0\x80 \xc0\xaf \xf0\x9f\x8c\xb1!", "tail", "-f", "/dev/null")
+        s.wait(lambda: s.apps, "the app in spite of its name")
+        assert s.apps[0]["app_id"] == "caf\u00e9 ? ?? ??? ?? \U0001f331!", s.apps
+        s.ok(f"close {s.apps[0]['id']}"); s.wait(lambda: not s.apps, "its end")
 
 
 run_all([v for k, v in list(globals().items()) if k.startswith("test_")])

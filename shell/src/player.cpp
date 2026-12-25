@@ -450,6 +450,14 @@ void Player::run()
         std::unique_lock lock(m_mutex);
         if (m_load)
             continue;
+        // Nothing in it, though it could be opened. On repeat that would go round and round.
+        if (done == 0 && (++failed >= m_queue.size() || m_repeat == "one")) {
+            failed = 0;
+            lock.unlock();
+            sound.reset();
+            stop(tr("There is no sound in this file."));
+            continue;
+        }
         if (step(1, true)) {
             m_load = seamless = true; // what is still in the device plays on into the next
         } else {
