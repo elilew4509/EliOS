@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Build the image twice from nothing and compare every file, for a PC that can't be trusted (tools/ramtest).
-# Leaves the second one in out/. Then: tools/release --as-is
+# Build the image from nothing until two builds are equal in every file, for a PC that can't be trusted (tools/ramtest).
+# Leaves the last one in out/. Then: tools/release --as-is
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 cd "$ELIOS_TOP"
@@ -14,8 +14,39 @@ with tarfile.open(sys.argv[1]) as t:
         print(m.type.decode(), oct(m.mode), m.uid, m.gid, data, m.name)
 P
 }
-for n in 1 2; do
+same() { # does what is in out/ now, build $n, equal an earlier build in everything?
+    local before
+    listing | sort > "$WORK/contents.$n" && [ "$(wc -l < "$WORK/contents.$n")" -gt 1000 ] || return 1
+    for ((before = 1; before < n; before++)); do
+        if diff "$WORK/contents.$before" "$WORK/contents.$n" > "$WORK/contents.diff"; then
+            echo "ok   $(wc -l < "$WORK/contents.$n") entries, the same in builds $before and $n"
+            return 0
+        fi
+        echo "     builds $before and $n differ:"; head -6 "$WORK/contents.diff"
+    done
+    return 1
+}
+# What the kernel keeps of files may be spoiled as well, and would spoil every build in the same way. Read them from the disk again.
+forget() {
+    python3 -I - "$@" <<'P'
+import os, sys
+for top in sys.argv[1:]:
+    for folder, _, files in os.walk(top):
+        for name in files:
+            try:
+                f = os.open(os.path.join(folder, name), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            except OSError:
+                continue
+            os.posix_fadvise(f, 0, 0, os.POSIX_FADV_DONTNEED)
+            os.close(f)
+P
+}
+rm -f "$WORK"/contents.*
+# Two builds that are equal are right: the memory doesn't make the same mistake twice. As long as no two are, another one.
+for n in 1 2 3 4 5; do
     rm -rf "$WORK/build-arm64"
+    sync
+    forget "$WORK/devroot" "$WORK/sysroot" compositor shell system protocols tools
     # A compiler that crashes or never ends is this PC's fault, not the code's: go on from there. One that
     # quietly writes something wrong is what the comparison is for.
     for try in 1 2 3 4 5 6 7 8 9 10; do
@@ -25,18 +56,10 @@ for n in 1 2; do
         echo "     build $n: a compiler or generator crashed or hung, going on (try $try)"
     done
     tools/image --fresh | tail -1
-    listing | sort > "$WORK/contents.$n"
-done
-for try in 1 2 3; do
-    if diff "$WORK/contents.1" "$WORK/contents.2" > "$WORK/contents.diff"; then
-        echo "ok   $(wc -l < "$WORK/contents.1") entries, the same both times"
-        exit 0
-    fi
-    echo "     the two builds differ:"; head -20 "$WORK/contents.diff"
-    [ $try -lt 3 ] || break
-    # Was only the second image spoiled? Another one from the second build must then equal the first in everything.
-    # (Never the other way round: a program that the second build got wrong would equal itself.)
+    same && exit 0
+    [ $n -gt 1 ] || continue
+    # Was only the image spoiled, and not the programs in it?
     tools/image --fresh | tail -1
-    listing | sort > "$WORK/contents.2"
+    same && exit 0
 done
-echo "FAIL the two builds differ"; exit 1
+echo "FAIL five builds, no two of them equal"; exit 1

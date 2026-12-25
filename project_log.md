@@ -578,3 +578,8 @@ Decided by the user on 2026-12-25:
 - **Any colour**: Settings, Appearance has a slider for the color and one for its strength besides the seven. Only the sample follows the finger, the rest changes when it lets go,
   since on the A7 a new colour means drawing everything. `Theme.tube` makes a colour as light as it takes to be read on black (contrast above 7 to 1, tested over the whole slider).
   It reaches the terminal and apps from elsewhere as well.
+
+### D69. Builds until two are equal
+A release with the sliders of D68 was stopped by `tools/twice`: the two builds differed in `usr/bin/elios`, our own program, after seven compiler crashes. Nothing was packaged.
+The PC's memory seems to be getting worse. `tools/twice` now goes on, with up to five builds, until one equals an earlier one in every file, and reads compilers, headers and
+sources from the disk again before each: a file spoiled in the kernel's cache could have spoiled two builds in the same way.

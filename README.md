@@ -21,7 +21,7 @@ everything stays in this folder, under `.work/` and `out/`.
     tools/test vm        # test the whole system in it; switches it off at the end
 
     tools/ramtest        # is this PC's memory sound? Must say 0 errors before a release is used
-    tools/twice          # build the image twice from nothing and compare; then tools/release --as-is
+    tools/twice          # build the image from nothing until two builds are equal; then tools/release --as-is
     tools/packaged       # are the files from Alpine as Alpine packed them? tools/release asks this too
     tools/release        # out/release, for Orchard's installer; builds everything first. Needs Podman
     tools/test release   # rehearse the installation on a virtual disk, about 3 minutes
