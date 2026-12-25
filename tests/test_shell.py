@@ -466,6 +466,27 @@ def test_music():
         assert not [w for w in s.warnings() if ".qml" in w], s.warnings()
 
 
+def test_a_song_without_sound():
+    """It can be opened, but nothing is in it. On repeat that must not keep the processor busy."""
+    with ShellSession() as s:
+        Speaker(s); make_song(f"{s.home}/Music/empty.wav", 500, 1)
+        with open(f"{s.home}/Music/empty.wav", "r+b") as f:
+            data = f.read(); at = data.index(b"data"); f.seek(at + 4); f.write(bytes(4)); f.truncate(at + 8)
+        ready(s); s.start("elios-music", f"{s.home}/Music/empty.wav"); s.pump(1.5)
+        s.tap(400, 724); s.pump(0.8); s.tap(905, 354); s.tap(905, 354); s.tap(752, 354); s.pump(0.5)  # large; repeat this one; play
+        pid = s.pid("elios-music"); used = lambda: sum(int(x) for x in open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[11:13])
+        s.shot("test-music-empty"); before = used(); s.pump(2)
+        assert used() - before < 20, f"{used() - before} hundredths of a second in two"
+
+
+def test_pasting_into_the_terminal():
+    with ShellSession() as s:
+        ready(s); s.run("wl-copy", "echo Grüße"); s.pump(0.6)
+        s.start("foot", "-c", "/dev/null", "sh", "-c", f"cat > {s.home}/pasted"); s.pump(0.8); s.tap(400, 200); s.wait(lambda: keyboard_up(s), "the keyboard")
+        s.tap(4.5 * 1024 / 12, 768 - 350 + 35); s.pump(0.4); key(s, 1, 10.2); s.shot("test-terminal-paste")
+        s.wait(lambda: s.read(f"{s.home}/pasted") == "echo Grüße", f"the text; {s.read(f'{s.home}/pasted')!r}", 3)
+
+
 def test_music_from_files():
     with ShellSession(config="screenOffSeconds=600\nsleepSeconds=5\n") as s:
         speaker = Speaker(s)
