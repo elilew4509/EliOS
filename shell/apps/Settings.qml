@@ -11,6 +11,7 @@ AppWindow {
         { id: "wifi", name: qsTr("Wi-Fi"), glyph: "wifi-3" }, { id: "bluetooth", name: qsTr("Bluetooth"), glyph: "bluetooth" },
         { id: "display", name: qsTr("Display"), glyph: "sun" }, { id: "sound", name: qsTr("Sound"), glyph: "volume" },
         { id: "appearance", name: qsTr("Appearance"), glyph: "moon" }, { id: "time", name: qsTr("Date and time"), glyph: "clock" }, { id: "gestures", name: qsTr("Gestures"), glyph: "hand" },
+        { id: "keyboard", name: qsTr("Keyboard"), glyph: "keyboard" },
         { id: "lock", name: qsTr("Screen lock"), glyph: "lock" },
         { id: "apps", name: qsTr("Apps"), glyph: "grid" }, { id: "battery", name: qsTr("Battery"), glyph: "power" },
         { id: "about", name: qsTr("About"), glyph: "info" }]
@@ -31,7 +32,9 @@ AppWindow {
             onClicked: { root.page = modelData.id; root.showingPage = true; }
         }
     }
+    scrolls: sheet
     Flickable {
+        id: sheet
         visible: root.wide || root.showingPage
         x: root.wide ? 272 : 12; width: parent.width - x - 16; height: parent.height
         contentHeight: loader.height + 32; clip: true; boundsBehavior: Flickable.StopAtBounds

@@ -26,6 +26,12 @@ const QVariantMap &Config::defaults()
         {"sleepSeconds", 0},          // 0: never. Off until tested on our own iPad.
         {"showKeyboard", true},
         {"keyboardLayout", "qwerty"},
+        {"suggestions", "en"},          // words.h; "" for none
+        {"learnWords", true},
+        {"capitals", true},             // at the start of a sentence
+        {"hardwareLayout", "us -"},     // of real keyboards: XKB's layout and variant
+        {"capsLock", ""},               // or "ctrl:nocaps", "caps:escape": XKB options
+        {"keyboardAlways", false},      // the on-screen keyboard also beside a real one
         {"doNotDisturb", false},
         {"offlineApps", QStringList{}}, // apps without network
         {"openWith", QStringList{}},   // "type=app": the user's choice in Files

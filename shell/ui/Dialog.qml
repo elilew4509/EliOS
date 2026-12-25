@@ -8,6 +8,18 @@ Rectangle {
     signal dismissed()
     function open() { visible = true; }
     function close() { visible = false; }
+    // The keyboard belongs to the question while it is there: Esc takes it back, Tab goes round among its buttons.
+    property Item before: null
+    onVisibleChanged: {
+        if (visible) {
+            before = Window.activeFocusItem;
+            Qt.callLater(() => { if (visible && !scope.activeFocus) scope.forceActiveFocus(); });
+        } else if (before) {
+            if (scope.activeFocus || !Window.activeFocusItem)
+                before.forceActiveFocus();
+            before = null;
+        }
+    }
     visible: false
     anchors.fill: parent
     z: 10
@@ -22,11 +34,17 @@ Rectangle {
         color: Theme.surface
         Frame { twice: true; color: Theme.muted }
         MouseArea { anchors.fill: parent }
+        FocusScope {
+            id: scope
+            anchors.fill: parent
+            onActiveFocusChanged: if (!activeFocus && root.visible) Qt.callLater(() => { if (root.visible && !activeFocus && Window.active) forceActiveFocus(); })
+            Keys.onEscapePressed: { root.close(); root.dismissed(); }
         Column {
             id: column
             x: 22; y: 22; width: parent.width - 44
             spacing: 16
             Label { width: parent.width; text: root.title; size: Theme.title; font.weight: Font.Bold; wrapMode: Text.Wrap }
+        }
         }
     }
 }

@@ -12,7 +12,8 @@ Column {
         Toggle { visible: Bluetooth.available; checked: Bluetooth.powered; onToggled: on => { Bluetooth.powered = on; } }
     }
     Row2 {
-        visible: Bluetooth.prompt; title: Bluetooth.prompt
+        visible: Bluetooth.prompt; title: Bluetooth.prompt; glyph: "keyboard"
+        detail: Bluetooth.promptTyped > 0 ? "*".repeat(Bluetooth.promptTyped) : ""
         PushButton { visible: Bluetooth.promptNeedsAnswer; text: qsTr("No"); onClicked: Bluetooth.answer(false) }
         PushButton { visible: Bluetooth.promptNeedsAnswer; text: qsTr("Yes"); primary: true; onClicked: Bluetooth.answer(true) }
     }
@@ -21,10 +22,11 @@ Column {
         Row2 {
             id: row
             required property var modelData
-            title: modelData.name; glyph: "bluetooth"
-            detail: (modelData.connected ? qsTr("Connected") : modelData.paired ? qsTr("Paired") : "") + (modelData.battery >= 0 ? qsTr(", %1% battery").arg(modelData.battery) : "")
+            title: modelData.name; glyph: (modelData.kind || "").startsWith("input-") ? "keyboard" : modelData.audio ? "headphones" : "bluetooth"
+            readonly property bool busy: Bluetooth.busy === modelData.path
+            detail: busy ? (modelData.paired ? qsTr("Connecting...") : qsTr("Pairing...")) : (modelData.connected ? qsTr("Connected") : modelData.paired ? qsTr("Paired") : "") + (modelData.battery >= 0 ? qsTr(", %1% battery").arg(modelData.battery) : "")
             PushButton { visible: row.modelData.paired; text: qsTr("Forget"); onClicked: Bluetooth.remove(row.modelData.path) }
-            PushButton { text: row.modelData.connected ? qsTr("Disconnect") : row.modelData.paired ? qsTr("Connect") : qsTr("Pair"); onClicked: row.modelData.connected ? Bluetooth.disconnect(row.modelData.path) : Bluetooth.connectTo(row.modelData.path) }
+            PushButton { enabled: !row.busy; text: row.modelData.connected ? qsTr("Disconnect") : row.modelData.paired ? qsTr("Connect") : qsTr("Pair"); onClicked: row.modelData.connected ? Bluetooth.disconnect(row.modelData.path) : Bluetooth.connectTo(row.modelData.path) }
         }
     }
 }

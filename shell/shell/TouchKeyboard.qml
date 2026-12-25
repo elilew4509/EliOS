@@ -15,7 +15,20 @@ Window {
     property real shiftTime: 0
     property var held: ({})         // key index by touch point
     property var choice: null       // { point, options, x, y, at }: other letters of a key that is held
-    readonly property int rowHeight: height / rows.length
+    // Words that may be meant, above the keys. Only in fields that say what is in them, so never for passwords.
+    property var field: ({ open: false })
+    property string begun: ""       // the word before the cursor
+    property var words: []
+    property int picked: -1         // the word under the finger
+    property int pickedBy
+    property int sliding: -1        // the finger that moves the cursor
+    property real slideX
+    property bool spaced: false     // a word was put in, and a space after it
+    property bool capital: false    // shift was set by us, for a new sentence
+    readonly property bool secret: (field.hint & 0xC0) !== 0 || field.purpose === 8 || field.purpose === 9 // hidden or sensitive; password, PIN
+    readonly property bool strip: Config.suggestions !== "" && field.hint !== undefined && !secret && !terminal
+    readonly property int stripHeight: strip ? 46 : 0
+    readonly property real rowHeight: (height - stripHeight) / rows.length
     readonly property real unit: width / 11
 
     readonly property var alternates: ({ a: "àáâäãåæ", c: "ç", e: "èéêëę", i: "ìíîï", l: "ł", n: "ñń", o: "òóôöõøœ", s: "ßśš", u: "ùúûü", y: "ýÿ", z: "žźż",
@@ -38,8 +51,8 @@ Window {
             r = [[...keys("1234567890"), back], [...keys("€£¥_^[]{}"), enter(2)], [{ page: 1, label: "123" }, ...keys("§|~\\<>…«»"), { page: 1, label: "123" }], last];
         }
         if (terminal)
-            r.unshift([{ key: "Escape", label: "Esc" }, { key: "Tab", label: "Tab" }, { modifier: Keyboard.Control, label: "Ctrl" }, { modifier: Keyboard.Alt, label: "Alt" },
-                { text: "|" }, { text: "~" }, { text: "/" }, { key: "Left", label: "←" }, { key: "Down", label: "↓" }, { key: "Up", label: "↑" }, { key: "Right", label: "→" }]);
+            r.unshift([{ key: "Escape", label: "Esc" }, { key: "Tab", label: "Tab" }, { modifier: Keyboard.Control, label: "Ctrl" }, { modifier: Keyboard.Alt, label: "Alt" }, { key: "XF86Paste", label: "Paste" },
+                { text: "|" }, { text: "~" }, { text: "/" }, { key: "Left", label: "←" }, { key: "Down", label: "↓" }, { key: "Up", label: "↑" }, { key: "Right", label: "→" }].map(k => Object.assign({ w: 11 / 12 }, k)));
         return r;
     }
     // Every key with its place.
@@ -57,8 +70,8 @@ Window {
     }
 
     visible: Keyboard.shown && !Compositor.locked
-    onVisibleChanged: { page = 0; shift = 0; modifiers = 0; held = {}; choice = null; }
-    width: Screen.width; height: (terminal ? 5 : 4) * (Screen.width > Screen.height ? 70 : 64)
+    onVisibleChanged: { page = 0; shift = 0; modifiers = 0; held = {}; choice = null; picked = -1; sliding = -1; spaced = false; suit(); }
+    width: Screen.width; height: (terminal ? 5 : 4) * (Screen.width > Screen.height ? 70 : 64) + stripHeight
     color: Theme.background
     flags: Qt.WindowDoesNotAcceptFocus
     LayerShell.Window.scope: "elios-keyboard"
@@ -67,8 +80,33 @@ Window {
     LayerShell.Window.exclusionZone: height
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
 
+    Connections {
+        target: Compositor
+        function onWords(field) {
+            if (!field.open || !root.field.open)
+                Words.left();
+            root.field = field;
+            if (field.open)
+                Words.typed(field.before);
+            root.begun = field.open && !field.inside ? Words.start(field.before) : "";
+            root.words = root.begun ? Words.suggest(root.begun) : [];
+            root.suit();
+        }
+    }
+    // A capital where a sentence starts, in fields for more than one line. 0x4: the field wants that; 0x200: many lines.
+    function suit() {
+        const wants = Config.capitals && !terminal && field.open && (field.hint & 0x204) === 0x204 && (!field.cut || field.before.trim() !== "") && Words.startsSentence(field.before);
+        if (wants && shift === 0) { shift = 1; capital = true; }
+        else if (!wants && capital && shift === 1) shift = 0;
+        if (!wants) capital = false;
+    }
+    function take(word) {
+        Compositor.send("complete " + begun + " " + word);
+        spaced = true;
+        if (shift === 1) shift = 0;
+    }
     function keyAt(x, y) {
-        const row = Math.max(0, Math.min(rows.length - 1, Math.floor(y / rowHeight)));
+        const row = Math.max(0, Math.min(rows.length - 1, Math.floor((y - stripHeight) / rowHeight)));
         let best = -1;
         for (let i = 0; i < keys.length; i++)
             if (keys[i].y === row && keys[i].x * unit <= Math.max(0, x))
@@ -82,6 +120,11 @@ Window {
         held = h;
     }
     function type(text) {
+        if (spaced && ".,!?;:)".includes(text)) { // it belongs to the word
+            Keyboard.press("BackSpace");
+            Keyboard.release();
+        }
+        spaced = false;
         Keyboard.type(text, modifiers);
         modifiers = 0;
         if (shift === 1)
@@ -90,16 +133,24 @@ Window {
     function down(point, x, y) {
         for (const other in held) // the first finger's letter, before the second one's
             finish(Number(other));
+        if (y < stripHeight) {
+            picked = Math.floor(x * 3 / width);
+            pickedBy = point;
+            return;
+        }
         const index = keyAt(x, y), k = keys[index];
         if (!k)
             return;
         hold(point, index);
+        slideX = x;
         if (k.key) {
+            spaced = false;
             Keyboard.press(k.key, modifiers);
             modifiers = 0;
         } else if (k.shift) {
             const now = Date.now();
             shift = shift === 0 ? 1 : shift === 1 && now - shiftTime < 400 ? 2 : 0;
+            capital = false;
             shiftTime = now;
         } else if (k.modifier) {
             modifiers ^= k.modifier;
@@ -112,10 +163,22 @@ Window {
         }
     }
     function move(point, x, y) {
+        if (picked >= 0 && point === pickedBy) {
+            picked = y < stripHeight ? Math.floor(x * 3 / width) : -1;
+            return;
+        }
         if (choice && choice.point === point) {
             const at = Math.max(0, Math.min(choice.options.length - 1, Math.floor((x - choice.x) / unit)));
             if (at !== choice.at)
                 choice = Object.assign({}, choice, { at: at });
+            return;
+        }
+        if (sliding === point || (sliding < 0 && held[point] !== undefined && keys[held[point]].text === " " && Math.abs(x - slideX) > 24)) {
+            // Along the space bar: the cursor goes with the finger.
+            sliding = point;
+            for (; Math.abs(x - slideX) >= 12; slideX += x > slideX ? 12 : -12)
+                Keyboard.press(x > slideX ? "Right" : "Left");
+            Keyboard.release();
             return;
         }
         const index = keyAt(x, y);
@@ -125,11 +188,21 @@ Window {
         }
     }
     function finish(point) {
+        if (picked >= 0 && point === pickedBy) {
+            if (words[picked])
+                take(words[picked]);
+            picked = -1;
+            return;
+        }
         const k = keys[held[point]];
         if (!k)
             return;
         longPress.stop();
         hold(point, -1);
+        if (sliding === point) {
+            sliding = -1;
+            return;
+        }
         if (choice && choice.point === point) {
             type(choice.options[choice.at]);
             choice = null;
@@ -151,10 +224,26 @@ Window {
                 return;
             const options = Array.from(k.more).map(c => root.shown(c));
             const x = Math.max(0, Math.min(root.width - options.length * root.unit, k.x * root.unit));
-            root.choice = { point: point, options: options, x: x, y: Math.max(0, k.y - 1) * root.rowHeight, at: Math.min(options.length - 1, Math.round((k.x * root.unit - x) / root.unit)) };
+            root.choice = { point: point, options: options, x: x, y: Math.max(0, root.stripHeight + (k.y - 1) * root.rowHeight), at: Math.min(options.length - 1, Math.round((k.x * root.unit - x) / root.unit)) };
         }
     }
 
+    Row {
+        visible: root.strip
+        Repeater {
+            model: root.strip ? 3 : 0
+            Rectangle {
+                id: slot
+                required property int index
+                readonly property string word: root.words[index] || ""
+                readonly property bool on: root.picked === index && word !== ""
+                width: root.width / 3; height: root.stripHeight
+                color: on ? Theme.accent : Theme.background
+                Rectangle { visible: slot.index > 0; y: 12; width: 1; height: parent.height - 24; color: Theme.line }
+                Label { anchors.centerIn: parent; text: slot.word; size: 20; color: slot.on ? Theme.inverse : slot.index === 0 ? Theme.accent : Theme.text }
+            }
+        }
+    }
     Repeater {
         model: root.keys.length
         Rectangle {
@@ -162,7 +251,7 @@ Window {
             required property int index
             readonly property var key: root.keys[index] || ({ x: 0, y: 0, w: 0 })
             readonly property bool on: Object.values(root.held).includes(index) || (key.shift && root.shift > 0) || (key.modifier & root.modifiers) !== 0
-            x: key.x * root.unit + 3; y: key.y * root.rowHeight + 3
+            x: key.x * root.unit + 3; y: root.stripHeight + key.y * root.rowHeight + 3
             width: key.w * root.unit - 6; height: root.rowHeight - 6
             color: on ? Theme.accent : key.text ? Theme.surface : Theme.background
             border { width: 1; color: on ? Theme.accent : Theme.line }
@@ -213,6 +302,6 @@ Window {
         onPressed: points => { for (const p of points) root.down(p.pointId, p.x, p.y); }
         onUpdated: points => { for (const p of points) root.move(p.pointId, p.x, p.y); }
         onReleased: points => { for (const p of points) root.finish(p.pointId); }
-        onCanceled: { Keyboard.release(); longPress.stop(); root.held = {}; root.choice = null; }
+        onCanceled: { root.picked = -1; root.sliding = -1; Keyboard.release(); longPress.stop(); root.held = {}; root.choice = null; }
     }
 }

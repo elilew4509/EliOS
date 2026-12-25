@@ -26,6 +26,15 @@ AppWindow {
     onActiveChanged: if (!active) keep(); else if (!reading) library = Document.library()
     onClosing: keep()
     Component.onCompleted: if (Arguments[0]) Document.open(Arguments[0])
+    scrolls: reading ? view : shelf
+    onKey: event => {
+        if (!opened || !view.count) return false;
+        if (event.key === Qt.Key_Left) view.show(Math.max(0, view.page - 1), 0);
+        else if (event.key === Qt.Key_Right) view.show(Math.min(view.count - 1, view.page + 1), 0);
+        else return false;
+        return true;
+    }
+    Shortcut { sequences: [StandardKey.Find]; enabled: root.opened; onActivated: { root.looking = true; words.input.forceActiveFocus(); } }
     actions: [
         Field {
             id: words

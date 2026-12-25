@@ -40,6 +40,13 @@ void Compositor::read()
             emit unlockFailed(value);
         } else if (event == "typing") {
             emit typing(value == "on");
+        } else if (event == "keyboard") {
+            m_keyboard = value == "on";
+            emit keyboardChanged();
+        } else if (event == "text") {
+            emit text(value);
+        } else if (event == "words") {
+            emit words(o.toVariantMap());
         } else if (event == "idle") {
             emit idle();
         } else if (event == "wake") {

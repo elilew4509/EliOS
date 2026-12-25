@@ -262,7 +262,7 @@ def test_lock_screen():
 def test_setting_a_pin():
     with ShellSession() as s:
         ready(s); s.start("elios-settings"); s.pump(0.8)
-        s.tap(120, 28 + 60 + 7 * 56 + 27); s.pump(0.8); s.shot("test-pin-page")
+        s.tap(120, 28 + 60 + 8 * 56 + 27); s.pump(0.8); s.shot("test-pin-page")
         s.events.clear(); s.tap(940, 118); s.pump(0.5); s.shot("test-pin-new"); assert ("typing", "on") not in s.events
         for text in ("2468", "2469", "2468", "2468"):  # new, not the same, new, the same
             subprocess.run(["wtype", text], env=s.env, check=True); s.pump(0.1)
@@ -297,7 +297,7 @@ def test_other_apps_run_in_the_sandbox():
         total = int(open("/proc/meminfo").readline().split()[1]) * 1024
         assert s.read(f"{group}/cgroup.procs").isdigit() and int(s.read(f"{group}/memory.max")) == total // 2 and s.read(f"{group}/pids.max") == "256"
         s.ok(f"close {s.active}"); s.start("elios-settings"); s.pump(0.8)
-        s.tap(120, 28 + 60 + 8 * 56 + 27); s.pump(0.8); s.tap(600, 146); s.pump(0.5); s.shot("test-settings-apps")
+        s.tap(120, 28 + 60 + 9 * 56 + 27); s.pump(0.8); s.tap(600, 146); s.pump(0.5); s.shot("test-settings-apps")
         s.tap(964, 208); s.pump(0.4); s.tap(964, 270); s.pump(0.6)  # no network, but the files
         s.ok(f"close {s.active}"); s.pump(0.5); os.remove(f"{s.home}/bwrap.log")
         s.tap(860, 180); s.pump(0.5); subprocess.run(["wtype", "zguest"], env=s.env); s.pump(0.4)
@@ -617,6 +617,116 @@ def test_a_file_goes_to_one_sandboxed_app():
         assert "openWith" not in open(f"{s.home}/.config/elios/settings.conf").read()
         s.tap(512, 326); s.wait(lambda: active_app(s) == "org.test.Reader", "the second choice"); s.pump(0.5)
         assert "openWith=application/epub+zip=org.test.Reader" in open(f"{s.home}/.config/elios/settings.conf").read().replace('"', "")
+
+
+CODES = {c: i for first, row in ((2, "1234567890-="), (16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm,.")) for i, c in enumerate(row, first)} | {
+    " ": 57, "Esc": 1, "Tab": 15, "Enter": 28, "Ctrl": 29, "Shift": 42, "Alt": 56, "Super": 125, "Left": 105, "Right": 106, "Down": 108, "Up": 103, "BrightUp": 225, "BrightDown": 224}
+
+
+def real(s, *names):
+    """Keys of a real keyboard, all but the last held."""
+    for n in names:
+        s.send(f"keyboard {CODES[n]} 1")
+    for n in reversed(names):
+        s.send(f"keyboard {CODES[n]} 0")
+    s.pump(0.08)
+
+
+def letters(s, text, strip=True):
+    """On the on-screen keyboard, small letters and the space bar."""
+    rows = "qwertyuiop", "asdfghjkl", " zxcvbnm,."
+    for c in text:
+        row, column = (3, 5) if c == " " else next((r, row.index(c) + 0.5) for r, row in enumerate(rows) if c in row)
+        key(s, row, column); s.pump(0.03)
+
+
+def keyboard_up(s):
+    """The space bar, and the gap above it."""
+    shot = s.shot(); return near(pixel(shot, 600, 1500), SURFACE) and near(pixel(shot, 600, 1396), GROUND)
+
+
+def note(s):
+    folder = f"{s.home}/Documents"
+    return "".join(open(f"{d}/{f}").read() for d, _, files in os.walk(folder) for f in files if f.endswith(".txt"))
+
+
+def qml(s):
+    return [w for w in s.warnings() if ".qml" in w]
+
+
+def marked(shot):
+    """Lit dots in a piece of the first line of the editor."""
+    return sum(near(pixel(shot, x, y), ACCENT) for x in range(120, 200) for y in range(216, 246))
+
+
+def test_a_real_keyboard_takes_over():
+    with ShellSession() as s:
+        ready(s); s.start("elios-notes"); s.pump(0.8); s.tap(970, 58); s.wait(lambda: keyboard_up(s), "the on-screen keyboard")
+        s.ok("keyboard on"); s.wait(lambda: not keyboard_up(s), "it to make room for the real one")
+        for c in "Beans in may":
+            real(s, "Shift", c.lower()) if c.isupper() else real(s, c)
+        s.wait(lambda: note(s) == "Beans in may", f"the note; {note(s)!r}", 4)
+        real(s, "Super", "a"); real(s, "Super", "c"); real(s, "Right"); real(s, "Super", "v"); s.wait(lambda: note(s) == "Beans in may" * 2, f"copy and paste; {note(s)!r}", 4)
+        real(s, "Super", "z"); s.wait(lambda: note(s) == "Beans in may", "undo", 4)
+        # Gone, its battery for instance: the other one is back, for the field is still open.
+        s.ok("keyboard off"); s.wait(lambda: keyboard_up(s), "the on-screen keyboard again")
+        s.ok("keyboard on"); s.wait(lambda: not keyboard_up(s), "away again")
+        # From anywhere: another app by its name.
+        real(s, "Super"); assert s.active == 0
+        for c in "calc":
+            real(s, c)
+        s.pump(0.4); s.shot("test-keyboard-search"); real(s, "Enter"); s.wait(lambda: active_app(s) == "elios-calculator", "the calculator"); s.pump(0.5)
+        real(s, "Super", ","); s.wait(lambda: active_app(s) == "elios-settings", "settings"); s.pump(0.8)
+        real(s, "Tab"); real(s, "Tab"); real(s, "Tab"); s.pump(0.2); s.shot("test-keyboard-focus"); real(s, " "); s.pump(0.5); s.shot("test-keyboard-pressed")
+        real(s, "Super", " "); s.pump(0.4); assert s.active == 0; real(s, "Esc"); s.pump(0.3)
+        level = lambda: int(s.read(f"{s.light}/brightness")); before = level(); real(s, "BrightDown"); s.wait(lambda: level() < before, "less light")
+        s.pump(0.2); s.shot("test-keyboard-brightness"); real(s, "BrightUp"); s.wait(lambda: level() == before, "as before")
+        # Panels go with Esc.
+        controls(s); real(s, "Esc"); s.wait(lambda: not near(pixel(s.shot(), 1520, 90), SURFACE), "the panel to close")
+        assert not qml(s), qml(s)
+
+
+def test_the_layout_of_a_real_keyboard():
+    with ShellSession(config="hardwareLayout=de -\ncapsLock=caps:escape\n") as s:
+        ready(s); s.ok("keyboard on"); s.start("elios-notes"); s.pump(0.8); s.tap(970, 58); s.pump(0.5)
+        for c in "zy-":
+            real(s, c)
+        s.wait(lambda: note(s) == "yzß", f"German keys; {note(s)!r}", 4)
+
+
+def test_word_suggestions():
+    with ShellSession() as s:
+        ready(s); s.start("elios-notes"); s.pump(0.8); s.tap(970, 58); s.wait(lambda: keyboard_up(s), "the keyboard"); s.pump(0.3)
+        letters(s, "i like tomor"); s.pump(0.4); s.shot("test-words"); first = 170, 768 - 280 - 23
+        s.tap(*first); s.pump(0.3); letters(s, "."); letters(s, " and teh"); s.pump(0.3); s.tap(*first); s.pump(0.2); letters(s, "end")
+        s.wait(lambda: note(s) == "I like tomorrow. And the end", f"the words; {note(s)!r}", 4)
+        # A word of the user's own is there after the second time.
+        letters(s, " blorp blorp blo"); s.pump(0.4); s.shot("test-words-own"); s.tap(*first); s.wait(lambda: note(s).endswith("the end blorp blorp blorp "), f"the own word; {note(s)!r}", 4)
+        # The cursor goes with a finger along the space bar.
+        s.swipe(500, 733, 440, 733, 0.3); s.shot("test-words-slide"); letters(s, "x"); s.wait(lambda: note(s).endswith("blorp bxlorp "), f"the cursor; {note(s)!r}", 4)
+        # Nothing of a password.
+        s.start("elios-settings"); s.pump(1.2); s.tap(500, 321); s.wait(lambda: keyboard_up(s), "the password's keyboard"); s.pump(0.4)
+        letters(s, "blo"); s.pump(0.3); shot = s.shot("test-words-password")
+        assert not any(near(pixel(shot, x, 2 * first[1] + dy), ACCENT, 30) for x in range(200, 500, 2) for dy in range(-16, 16, 4)), "a suggestion for a password"
+        assert not qml(s), qml(s)
+
+
+def test_selecting_text_by_touch():
+    with ShellSession() as s:
+        write(f"{s.home}/notes.txt", "The quick brown fox jumps.\nSecond line.\n"); text = lambda: open(f"{s.home}/notes.txt").read()
+        ready(s); s.start("elios-text", f"{s.home}/notes.txt"); s.pump(1.0)
+        save = lambda: (s.tap(966, 58), s.pump(0.4))
+        s.tap(120, 116, 0.6); s.pump(0.5); shot = s.shot("test-select")            # brown
+        assert near(pixel(shot, 204, 220), ACCENT) and near(pixel(shot, 60, 220), GROUND), "a word is marked"
+        s.tap(40, 70); s.pump(0.3); assert text().startswith("The quick brown"); save()  # Cut
+        s.wait(lambda: text().startswith("The quick  fox"), f"cut; {text()!r}")
+        s.tap(200, 400, 0.6); s.pump(0.4); s.shot("test-select-paste"); s.tap(52, 116); s.pump(0.3); save()  # below the text: Paste, at the end
+        s.wait(lambda: text().endswith("Second line.\nbrown"), f"pasted; {text()!r}")
+        # The first word, and its end pulled over the line. Then everything.
+        s.tap(34, 116, 0.6); s.pump(0.3); s.swipe(46, 146, 150, 146, 0.4); s.pump(0.3); shot = s.shot("test-select-more")
+        assert marked(shot) > 1000, "more is marked"
+        s.tap(500, 300); s.pump(0.3); assert marked(s.shot()) < 700, "a tap ends it"
+        assert not qml(s), qml(s)
 
 
 def test_no_qml_warnings():

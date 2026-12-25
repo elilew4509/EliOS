@@ -32,6 +32,9 @@ Rectangle {
         Glyph { visible: root.glyph; name: root.glyph; color: root.ink; size: 22; anchors.verticalCenter: parent.verticalCenter }
         Label { visible: root.text; text: root.text; color: root.ink; size: root.textSize; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
     }
+    activeFocusOnTab: true
+    Keys.onPressed: event => { if ([Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) { event.accepted = true; root.clicked(); } }
+    Rectangle { visible: root.activeFocus; anchors { fill: parent; margins: -3 } color: "transparent"; border { width: 2; color: Theme.accent } }
     TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.clicked() }
     Accessible.role: Accessible.Button
     Accessible.name: text || glyph

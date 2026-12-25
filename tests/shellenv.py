@@ -59,6 +59,7 @@ class ShellSession(Session):
         os.makedirs(f"{root}/usr/share/elios"); shutil.copy("/src/system/overlay/usr/share/elios/catalogue", f"{root}/usr/share/elios/")
         share = f"{self.home}/share"
         shutil.copytree("/src/shell/desktop", f"{share}/applications")
+        os.makedirs(f"{share}/elios"); os.symlink("/src/shell/words", f"{share}/elios/words")
         os.makedirs(f"{share}/icons/hicolor/scalable"); shutil.copytree("/src/shell/icons", f"{share}/icons/hicolor/scalable/apps")
         shutil.copy("/usr/share/icons/hicolor/index.theme", f"{share}/icons/hicolor/")
         self.buses = []

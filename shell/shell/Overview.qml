@@ -16,6 +16,13 @@ Window {
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityExclusive
     Shade { anchors.fill: parent; pattern: "scan"; color: Theme.surface }
     TapHandler { onTapped: root.closed() }
+    Item { // a real keyboard: the arrows, and Return
+        focus: true
+        Keys.onLeftPressed: list.decrementCurrentIndex()
+        Keys.onRightPressed: list.incrementCurrentIndex()
+        Keys.onReturnPressed: if (list.count) { Compositor.send("show " + Compositor.windows[list.currentIndex].id); root.closed(); }
+        Keys.onDeletePressed: if (list.count) Compositor.send("close " + Compositor.windows[list.currentIndex].id)
+    }
     ListView {
         id: list
         anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
@@ -30,6 +37,7 @@ Window {
         delegate: Item {
             id: card
             required property var modelData
+            required property int index
             readonly property var app: Applications.find(modelData.app_id)
             width: list.cardWidth; height: list.height
             Item {
@@ -44,7 +52,7 @@ Window {
                 Rectangle {
                     y: 56; width: parent.width; height: parent.height - 56
                     color: Theme.surface
-                    border { width: 2; color: Theme.muted }
+                    border { width: 2; color: Compositor.keyboard && card.ListView.isCurrentItem ? Theme.accent : Theme.muted }
                     Image { anchors { fill: parent; margins: 2 } source: card.modelData.thumbnail ? "file://" + card.modelData.thumbnail : ""; fillMode: Image.PreserveAspectCrop; verticalAlignment: Image.AlignTop; cache: false }
                     TapHandler { onTapped: { Compositor.send("show " + card.modelData.id); root.closed(); } }
                 }

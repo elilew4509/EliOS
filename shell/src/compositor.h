@@ -9,12 +9,14 @@ class Compositor : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList windows READ windows NOTIFY windowsChanged)
     Q_PROPERTY(bool locked READ locked NOTIFY lockedChanged)
+    Q_PROPERTY(bool keyboard READ keyboard NOTIFY keyboardChanged) // a real one, to write with
     Q_PROPERTY(int active READ active NOTIFY windowsChanged)
 public:
     explicit Compositor(QObject *parent = nullptr);
     QVariantList windows() const { return m_windows; }
     int active() const { return m_active; }
     bool locked() const { return m_locked; }
+    bool keyboard() const { return m_keyboard; }
     Q_INVOKABLE void send(const QString &command);
 
 signals:
@@ -24,6 +26,10 @@ signals:
     void lockedChanged();
     void unlockFailed(const QString &answer); // wrong, wait SECONDS, or anything else
     void typing(bool on);
+    void keyboardChanged();
+    void text(const QString &text); // typed on the home screen
+    // What stands before the cursor, if "words on" was sent: open, before, inside, cut, hint (docs/compositor-protocol.md).
+    void words(const QVariantMap &field);
     void idle();
     void wake();
 
@@ -32,5 +38,5 @@ private:
     QLocalSocket m_socket;
     QVariantList m_windows;
     int m_active = 0;
-    bool m_locked = false;
+    bool m_locked = false, m_keyboard = false;
 };

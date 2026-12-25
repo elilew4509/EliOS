@@ -14,6 +14,7 @@ AppWindow {
         message = TextFile.save(file, edit.text);
         if (!message) changed = false;
     }
+    Shortcut { sequences: [StandardKey.Save]; enabled: root.changed; onActivated: root.save() }
     onBack: () => { if (!nameDialog.visible) return false; nameDialog.close(); return true; }
     onClosing: event => { if (changed && !leave.visible) { event.accepted = false; leave.open(); } }
     Component.onCompleted: {
@@ -36,6 +37,8 @@ AppWindow {
             color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.inverse
             font { family: Theme.face(17); pixelSize: Theme.snap(17) }
             onTextChanged: root.changed = true
+            inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhMultiLine // also for lists and settings of programs
+            TextTools { flick: flick }
             onCursorRectangleChanged: {
                 const r = cursorRectangle;
                 if (r.y < flick.contentY) flick.contentY = r.y;

@@ -11,7 +11,7 @@ virtual_keyboard = [
 ui_module = qt.qml_module('EliOS.Ui', version: '1.0',
   qml_singletons: files('ui/Theme.qml', 'ui/Art.qml'),
   qml_sources: files('ui/AppIcon.qml', 'ui/AppWindow.qml', 'ui/Bars.qml', 'ui/BigText.qml', 'ui/Dialog.qml', 'ui/Cover.qml', 'ui/DotRing.qml', 'ui/Empty.qml', 'ui/Field.qml', 'ui/Frame.qml', 'ui/Glyph.qml', 'ui/History.qml',
-    'ui/Label.qml', 'ui/LevelSlider.qml', 'ui/MeterLine.qml', 'ui/PinPad.qml', 'ui/PushButton.qml', 'ui/Row2.qml', 'ui/Segments.qml', 'ui/Shade.qml', 'ui/Toggle.qml', 'ui/Wheel.qml'),
+    'ui/Label.qml', 'ui/LevelSlider.qml', 'ui/MeterLine.qml', 'ui/PinPad.qml', 'ui/PushButton.qml', 'ui/Row2.qml', 'ui/Segments.qml', 'ui/Shade.qml', 'ui/TextTools.qml', 'ui/Toggle.qml', 'ui/Wheel.qml'),
   dependencies: qt_deps)
 shell_module = qt.qml_module('EliOS.Shell', version: '1.0',
   qml_singletons: files('shell/Clock.qml'),
@@ -24,14 +24,14 @@ apps_module = qt.qml_module('EliOS.Apps', version: '1.0',
   qml_sources: files('apps/Calculator.qml', 'apps/CalendarApp.qml', 'apps/Choice.qml', 'apps/ClockApp.qml', 'apps/Editor.qml', 'apps/Files.qml',
     'apps/Meter.qml', 'apps/Monitor.qml', 'apps/MusicApp.qml', 'apps/NotesApp.qml', 'apps/PictureGrid.qml', 'apps/Reader.qml', 'apps/Settings.qml', 'apps/SettingsAbout.qml', 'apps/SettingsAppearance.qml',
     'apps/SettingsApps.qml', 'apps/SettingsBattery.qml', 'apps/SettingsBluetooth.qml', 'apps/SettingsDisplay.qml',
-    'apps/SettingsGestures.qml', 'apps/SettingsLock.qml', 'apps/SettingsSound.qml', 'apps/SettingsTime.qml', 'apps/SettingsWifi.qml', 'apps/Sketch.qml', 'apps/Store.qml', 'apps/Viewer.qml'),
+    'apps/SettingsGestures.qml', 'apps/SettingsKeyboard.qml', 'apps/SettingsLock.qml', 'apps/SettingsSound.qml', 'apps/SettingsTime.qml', 'apps/SettingsWifi.qml', 'apps/Sketch.qml', 'apps/Store.qml', 'apps/Viewer.qml'),
   dependencies: qt_deps)
 
 backend_sources = [virtual_keyboard, files('src/alarms.cpp', 'src/applications.cpp', 'src/audio.cpp', 'src/bluetooth.cpp', 'src/calendar.cpp', 'src/catalogue.cpp', 'src/chime.cpp', 'src/compositor.cpp',
   'src/config.cpp', 'src/device.cpp', 'src/document.cpp', 'src/files.cpp', 'src/headphones.cpp', 'src/images.cpp', 'src/keyboard.cpp', 'src/meters.cpp',
-  'src/notes.cpp', 'src/notifications.cpp', 'src/nowplaying.cpp', 'src/pin.cpp', 'src/player.cpp', 'src/sketchpad.cpp', 'src/textfile.cpp', 'src/wifi.cpp')]
+  'src/notes.cpp', 'src/notifications.cpp', 'src/nowplaying.cpp', 'src/pin.cpp', 'src/player.cpp', 'src/sketchpad.cpp', 'src/textfile.cpp', 'src/wifi.cpp', 'src/words.cpp')]
 backend_moc = qt.compile_moc(headers: files('src/alarms.h', 'src/applications.h', 'src/audio.h', 'src/bluetooth.h', 'src/calendar.h', 'src/catalogue.h', 'src/compositor.h',
-  'src/config.h', 'src/device.h', 'src/document.h', 'src/files.h', 'src/headphones.h', 'src/keyboard.h', 'src/meters.h', 'src/notes.h', 'src/notifications.h', 'src/nowplaying.h', 'src/pin.h', 'src/player.h', 'src/sketchpad.h', 'src/textfile.h', 'src/wifi.h'),
+  'src/config.h', 'src/device.h', 'src/document.h', 'src/files.h', 'src/headphones.h', 'src/keyboard.h', 'src/meters.h', 'src/notes.h', 'src/notifications.h', 'src/nowplaying.h', 'src/pin.h', 'src/player.h', 'src/sketchpad.h', 'src/textfile.h', 'src/wifi.h', 'src/words.h'),
   sources: files('src/player.cpp'), dependencies: qt_deps)
 shell_args = ['-DELIOS_VERSION="' + meson.project_version() + '"',
   '-DELIOS_MEDIA_MODULE="' + get_option('prefix') / 'lib/elios/media.so' + '"']
@@ -52,5 +52,6 @@ foreach name : names
   install_symlink('elios-' + name, pointing_to: 'elios', install_dir: get_option('bindir'))
 endforeach
 install_subdir('fonts', install_dir: get_option('datadir') / 'fonts/elios', strip_directory: true)
+install_subdir('words', install_dir: get_option('datadir') / 'elios/words', strip_directory: true)
 install_subdir('icons', install_dir: get_option('datadir') / 'icons/hicolor/scalable/apps', strip_directory: true)
 install_subdir('desktop', install_dir: get_option('datadir') / 'applications', strip_directory: true)

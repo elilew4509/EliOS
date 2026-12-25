@@ -23,5 +23,6 @@ Rectangle {
         echoMode: root.secret ? TextInput.Password : TextInput.Normal
         inputMethodHints: root.secret ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText : Qt.ImhNone
         onAccepted: root.accepted()
+        TextTools {}
     }
 }

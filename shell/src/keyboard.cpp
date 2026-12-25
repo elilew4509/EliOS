@@ -16,7 +16,7 @@ const QHash<QString, quint32> &table()
     static const QHash<QString, quint32> codes = [] {
         QHash<QString, quint32> t{{"Escape", 1}, {"BackSpace", 14}, {"Tab", 15}, {"Return", 28}, {"Control_L", 29}, {"Shift_L", 42},
             {"Alt_L", 56}, {" ", 57}, {"Home", 102}, {"Up", 103}, {"Prior", 104}, {"Left", 105}, {"Right", 106}, {"End", 107},
-            {"Down", 108}, {"Next", 109}, {"Delete", 111}};
+            {"Down", 108}, {"Next", 109}, {"Delete", 111}, {"XF86Copy", 133}, {"XF86Paste", 135}};
         const auto row = [&](quint32 first, const QString &characters) {
             for (const QChar c : characters)
                 t.insert(c, first++);

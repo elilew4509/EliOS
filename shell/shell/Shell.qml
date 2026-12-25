@@ -77,6 +77,15 @@ Scope {
         }
         Compositor.send(on ? "blank off" : "blank on");
     }
+    // The on-screen keyboard: while a text field is open, and no real keyboard is there.
+    property bool typing: false
+    readonly property bool wantsKeyboard: Config.showKeyboard && (!Compositor.keyboard || Config.keyboardAlways)
+    readonly property bool wantsWords: wantsKeyboard && (Config.suggestions !== "" || Config.capitals)
+    onWantsKeyboardChanged: Keyboard.setShown(typing && wantsKeyboard)
+    onWantsWordsChanged: Compositor.send(wantsWords ? "words on" : "words off")
+    function applyLayout() { Compositor.send("layout " + Config.hardwareLayout + (Config.capsLock ? " " + Config.capsLock : "")); }
+    function hint(what) { hintKind = what; volumeHint = true; volumeTimer.restart(); }
+    property string hintKind: "volume"
     function applyRotation() { Compositor.send("rotate " + Config.rotation); }
     function applyGestures() {
         const map = { "bottom": "gestureBottom", "bottom-hold": "gestureBottomHold", "left": "gestureLeft", "right": "gestureRight", "top-left": "gestureTopLeft", "top-right": "gestureTopRight" };
@@ -90,6 +99,8 @@ Scope {
         Device.setBrightness(Config.brightness);
         applyRotation();
         applyGestures();
+        applyLayout();
+        if (wantsWords) Compositor.send("words on");
         Compositor.send("idle " + Config.screenOffSeconds);
         Audio.restore();
         Bluetooth.keepsAudio = true;
@@ -153,6 +164,15 @@ Scope {
                 NowPlaying.send({ "play-pause": "PlayPause", "next": "Next", "previous": "Previous" }[name]);
             } else if (name === "power") {
                 shell.setScreen(!shell.screenOn);
+            } else if (name === "search") {
+                shell.panel = "";
+                Compositor.send("home");
+                home.openSearch("");
+            } else if (name === "settings") {
+                shell.openApp("elios-settings");
+            } else if (name.startsWith("brightness")) {
+                Config.brightness = Math.max(0, Math.min(1, Config.brightness + (name === "brightness-up" ? 0.0625 : -0.0625)));
+                shell.hint("brightness");
             } else if (Audio.available) {
                 if (name === "mute") {
                     Audio.muted = !Audio.muted;
@@ -160,13 +180,13 @@ Scope {
                     Audio.muted = false;
                     Audio.volume = Audio.volume + (name === "volume-up" ? 0.05 : -0.05);
                 }
-                shell.volumeHint = true;
-                volumeTimer.restart();
+                shell.hint("volume");
             }
         }
         function onIdle() { shell.setScreen(false); }
         function onWake() { shell.setScreen(true); }
-        function onTyping(on) { Keyboard.setShown(on && Config.showKeyboard); }
+        function onTyping(on) { shell.typing = on; Keyboard.setShown(on && shell.wantsKeyboard); }
+        function onText(text) { home.openSearch(text); }
     }
     Connections {
         target: Config
@@ -174,6 +194,7 @@ Scope {
             if (key === "brightness") Device.setBrightness(Config.brightness);
             else if (key === "rotation") shell.applyRotation();
             else if (key === "timeZone") { Date.timeZoneUpdated(); Clock.refresh(); }
+            else if (key === "hardwareLayout" || key === "capsLock") shell.applyLayout();
             else if (key.startsWith("gesture")) shell.applyGestures();
             else if (key === "screenOffSeconds") Compositor.send("idle " + Config.screenOffSeconds);
         }
@@ -193,6 +214,19 @@ Scope {
         }
     }
     property bool lowWarned: false
+    property var weak: [] // devices whose empty battery was mentioned
+    Connections {
+        target: Bluetooth
+        function onChanged() {
+            for (const d of Bluetooth.devices) {
+                const low = d.connected && d.battery >= 0 && d.battery <= 10, told = shell.weak.includes(d.path);
+                if (low && !told)
+                    Notifications.Notify("EliOS", 0, "", qsTr("%1: battery low").arg(d.name), qsTr("%1% left.").arg(d.battery), [], {}, 0);
+                if (low !== told && (low || d.battery > 15))
+                    shell.weak = low ? shell.weak.concat([d.path]) : shell.weak.filter(p => p !== d.path);
+            }
+        }
+    }
     Connections {
         target: Notifications
         function onArrived(note) {
@@ -202,6 +236,8 @@ Scope {
         function onClosed(id) { if (shell.banner && shell.banner.id === id) shell.banner = null; }
     }
 
+    Binding { target: Words; property: "language"; value: shell.wantsWords ? Config.suggestions : "" }
+    Binding { target: Words; property: "learns"; value: Config.learnWords }
     TouchKeyboard { terminal: { const w = Compositor.windows.find(w => w.id === Compositor.active); return !!w && w.app_id === "foot"; } }
     Home { id: home; onLaunch: id => shell.openApp(id) }
     StatusBar { unread: Notifications.list.length }
@@ -242,5 +278,5 @@ Scope {
         target: Compositor
         function onLockedChanged() { shell.panel = ""; shell.banner = null; home.closeSearch(); }
     }
-    Instantiator { active: shell.volumeHint && shell.panel === ""; delegate: VolumeHint {} }
+    Instantiator { active: shell.volumeHint && shell.panel === ""; delegate: VolumeHint { kind: shell.hintKind } }
 }

@@ -23,6 +23,9 @@ AppWindow {
     onClosing: event => { keep(); event.accepted = message === ""; message = ""; }
     Component.onCompleted: if (wide && notes.length) show(notes[0].path)
 
+    Shortcut { sequences: [StandardKey.New]; onActivated: root.begin() }
+    Shortcut { sequences: [StandardKey.Find]; onActivated: { if (!root.wide && root.open) root.leave(); search.input.forceActiveFocus(); } }
+
     function refresh() { notes = Notes.list(search.text); }
     function fill(text) { filling = true; edit.text = text; filling = false; dirty = false; flick.contentY = 0; }
     function show(path) {
@@ -110,6 +113,7 @@ AppWindow {
                     const r = cursorRectangle;
                     if (r.y < flick.contentY) flick.contentY = r.y; else if (r.y + r.height + 24 > flick.contentY + flick.height) flick.contentY = r.y + r.height + 24 - flick.height;
                 }
+                TextTools { flick: flick }
                 // Return goes on with a list; on an empty line of it, it ends the list.
                 Keys.onReturnPressed: event => {
                     const at = root.lineStart(cursorPosition), line = text.slice(at, cursorPosition);

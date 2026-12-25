@@ -10,6 +10,8 @@ Rectangle {
     signal snoozed()
     color: Theme.background
     MouseArea { anchors.fill: parent } // nothing below may be touched
+    focus: true
+    Keys.onPressed: event => { event.accepted = true; if ([Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) stopped(); else if (event.key === Qt.Key_Space) what.kind === "alarm" ? snoozed() : stopped(); }
     Column {
         anchors.centerIn: parent; spacing: 36
         DotRing {

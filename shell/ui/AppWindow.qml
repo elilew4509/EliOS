@@ -9,6 +9,17 @@ Window {
     property alias actions: actions.data
     property bool canGoBack: false
     property var onBack: () => false
+    // A real keyboard, when no field or button has the focus: onKey returns true if the app used the key.
+    // Otherwise the arrows and Page keys move what scrolls.
+    property var onKey: event => false
+    property Flickable scrolls: null
+    function scroll(key) {
+        const f = scrolls, page = f ? f.height * 0.85 : 0;
+        const by = { [Qt.Key_Down]: 80, [Qt.Key_Up]: -80, [Qt.Key_PageDown]: page, [Qt.Key_Space]: page, [Qt.Key_PageUp]: -page, [Qt.Key_Home]: -1e9, [Qt.Key_End]: 1e9 }[key];
+        if (!f || !f.visible || by === undefined) return false;
+        f.contentY = Math.max(f.originY, Math.min(f.originY + Math.max(0, f.contentHeight + f.bottomMargin - f.height), f.contentY + by));
+        return true;
+    }
     visible: true
     width: 1024; height: 740
     color: Theme.background
@@ -18,6 +29,8 @@ Window {
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Back || event.key === Qt.Key_Escape)
                 event.accepted = root.onBack();
+            else
+                event.accepted = root.onKey(event) || (!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier)) && root.scroll(event.key));
         }
         Item {
             id: bar

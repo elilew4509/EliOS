@@ -428,6 +428,9 @@ static void on_key(struct wl_listener *listener, void *data) {
 	bool terminal = front && front->toplevel->app_id && strcmp(front->toplevel->app_id, "foot") == 0;
 	uint32_t modifiers = wlr_keyboard_get_modifiers(d->keyboard);
 	struct shortcut shortcut = shortcut_find(sym, modifiers, terminal);
+	if (sym == XKB_KEY_Escape && s->layer_focus && !s->locked && !(modifiers & (MOD_SHIFT | MOD_CTRL | MOD_ALT | MOD_LOGO))) {
+		shortcut.kind = SHORTCUT_BACK; /* out of any panel */
+	}
 	/* The buttons on headphones are no reason to light the screen, and what the power key means then is the shell's choice. */
 	bool dark = shortcut.kind == SHORTCUT_EVENT && (sym == XKB_KEY_XF86PowerOff || sym == XKB_KEY_XF86AudioPlay ||
 		sym == XKB_KEY_XF86AudioPause || sym == XKB_KEY_XF86AudioNext || sym == XKB_KEY_XF86AudioPrev);

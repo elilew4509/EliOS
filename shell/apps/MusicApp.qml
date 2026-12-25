@@ -13,6 +13,7 @@ AppWindow {
     readonly property var found: Songs.songs && Songs.search(search.text)
     title: large ? "" : album ? album.name : qsTr("Music")
     canGoBack: large || album !== null
+    onKey: event => { if (event.key !== Qt.Key_Space || !Player.file) return false; Player.toggle(); return true; }
     onBack: () => { if (!canGoBack) return false; if (large) large = false; else album = null; return true; }
     actions: [
         PushButton { visible: root.album && !root.large; glyph: "shuffle"; onClicked: root.playAll(root.album.songs, 0, true) },

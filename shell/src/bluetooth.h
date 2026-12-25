@@ -22,6 +22,8 @@ class Bluetooth : public QObject, protected QDBusContext {
     Q_PROPERTY(bool keepsAudio MEMBER m_keepsAudio)
     Q_PROPERTY(QVariantList devices READ devices NOTIFY changed)
     Q_PROPERTY(QString prompt READ prompt NOTIFY changed)       // pairing text to show, if any
+    Q_PROPERTY(int promptTyped READ promptTyped NOTIFY changed) // digits of the code that arrived; -1: not known
+    Q_PROPERTY(QString busy READ busy NOTIFY changed)           // the device that is being paired or connected
     Q_PROPERTY(bool promptNeedsAnswer READ promptNeedsAnswer NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
 public:
@@ -36,6 +38,8 @@ public:
     QVariantList devices() const { return m_devices; }
     QString prompt() const { return m_prompt; }
     bool promptNeedsAnswer() const { return m_question.type() == QDBusMessage::MethodCallMessage; }
+    int promptTyped() const { return m_typed; }
+    QString busy() const { return m_busy; }
     QString error() const { return m_error; }
 
     Q_INVOKABLE void discover(bool on);
@@ -68,7 +72,8 @@ private:
     void finishConnect(const QString &path);
     void connectNow(const QString &path);
     QString nameOf(const QString &path) const;
-    QString m_adapter, m_prompt, m_error;
+    QString m_adapter, m_prompt, m_error, m_busy;
+    int m_typed = -1;
     bool m_powered = false, m_discovering = false, m_refreshing = false, m_again = false;
     bool m_searching = false, m_couldSearch = false; // a search is wanted; it was possible at the last look
     bool m_audioPaired = false, m_audioConnected = false, m_audioReady = false; // ready: the sound server is there

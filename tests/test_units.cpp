@@ -11,6 +11,8 @@
 #include "../shell/src/meters.h"
 #include "../shell/src/sketchpad.h"
 #include "../shell/src/wifi.h"
+#include "../shell/src/words.h"
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QPainter>
 #include <QTemporaryDir>
@@ -44,6 +46,77 @@ int main(int argc, char **argv)
     CHECK(Device::transformFor(0.5, 0.5, "90").isEmpty()); // flat
     CHECK(Device::transformFor(6.9, 6.9, "90") == "90" && Device::transformFor(6.9, 6.9, "normal") == "normal"); // no flicker
     CHECK(Device::transformFor(6.9, 6.9, "180").isEmpty());
+
+    // Words. The lists of the project, in every language it has.
+    {
+        const QString data = QFileInfo(QString::fromLocal8Bit(argv[1])).path() + "/../words"; // beside shell/apps/calc.mjs
+        QDir().mkpath(home.path() + "/share/elios");
+        CHECK(QFile::link(data, home.path() + "/share/elios/words"));
+        qputenv("XDG_DATA_DIRS", (home.path() + "/share").toUtf8());
+        const QString own = home.path() + "/.local/share/elios/words";
+        CHECK(Words::key("Don't") == "dont" && Words::key("Café") == "cafe" && Words::key("Straße") == "strasse" && Words::key("Ærø") == "aero");
+        CHECK(Words::start("I like bea") == "bea" && Words::start("I like ") == "" && Words::start("") == "" && Words::start("(don't") == "don't");
+        CHECK(Words::start("me@exam") == "" && Words::start("www.exam") == "" && Words::start("a/b") == "" && Words::start("x2ab") == "" && Words::start("End. Nex") == "Nex");
+        CHECK(Words::startsSentence("") && Words::startsSentence("Yes. ") && Words::startsSentence("\"Yes!\" ") && Words::startsSentence("a\n"));
+        CHECK(!Words::startsSentence("Yes.") && !Words::startsSentence("yes, ") && !Words::startsSentence("yes"));
+        Words w;
+        CHECK(w.suggest("bec").isEmpty()); // no language yet
+        w.setLanguage("en");
+        const auto has = [&](const char *typed, const char *want) {
+            const QStringList out = w.suggest(typed);
+            if (out.size() > 3 || !out.contains(QString::fromUtf8(want))) {
+                printf("%s: %s, not %s\n", typed, out.join(", ").toUtf8().constData(), want);
+                return false;
+            }
+            return true;
+        };
+        for (const auto &[typed, want] : std::initializer_list<std::pair<const char *, const char *>>{{"becau", "because"}, {"tomor", "tomorrow"}, {"teh", "the"}, {"recieve", "receive"},
+                 {"dont", "don't"}, {"Becau", "Because"}, {"BECAU", "BECAUSE"}, {"i", "I"}, {"wierd", "weird"}, {"definately", "definitely"}, {"cafe", "café"}, {"hwllo", "hello"},
+                 {"tommorow", "tomorrow"}, {"im", "I'm"}, {"londo", "London"}, {"adress", "address"}, {"wnat", "want"}, {"thnaks", "thanks"}})
+            CHECK(has(typed, want));
+        for (const char *right : {"the", "house", "London", "don't"})
+            CHECK(!w.suggest(right).contains(right));
+        CHECK(w.suggest("zzzzqx").isEmpty() && w.suggest("").isEmpty());
+        QElapsedTimer clock; // the slowest kind: every line is looked at
+        clock.start();
+        for (int i = 0; i < 20; i++)
+            w.suggest("definxtely");
+        printf("words: %.1f ms for a word that isn't known\n", clock.nsecsElapsed() / 2e7);
+        // It learns a word when it is used twice, and not from half a word or an address.
+        const auto write = [&](const QString &text) { w.left(); QString so; for (const QChar c : text) w.typed(so += c); };
+        write("Quibblor ");
+        CHECK(w.learned() == 0 && !w.suggest("quibb").contains("quibblor"));
+        write("my quibblor, ");
+        CHECK(w.learned() == 1 && w.suggest("quibb").contains("quibblor") && w.suggest("Quib").contains("Quibblor"));
+        write("xanthro@xanthro.org xanthro@xanthro.org house house zzorp");
+        write("zzorp");
+        CHECK(w.learned() == 1);
+        w.setProperty("learns", false);
+        write("frobni frobni frobni ");
+        CHECK(w.learned() == 1);
+        w.setProperty("learns", true);
+        { Words other; other.setLanguage("en"); QString so; for (const QChar c : QString("blorptag blorptag ")) other.typed(so += c); } // saves when it ends
+        QFile saved(own);
+        CHECK(saved.open(QIODevice::ReadOnly) && saved.readAll() == "blorptag 2\n" && !(saved.permissions() & (QFile::ReadGroup | QFile::ReadOther)));
+        { Words other; CHECK(other.learned() == 1); other.setLanguage("en"); CHECK(other.suggest("blorp").contains("blorptag")); Words settings; settings.forget(); other.left(); CHECK(other.learned() == 0); }
+        CHECK(!QFile::exists(own));
+        for (const QFileInfo &f : QDir(data).entryInfoList({"*.words"})) { // sorted as words.cpp looks for them, and with its keys
+            QFile list(f.filePath());
+            CHECK(list.open(QIODevice::ReadOnly));
+            QByteArray last;
+            int lines = 0, wrong = 0;
+            while (!list.atEnd()) {
+                const QList<QByteArray> line = list.readLine().trimmed().split(' ');
+                const QByteArray word = line[line.size() - 2];
+                wrong += line[0] < last || Words::key(QString::fromUtf8(word)) != line[0] || line.last().toInt() < 15;
+                last = line[0];
+                lines++;
+            }
+            if (wrong || lines < 30000)
+                printf("%s: %d lines, %d wrong\n", qPrintable(f.fileName()), lines, wrong);
+            CHECK(!wrong && lines > 30000);
+        }
+    }
 
     // The meters, on a pretend iPad: two cores, a GPU without a driver, then one with.
     {

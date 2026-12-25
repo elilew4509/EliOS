@@ -30,5 +30,8 @@ Rectangle {
         spacing: 10
     }
     Glyph { visible: root.chevron; name: "chevron-right"; size: 20; color: Theme.muted; anchors { verticalCenter: parent.verticalCenter; right: parent.right; rightMargin: 14 } }
+    activeFocusOnTab: pressable
+    Keys.onPressed: event => { if (root.pressable && [Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) { event.accepted = true; root.clicked(); } }
+    Rectangle { visible: root.activeFocus; anchors.fill: parent; color: "transparent"; border { width: 2; color: root.chosen ? Theme.inverse : Theme.accent } }
     TapHandler { id: tap; enabled: root.pressable; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.clicked() }
 }

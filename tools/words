@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Make shell/words/*.words, for the on-screen keyboard's suggestions, from the word lists of Android's keyboard.
+
+One line a word, "KEY WORD COMMONNESS" (0 to 255, a logarithm), or without KEY if it is the word itself. KEY is the word
+as an impatient finger types it: small letters, no accents, no apostrophes. The lines are sorted by it. The result is in
+the project, so nobody needs to run this to build EliOS. shell/src/words.cpp makes the same keys.
+"""
+import base64, gzip, hashlib, re, sys, unicodedata, urllib.request
+from pathlib import Path
+
+TOP = Path(__file__).resolve().parent.parent
+SOURCE = "https://android.googlesource.com/platform/packages/inputmethods/LatinIME/+/refs/heads/main/"
+LANGUAGES = {"en": ("en_US", "en_GB"), "de": ("de",), "fr": ("fr",), "es": ("es",), "it": ("it",), "pt": ("pt_BR",),
+             "nl": ("nl",), "sv": ("sv",), "da": ("da",), "nb": ("nb",)}
+MOST = 40000
+SPECIAL = str.maketrans({"ß": "ss", "æ": "ae", "œ": "oe", "ø": "o", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "'": None, "’": None, "-": None})
+
+
+def key(word):
+    plain = unicodedata.normalize("NFD", word.lower().translate(SPECIAL))
+    return "".join(c for c in plain if not unicodedata.combining(c))
+
+
+def fetch(path):
+    cache = TOP / ".work/words" / path.replace("/", "_")
+    if not cache.exists():
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(SOURCE + path + "?format=TEXT", timeout=60) as r:
+            cache.write_bytes(base64.b64decode(r.read()))
+    return cache.read_bytes()
+
+
+out = TOP / "shell/words"
+out.mkdir(exist_ok=True)
+(out / "LICENSE.txt").write_bytes(b"The word lists are derived from those of Android's keyboard (LatinIME), by tools/words.\n" + fetch("NOTICE"))
+for language, sources in LANGUAGES.items():
+    words = {}
+    for source in sources:
+        for line in gzip.decompress(fetch(f"dictionaries/{source}_wordlist.combined.gz")).decode().splitlines():
+            m = re.match(r" word=([^,]+),f=(\d+),flags=([^,]*)", line)
+            if not m or "possibly_offensive=true" in line or "not_a_word=true" in line:
+                continue
+            word, common = m[1].replace("’", "'"), int(m[2])
+            # Letters, with an apostrophe or a hyphen inside. Single letters only if they are words.
+            if common < 15 or not re.fullmatch(r"[^\W\d_]+(?:['-][^\W\d_]+)*'?", word) or len(word) > 24:
+                continue
+            if len(word) == 1 and word not in {"en": "aI", "es": "aeoyu", "fr": "àay", "it": "aeoièI", "pt": "aàeoé", "da": "iIå", "nb": "iIå", "sv": "iIåö"}.get(language, ""):
+                continue
+            words[word] = max(common, words.get(word, 0))
+    best = sorted(words.items(), key=lambda w: (-w[1], w[0]))[:MOST]
+    lines = sorted((key(w), -f, w) for w, f in best if key(w))
+    text = "".join(f"{k} {w} {-f}\n" if k != w else f"{w} {-f}\n" for k, f, w in lines).encode()
+    (out / f"{language}.words").write_bytes(text)
+    print(language, len(lines), "words,", len(text) // 1024, "KB,", hashlib.sha256(text).hexdigest()[:16])

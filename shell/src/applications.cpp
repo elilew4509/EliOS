@@ -349,7 +349,7 @@ static QStringList terminalLook(const Look &look, bool dark)
     if (QFile::exists(QDir::homePath() + "/.config/foot/foot.ini"))
         return {};
     const auto hex = [](const QColor &c) { return c.name().mid(1); };
-    QStringList a{"-o", "font=EliOS Phosphor 16:pixelsize=16", "-o", "pad=10x8", "-o", "cursor.style=block",
+    QStringList a{"-o", "font=EliOS Phosphor 16:pixelsize=16", "-o", "pad=10x8", "-o", "cursor.style=block", "-o", "selection-target=both",
                   "-o", "colors-dark.background=" + hex(look.ground), "-o", "colors-dark.foreground=" + hex(look.at(0.9)),
                   "-o", "colors-dark.cursor=" + hex(look.ground) + ' ' + hex(look.ink)};
     // Sixteen colours on a tube that has one: steps of brightness. Red stays red, as it does in the shell.

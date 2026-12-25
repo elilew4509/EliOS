@@ -39,12 +39,12 @@ static bool text_before(const struct wlr_text_input_v3 *input, const char **text
 	const struct wlr_text_input_v3_state *state = &input->current;
 	const uint32_t secret = ZWP_TEXT_INPUT_V3_CONTENT_HINT_HIDDEN_TEXT | ZWP_TEXT_INPUT_V3_CONTENT_HINT_SENSITIVE_DATA;
 	uint32_t purpose = state->content_type.purpose;
-	if (!(input->active_features & WLR_TEXT_INPUT_V3_FEATURE_SURROUNDING_TEXT) || state->content_type.hint & secret ||
+	if (state->content_type.hint & secret ||
 			purpose == ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PASSWORD || purpose == ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PIN ||
 			state->surrounding.cursor != state->surrounding.anchor) {
 		return false;
 	}
-	*text = state->surrounding.text ? state->surrounding.text : "";
+	*text = state->surrounding.text ? state->surrounding.text : ""; /* Qt says nothing about an empty field */
 	size_t all = strlen(*text);
 	*len = state->surrounding.cursor < all ? state->surrounding.cursor : all;
 	return true;

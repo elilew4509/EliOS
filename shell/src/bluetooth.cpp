@@ -162,6 +162,7 @@ void Bluetooth::connectNow(const QString &path)
     auto *w = new QDBusPendingCallWatcher(call(path, "org.bluez.Device1", "Connect", {}, 60000), this);
     connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
         w->deleteLater();
+        m_busy.clear();
         m_error = w->isError() ? tr("Could not connect. Is the device on and nearby?") : QString();
         emit changed();
     });
@@ -170,6 +171,8 @@ void Bluetooth::connectNow(const QString &path)
 void Bluetooth::connectTo(const QString &path)
 {
     m_error.clear();
+    m_busy = path;
+    emit changed();
     bool paired = false;
     for (const QVariant &d : std::as_const(m_devices))
         paired |= d.toMap()["path"] == path && d.toMap()["paired"].toBool();
@@ -182,6 +185,7 @@ void Bluetooth::connectTo(const QString &path)
         w->deleteLater();
         setPrompt({});
         if (w->isError()) {
+            m_busy.clear();
             m_error = tr("Pairing did not work. Put the device in pairing mode and try again.");
             emit changed();
             return;
@@ -216,6 +220,7 @@ QString Bluetooth::nameOf(const QString &path) const
 void Bluetooth::setPrompt(const QString &text)
 {
     m_prompt = text;
+    m_typed = -1;
     if (text.isEmpty())
         m_question = {};
     emit changed();
@@ -243,9 +248,14 @@ void Bluetooth::DisplayPinCode(const QDBusObjectPath &device, const QString &cod
         setPrompt(tr("Type %1 on %2, then Enter.").arg(code, nameOf(device.path())));
 }
 
-void Bluetooth::DisplayPasskey(const QDBusObjectPath &device, uint passkey, ushort)
+void Bluetooth::DisplayPasskey(const QDBusObjectPath &device, uint passkey, ushort entered)
 {
-    DisplayPinCode(device, QStringLiteral("%1").arg(passkey, 6, 10, QChar('0')));
+    if (!fromBluez())
+        return;
+    // Asked for again after each key of the other side.
+    setPrompt(tr("Type %1 on %2, then Enter.").arg(QStringLiteral("%1").arg(passkey, 6, 10, QChar('0')), nameOf(device.path())));
+    m_typed = entered;
+    emit changed();
 }
 
 void Bluetooth::RequestConfirmation(const QDBusObjectPath &device, uint passkey)

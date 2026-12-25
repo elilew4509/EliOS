@@ -24,6 +24,7 @@
 #include "sketchpad.h"
 #include "textfile.h"
 #include "wifi.h"
+#include "words.h"
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
@@ -91,6 +92,7 @@ int main(int argc, char *argv[])
         return Document::shared();
     });
     singleton<Songs>("Songs");
+    singleton<Words>("Words");
     if (shell) {
         singleton<NowPlaying>("NowPlaying");
         singleton<Compositor>("Compositor");

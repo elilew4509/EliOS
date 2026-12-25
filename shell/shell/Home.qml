@@ -13,6 +13,7 @@ Window {
     readonly property var dockApps: Config.dock.map(id => Applications.find(id)).filter(a => a.id !== undefined)
     readonly property var gridApps: Applications.list
     function closeSearch() { searching = false; search.text = ""; menuApp = null; }
+    function openSearch(text) { menuApp = null; searching = true; search.forceActiveFocus(); if (text) search.insert(search.length, text); }
     function inDock(id) { return Config.dock.indexOf(id) >= 0; }
 
     visible: true
@@ -36,7 +37,8 @@ Window {
         }
         Rectangle {
             id: searchBox
-            anchors { right: parent.right; bottom: root.searching ? undefined : parent.bottom }
+            anchors.right: parent.right
+            y: parent.height - height
             width: root.searching ? parent.width : 220; height: 48
             color: Theme.background; border { width: 1; color: root.searching ? Theme.accent : Theme.line }
             Label { x: 16; height: parent.height; text: ">"; color: Theme.accent; font.weight: Font.Bold }
@@ -47,10 +49,14 @@ Window {
                 anchors { fill: parent; leftMargin: 34; rightMargin: 56 }
                 verticalAlignment: TextInput.AlignVCenter; clip: true
                 color: Theme.text; font { family: Theme.face(Theme.body); pixelSize: Theme.snap(Theme.body) }
-                onAccepted: if (results.count) { root.launch(results.model[0].id); }
+                onAccepted: if (results.count) root.launch(results.model[Math.max(0, results.currentIndex)].id)
+                onTextChanged: results.currentIndex = 0
+                Keys.onUpPressed: results.decrementCurrentIndex()
+                Keys.onDownPressed: results.incrementCurrentIndex()
                 Keys.onEscapePressed: root.closeSearch()
+                TextTools {}
             }
-            TapHandler { enabled: !root.searching; onTapped: { root.searching = true; search.forceActiveFocus(); } }
+            TapHandler { enabled: !root.searching; onTapped: root.openSearch("") }
             PushButton { visible: root.searching; anchors.right: parent.right; glyph: "close"; color: "transparent"; onClicked: root.closeSearch() }
         }
     }
@@ -131,10 +137,12 @@ Window {
         model: Applications.search(search.text)
         delegate: Row2 {
             required property var modelData
+            required property int index
+            chosen: Compositor.keyboard && search.text && ListView.isCurrentItem // what Return opens
             width: ListView.view.width
             title: modelData.name; pressable: true
             onClicked: root.launch(modelData.id)
-            AppIcon { icon: parent.parent.modelData.icon; name: parent.parent.modelData.name; size: 40 }
+            AppIcon { icon: parent.parent.modelData.icon; name: parent.parent.modelData.name; size: 40; color: parent.parent.chosen ? Theme.inverse : Theme.accent }
         }
         Label { visible: search.text && !results.count; y: 16; text: qsTr("No app is called that."); color: root.ink }
     }

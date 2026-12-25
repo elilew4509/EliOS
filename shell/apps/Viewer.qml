@@ -16,6 +16,14 @@ AppWindow {
     onActiveChanged: if (active && !viewing) { const now = all(); if (now.join("\n") !== files.join("\n")) files = now; }
     function all() { return FileSystem.pictures(FileSystem.home + "/Pictures", true); }
     function beside(path) { const list = FileSystem.pictures(FileSystem.parentOf(path), false); return list.includes(path) ? list : [path]; }
+    onKey: event => {
+        if (!viewing || ask.visible) return false;
+        if (event.key === Qt.Key_Left || event.key === Qt.Key_Up) { zoomed = false; pages.decrementCurrentIndex(); }
+        else if ([Qt.Key_Right, Qt.Key_Down, Qt.Key_Space].includes(event.key)) { zoomed = false; pages.incrementCurrentIndex(); }
+        else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) ask.open();
+        else return false;
+        return true;
+    }
     actions: [
         Label { visible: root.viewing && root.files.length > 1; height: Theme.touch; text: qsTr("%1 of %2").arg(pages.currentIndex + 1).arg(root.files.length); color: Theme.muted },
         PushButton { visible: root.viewing && root.files.length > 0; glyph: "trash"; color: Theme.background; onClicked: ask.open() }
