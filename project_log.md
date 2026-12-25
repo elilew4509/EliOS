@@ -518,3 +518,14 @@ Two tests were wrong rather than the program: one connected a keyboard twice, an
   It came again two rehearsals later. Five machines started together, with a picture before the tap, showed it: **the screen was still empty.** The test began 5 s after
   "ready", which only says that the compositor runs; the shell had not drawn yet. A fault of the test, which now waits for the home screen. (On the way another
   explanation, a swipe that passes for a hold, turned out wrong for this, but was a fault of its own: D61.)
+
+### D63. The release with keyboards, words and books
+`out/release`, made on 2026-12-25 from commit bf564fe on `phosphor`; `root.blocks.zst` begins with sha256 f34a298f. 149 MB to download. `main`, `gui-classic` and
+`out/release-classic` are as they were.
+
+- **Two builds from nothing, equal** in 12,226 entries; 8,380 packaged files as their packages say; the image holds the archive unchanged; Orchard's installer reads it.
+- **`tools/test release`: everything passed, nothing skipped**, among it the Bluetooth keyboard, headphones, an app from the internet, and the start with a destroyed boot partition.
+  205 MB of 965 in use at the home screen. PC: 46 + 22 + 5 tests and the units.
+- **It took six rehearsals.** They led to three faults of EliOS (headphones, keys lost before the search opens, the swipe; all in D61); the other failures were the
+  tests' own or the PC's memory. Rehearsing under load, with five machines at once, finds what a quiet PC hides: the A7 will be slow as well.
+- **Never on a real iPad**, like all before it. Bluetooth here is virtual: no radio, no Apple chip.
