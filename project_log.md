@@ -559,3 +559,12 @@ whose volume was recorded it was 40 % for two to four seconds before any app cou
 - **Fault found and fixed**: "just connected" was counted from the connection. If the sound server needed longer than 5 s, the headphones' own volume, coming after that, was taken
   for the user's wish and saved. It counts from the switch to them now. `test_headphones_with_a_slow_sound_server` failed with the old code (0.62 instead of 0.40).
 - If headphones announce a volume that is too loud, it is set right at once; before, EliOS waited 200 ms and asked the sound server first.
+
+### D67. The release with the pond
+`out/release`, made on 2026-12-25 from commit f2f7e01 on `phosphor`; `root.blocks.zst` begins with sha256 2e0c027d. It replaces that of D63. New: the fish pond, the lock screen
+without a PIN, and the headphones' volume on a slow start (D64 to D66).
+
+- Two builds, equal in 12,226 entries; 8,380 packaged files as their packages say; image and installer checks passed. The PC's memory showed itself again: four compiler
+  crashes, and one file that was read wrongly by a check and rightly by the next.
+- `tools/test release`: everything passed, nothing skipped, now with `lock_screen_without_a_pin`. 216 MB of 965 in use at the home screen. PC: 49 + 23 + 5 tests and the units.
+- Open: the one headphones failure of D66 has no explanation. Never on a real iPad.
