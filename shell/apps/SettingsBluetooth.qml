@@ -4,7 +4,7 @@ import EliOS.Ui
 import EliOS.System
 Column {
     spacing: 8
-    Component.onCompleted: Bluetooth.discover(true)
+    Searching { onOnChanged: Bluetooth.discover(on); Component.onCompleted: if (on) Bluetooth.discover(true) }
     Component.onDestruction: Bluetooth.discover(false)
     Row2 {
         title: qsTr("Bluetooth")

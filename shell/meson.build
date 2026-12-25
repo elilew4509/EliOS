@@ -11,7 +11,7 @@ virtual_keyboard = [
 ui_module = qt.qml_module('EliOS.Ui', version: '1.0',
   qml_singletons: files('ui/Theme.qml', 'ui/Art.qml'),
   qml_sources: files('ui/AppIcon.qml', 'ui/AppWindow.qml', 'ui/Bars.qml', 'ui/BigText.qml', 'ui/Dialog.qml', 'ui/Cover.qml', 'ui/DotRing.qml', 'ui/Empty.qml', 'ui/Field.qml', 'ui/Frame.qml', 'ui/Glyph.qml', 'ui/History.qml',
-    'ui/Label.qml', 'ui/LevelSlider.qml', 'ui/MeterLine.qml', 'ui/PinPad.qml', 'ui/PushButton.qml', 'ui/Row2.qml', 'ui/Segments.qml', 'ui/Shade.qml', 'ui/TextTools.qml', 'ui/Toggle.qml', 'ui/Wheel.qml'),
+    'ui/Label.qml', 'ui/LevelSlider.qml', 'ui/MeterLine.qml', 'ui/PinPad.qml', 'ui/PushButton.qml', 'ui/Row2.qml', 'ui/Searching.qml', 'ui/Segments.qml', 'ui/Shade.qml', 'ui/TextTools.qml', 'ui/Toggle.qml', 'ui/Wheel.qml'),
   dependencies: qt_deps)
 shell_module = qt.qml_module('EliOS.Shell', version: '1.0',
   qml_singletons: files('shell/Clock.qml'),

@@ -205,9 +205,9 @@ Scope {
         target: Device
         function onOrientationChanged() { if (Config.autoRotate) Config.rotation = Device.orientation; }
         function onBatteryChanged() {
-            if (Device.battery === 10 && !Device.charging && !shell.lowWarned) {
+            if (Device.battery <= 10 && !Device.charging && !shell.lowWarned) {
                 shell.lowWarned = true;
-                Notifications.Notify("EliOS", 0, "", qsTr("Battery low"), qsTr("10% left. Connect the charger."), [], { "urgency": 2 }, 0);
+                Notifications.Notify("EliOS", 0, "", qsTr("Battery low"), qsTr("%1% left. Connect the charger.").arg(Device.battery), [], { "urgency": 2 }, 0);
             } else if (Device.battery > 15) {
                 shell.lowWarned = false;
             }

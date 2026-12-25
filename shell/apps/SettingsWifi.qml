@@ -6,8 +6,8 @@ Column {
     id: root
     property var chosen: null
     spacing: 8
-    Component.onCompleted: Wifi.scan()
-    Timer { interval: 15000; running: Wifi.powered && !root.chosen; repeat: true; onTriggered: Wifi.scan() }
+    Searching { id: searching; onOnChanged: if (on) Wifi.scan(); Component.onCompleted: if (on) Wifi.scan() }
+    Timer { interval: 15000; running: searching.on && Wifi.powered && !root.chosen; repeat: true; onTriggered: Wifi.scan() }
     Row2 {
         title: qsTr("Wi-Fi")
         detail: !Wifi.available ? qsTr("No Wi-Fi hardware was found.") : Wifi.error || (Wifi.state === "connecting" ? qsTr("Connecting...") : Wifi.network ? qsTr("Connected to %1").arg(Wifi.network) : "")

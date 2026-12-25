@@ -102,7 +102,7 @@ class Adapter(Node):
     def StartDiscovery(self): LOG.write("discover\n"); self.update(BLUEZ + ".Adapter1", Discovering=True)
 
     @dbus.service.method(BLUEZ + ".Adapter1")
-    def StopDiscovery(self): self.update(BLUEZ + ".Adapter1", Discovering=False)
+    def StopDiscovery(self): LOG.write("enough\n"); self.update(BLUEZ + ".Adapter1", Discovering=False)
 
 
 class BtDevice(Node):

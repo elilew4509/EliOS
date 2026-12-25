@@ -466,6 +466,18 @@ def test_music():
         assert not [w for w in s.warnings() if ".qml" in w], s.warnings()
 
 
+def test_searches_end_and_low_battery_is_told():
+    with ShellSession(battery="12") as s:
+        log = lambda: open(f"{s.home}/services.log").read()
+        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 170); s.wait(lambda: "discover" in log(), "the search")
+        settings = s.active; assert "enough" not in log()
+        s.ok("home"); s.wait(lambda: "enough" in log(), "its end in the background")
+        s.ok(f"show {settings}"); s.wait(lambda: log().count("discover") == 2, "the next search")
+        s.ok("home"); s.pump(0.5)
+        write(f"{s.supply}/capacity", "9\n")  # it never was at 10
+        until_pixel(s, 300, 52, LINE, "the warning's frame")
+
+
 def test_a_song_without_sound():
     """It can be opened, but nothing is in it. On repeat that must not keep the processor busy."""
     with ShellSession() as s:

@@ -479,7 +479,7 @@ counts after its second use. It stays on the iPad, readable by the user alone, a
 Qt has no handles or menu for that. `TextTools.qml` has: hold a word, drag the handles, Cut, Copy, Paste, Select all. The terminal and foreign apps have their own.
 
 ### D59. EPUB in the sandbox that reads PDFs, laid out by Qt
-A book is a web page in a zip file, and comes from strangers as PDFs do. No web engine (size, D-series of the start): Qt's text document knows enough HTML and CSS for
+A book is a web page in a zip file, and comes from strangers as PDFs do. No web engine, which would be larger than all of EliOS: Qt's text document knows enough HTML and CSS for
 novels. Pages have the shape of the screen; the book's colours and font sizes are ignored so that night mode and A-/A+ work. Not shown: fixed layouts such as comics,
 formulas, embedded fonts. Copy-protected books are named as such. Moby Dick opens in 0.4 s on the PC, with 75 to 99 MB for the helper; the A7 will take several times as long.
 
@@ -497,6 +497,8 @@ the shell's tests, and 32,000 damaged songs and 800 damaged books, with no error
 | An app's name or window title that isn't valid UTF-8 | The shell could not read the list of open apps any more |
 | A sound file with nothing in it, on repeat | Two or more processor cores busy until it was stopped |
 | A sound card that disappears | The shell busy for ever |
+| "Battery low" came only if a reading was exactly 10% | No warning after waking at 9% |
+| Settings searched for Bluetooth devices and Wi-Fi networks as long as such a page was open, also in the background | A drained battery, disturbed headphones and keyboards. Now only in front, and for three minutes |
 
 Not found: a way out of the sandbox, a way for apps to reach the control socket or the session's bus, names that are taken for HTML.
 Left as it is: pictures in Pictures and Sketch are decoded in the app itself, with the user's rights, by Qt's decoders. PDFs, books and foreign apps are in sandboxes.
