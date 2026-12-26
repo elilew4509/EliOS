@@ -16,7 +16,14 @@ P
 }
 same() { # does what is in out/ now, build $n, equal an earlier build in everything?
     local before
-    listing | sort > "$WORK/contents.$n" && [ "$(wc -l < "$WORK/contents.$n")" -gt 1000 ] || return 1
+    # The listing can be spoiled like anything else: until it comes out the same two times running.
+    listing | sort > "$WORK/contents.$n"
+    for _ in 1 2 3 4; do
+        listing | sort > "$WORK/contents.again"
+        cmp -s "$WORK/contents.$n" "$WORK/contents.again" && break
+        mv "$WORK/contents.again" "$WORK/contents.$n"
+    done
+    [ "$(wc -l < "$WORK/contents.$n")" -gt 1000 ] || return 1
     for ((before = 1; before < n; before++)); do
         if diff "$WORK/contents.$before" "$WORK/contents.$n" > "$WORK/contents.diff"; then
             echo "ok   $(wc -l < "$WORK/contents.$n") entries, the same in builds $before and $n"
@@ -47,13 +54,22 @@ for n in 1 2 3 4 5; do
     rm -rf "$WORK/build-arm64"
     sync
     forget "$WORK/devroot" "$WORK/sysroot" compositor shell system protocols tools
-    # A compiler that crashes or never ends is this PC's fault, not the code's: go on from there. One that
-    # quietly writes something wrong is what the comparison is for.
+    # A compiler that crashes or never ends is this PC's fault, not the code's: go on from there. An error message may be, too,
+    # when a header was read wrongly: read all of it from the disk again. A mistake in the code is still there the third time.
+    # One that quietly writes something wrong is what the comparison is for.
+    errors=0
     for try in 1 2 3 4 5 6 7 8 9 10; do
-        timeout -k 5 420 tools/build arm64 > "$WORK/build.log" 2>&1 && break || rc=$?
-        [ $rc -ge 124 ] || grep -qE 'PLEASE submit|Segmentation fault|Illegal instruction|internal compiler error|Bus error|terminated due to signal (4|7|11)\b' "$WORK/build.log" && [ $try -lt 10 ] ||
-            { tail -30 "$WORK/build.log"; exit 1; }
-        echo "     build $n: a compiler or generator crashed or hung, going on (try $try)"
+        rc=0; timeout -k 5 420 tools/build arm64 > "$WORK/build.log" 2>&1 || rc=$?
+        [ $rc != 0 ] || break
+        if [ $rc -ge 124 ] || grep -qE 'PLEASE submit|Segmentation fault|Illegal instruction|internal compiler error|Bus error|terminated due to signal (4|7|11)\b' "$WORK/build.log"; then
+            echo "     build $n: a compiler or generator crashed or hung, going on (try $try)"
+        else
+            errors=$((errors + 1))
+            echo "     build $n: an error (try $try): $(grep -m1 -aE 'error|Error' "$WORK/build.log" | cut -c1-200)"
+            [ $errors -lt 3 ] || { tail -30 "$WORK/build.log"; exit 1; }
+            forget "$WORK/devroot" "$WORK/sysroot" compositor shell system protocols tools
+        fi
+        [ $try -lt 10 ] || { tail -30 "$WORK/build.log"; exit 1; }
     done
     tools/image --fresh | tail -1
     same && exit 0

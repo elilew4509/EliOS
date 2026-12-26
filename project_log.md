@@ -617,3 +617,8 @@ PROJECT.md section 6 asks for a customizable layout and optional widgets. They w
 ### D73. Five virtual iPads at once, not six
 To save time the system test ran on six machines while the PC also compiled. Music and the power menu then failed, and one machine never started; alone, the same music test passed. It was the load.
 Five machines, nothing beside them, and the tests wait for what they need instead of a fixed time. The switch-off test no longer waits for ever when it fails.
+
+### D74. An error message may be the memory's, too
+A release build stopped in `tools/twice`, and `out/release` stayed as it was. One image had a spoiled `libLLVM.so`, one listing a spoiled file name, and then a compiler reported an error in a
+Qt header that is right on the disk. The last one ended the run, since only crashes were tried again. Now errors are, too, after reading everything from the disk again; the third ends it.
+The listing is made until it comes out the same twice running, and `tools/package` checks the signature it has just made.

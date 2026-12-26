@@ -84,6 +84,7 @@ def main():
             "description": "EliOS: its shell, apps and settings", "depends": " ".join(needs), "replaces": " ".join(REPLACES), "replaces-priority": "100"}
     subprocess.run(["apk", "mkpkg", "--files", a.staging, "--output", a.output, "--sign-key", key,
                     *(x for k, v in info.items() for x in ("--info", f"{k}:{v}"))], check=True)
+    subprocess.run(["apk", "verify", "--keys-dir", a.staging / "usr/share/elios/keys", a.output], check=True, stdout=subprocess.DEVNULL)
     print(f"elios {a.version}: {a.output.stat().st_size / 1e6:.1f} MB, sha256 {hashlib.sha256(a.output.read_bytes()).hexdigest()}")
 
 
