@@ -8,7 +8,10 @@ Item {
     property int iconSize: 72
     property color ink: Theme.text
     signal opened()
-    signal held()
+    signal held(point at)     // long enough to be picked up; at: the finger, in the window
+    signal carried(point at)  // and moved since
+    signal dropped(point at)
+    property bool faint: false // it is being carried
     Rectangle { // feedback at once, whatever the app's own start takes
         anchors { horizontalCenter: parent.horizontalCenter; top: icon.top; margins: -7 }
         width: icon.width + 14; height: icon.height + 14
@@ -26,7 +29,19 @@ Item {
         width: parent.width; horizontalAlignment: Text.AlignHCenter
         text: root.app.name; color: root.ink; size: 14
     }
-    TapHandler { id: tap; gesturePolicy: TapHandler.DragThreshold; onTapped: root.opened(); onLongPressed: root.held() }
+    opacity: faint ? 0.35 : 1
+    TapHandler {
+        id: tap
+        gesturePolicy: TapHandler.DragThreshold
+        onTapped: root.opened()
+        onLongPressed: { finger.carrying = true; root.held(finger.point.scenePosition); }
+    }
+    PointHandler { // goes on when the finger leaves the tile
+        id: finger
+        property bool carrying: false
+        onPointChanged: if (carrying && active) root.carried(point.scenePosition)
+        onActiveChanged: if (!active && carrying) { carrying = false; root.dropped(point.scenePosition); }
+    }
     Accessible.role: Accessible.Button
     Accessible.name: app.name
 }

@@ -7,7 +7,10 @@ Column {
     property var f: Device.facts()
     spacing: 8
     Label { text: "EliOS"; size: 44; leftPadding: 6 }
-    Row2 { title: qsTr("Version"); Label { text: Qt.application.version } }
+    Row2 {
+        title: qsTr("Version")
+        Label { text: (root.f.version || Qt.application.version) + (isNaN(root.f.versionDate) ? "" : qsTr(" of %1").arg(root.f.versionDate.toLocaleDateString(Qt.locale(), "d MMMM yyyy"))) }
+    }
     Row2 { title: qsTr("Base system"); Label { text: root.f.os || "" } }
     Row2 { title: qsTr("Device"); Label { text: root.f.model || qsTr("Unknown") } }
     Row2 { title: qsTr("Kernel"); Label { text: root.f.kernel || "" } }

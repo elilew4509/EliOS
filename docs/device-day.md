@@ -7,6 +7,9 @@ Steps marked **asks first** change the iPad and need the owner's explicit go-ahe
 **First of all: the PC.** Its memory was faulty on 2026-12-24. Repair it, or build on another PC. `tools/ramtest` must
 show 0 errors before anything built here goes onto the iPad. Then `tools/twice` and `tools/release --as-is`.
 
+**The signing key** is in `~/.config/elios-signing` on the PC that builds. Use the same key on every PC, and keep a copy in a safe place: an installed EliOS
+takes updates signed with it only.
+
 ## 1. Prepare (nothing changes on the iPad)
 
 - [ ] Settings > General > About says model A1474 and version 12.5.8.
@@ -45,6 +48,9 @@ whole iPad instead".
 
 ## 4. Check EliOS on the real hardware
 
+Corrections don't need a new installation: `tools/update` brings them over the cable in a minute and keeps files and settings. If the new version's screen doesn't
+hold, the old one comes back by itself (log: `/run/elios.log`); `tools/update back` does it by hand. After a change to a service, restart the iPad.
+
 What only the iPad can answer, most important first:
 
 - [ ] **Speed.** With Files open and scrolling, upright and in landscape, send `stats` to the control socket
@@ -53,6 +59,8 @@ What only the iPad can answer, most important first:
       directions are swapped, correct `Device::transformFor` in `shell/src/device.cpp`.
 - [ ] Right after a start, tap an app at once. Does the first tap count? How long is the screen empty before the home screen appears? On the lock screen: do the fish swim smoothly, and how much of the processor do they take (System monitor over SSH: `top`)?
 - [ ] Touch: taps, scrolling, all five edge gestures, ten minutes without a stall.
+- [ ] Hold an app on the home screen and carry it: does it keep up with the finger? To the next page and into the dock.
+- [ ] `tools/update` once, while something plays and Wi-Fi is on. How long is the screen away?
 - [ ] Power button, volume buttons, Home button; the screen lights again after each.
 - [ ] Wi-Fi radio: `/run/elios-wifi.log`; join a network; join again by itself after a restart.
 - [ ] Sound: `/run/elios-sound.log`; then play something **quietly**. `amixer` must never show

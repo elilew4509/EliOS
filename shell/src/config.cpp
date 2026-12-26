@@ -40,6 +40,9 @@ const QVariantMap &Config::defaults()
         {"openWith", QStringList{}},   // "type=app": the user's choice in Files
         {"fileApps", QStringList{}},    // apps that see the user's folders
         {"dock", QStringList{"elios-files", "elios-settings", "foot"}},
+        {"homeToday", true},            // appointments and alarms on the home screen
+        {"homeOrder", QStringList{}},   // apps on the home screen, in the user's order; new ones come after them
+        {"homeHidden", QStringList{}},  // apps that only the search shows
         {"gestureBottom", "home"},
         {"gestureBottomHold", "overview"},
         {"gestureLeft", "back"},

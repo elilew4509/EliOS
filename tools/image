@@ -1,6 +1,6 @@
 #!/bin/bash
 # Make out/elios-rootfs.tar.gz, the arm64 root that Orchard's image tools take, from Alpine's
-# packages (system/packages), system/overlay and tools/build arm64. No root rights needed.
+# packages (system/packages) and EliOS's own (tools/package). No root rights needed.
 #   tools/image            reuse the packages installed before, if system/packages is unchanged
 #   tools/image --fresh    install the newest packages again
 set -euo pipefail
@@ -19,6 +19,13 @@ if [ "${1:-}" = --fresh ] || ! cmp -s "$ELIOS_TOP/system/packages" "$R.packages"
     install || install || { tail -20 "$WORK/rootfs.log"; exit 1; }
     cp "$ELIOS_TOP/system/packages" "$R.packages"
 fi
+# EliOS itself, as the package that will also update it. On top of the others, and again each time.
+tools/package
+rm -rf "$R.elios"; cp -a --reflink=auto "$R" "$R.elios"
+cp "$WORK"/package/etc/apk/keys/elios-*.pub "$R.elios/etc/apk/keys/"
+( BWRAP_EXTRA=(--uid 1000 --gid 1000)
+  in_devroot apk add --usermode --root /work/rootfs.elios --arch aarch64 --cache-dir /work/apk-cache --no-network --no-progress --no-scripts /work/elios.apk \
+    > "$WORK/rootfs-elios.log" 2>&1 ) || { tail -20 "$WORK/rootfs-elios.log"; exit 1; }
 version=$(sed -n "s/^ *version: '\([^']*\)'.*/\1/p" "$ELIOS_TOP/meson.build" | head -1)
-in_devroot python3 tools/image.py --rootfs /work/rootfs --elios /work/install-arm64 \
-    --output /src/out/elios-rootfs.tar.gz --version "$version" --run "qemu-aarch64 -L /work/rootfs"
+in_devroot python3 tools/image.py --rootfs /work/rootfs.elios --package /work/elios.apk --date "$(stat -c %Y "$R.packages")" \
+    --output /src/out/elios-rootfs.tar.gz --version "$version" --run "qemu-aarch64 -L /work/rootfs.elios"

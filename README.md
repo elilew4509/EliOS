@@ -24,6 +24,7 @@ everything stays in this folder, under `.work/` and `out/`.
     tools/twice          # build the image from nothing until two builds are equal; then tools/release --as-is
     tools/packaged       # are the files from Alpine as Alpine packed them? tools/release asks this too
     tools/release        # out/release, for Orchard's installer; builds everything first. Needs Podman
+    tools/update         # bring this project onto an iPad that runs EliOS, over USB; tools/update back returns
     tools/test release   # rehearse the installation on a virtual disk, about 3 minutes
     tools/test installer # let Orchard's own installer code read the release
     . tools/env.sh; in_devroot python3 tests/soak.py 30   # endurance: does anything grow?
@@ -34,6 +35,7 @@ Pictures of the apps in that earlier look: `docs/pictures/apps.png` and `docs/pi
 
 Gestures: up from the bottom edge for home, and hold for the open apps; in from the left or right edge for back; down
 from the top left for notifications, from the top right for the control center.
+On the home screen: hold an app and move it to arrange apps and dock; hold and let go for its menu.
 With a keyboard: Cmd for home, type to search, Cmd+Tab to change apps, Cmd+W to close, Esc for back.
 
 ## Where things are

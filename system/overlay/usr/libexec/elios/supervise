@@ -4,7 +4,9 @@
 # with Orchard's buttons and touch keyboard, so that the iPad stays usable and repairable.
 SESSION=${SESSION:-/usr/libexec/elios/session}
 child=
-trap 'trap - TERM; [ -n "$child" ] && kill -TERM -- "-$child" 2>/dev/null; wait; exit 0' TERM INT
+watcher=
+trial=/var/lib/elios-update/trial   # there while a new version has to prove itself (libexec/elios/update)
+trap 'trap - TERM; [ -n "$watcher" ] && kill $watcher 2>/dev/null; [ -n "$child" ] && kill -TERM -- "-$child" 2>/dev/null; wait; exit 0' TERM INT
 
 i=0; while [ $i -lt 100 ] && ! ls /dev/dri/card* >/dev/null 2>&1; do sleep 0.2; i=$((i + 1)); done
 chvt 7 2>/dev/null
@@ -24,13 +26,29 @@ if [ -e /sys/fs/cgroup/cgroup.controllers ] && mkdir -p $G; then
     chown tablet $G $G/cgroup.procs $G/session/cgroup.procs $G/apps $G/apps/cgroup.procs
 fi 2>&1
 
+# The new version has proved itself when one and the same shell has been there for 20 seconds. If that doesn't happen for
+# 100 seconds, the version before comes back, and the session ends for the loop below to start that one.
+prove() {
+    last=
+    for round in 1 2 3 4 5; do
+        sleep 20
+        now=$(pidof elios-shell)
+        [ -z "$now" ] || [ "$now" != "$last" ] || { rm -f $trial; echo "the update holds"; return; }
+        last=$now
+    done
+    echo "the update's screen does not hold, going back to the version before"
+    /usr/libexec/elios/update undo && kill -TERM -- "-$1"
+}
+
 failures=0
 while [ $failures -lt 5 ]; do
     started=$(cut -d. -f1 /proc/uptime)
     setsid sh -c 'echo $$ > "$0/session/cgroup.procs"; exec su -s "$1" tablet' $G "$SESSION" 2>&1 &
     child=$!
+    [ ! -e $trial ] || { prove $child & watcher=$!; }
     wait $child
     status=$?
+    [ -z "$watcher" ] || kill $watcher 2>/dev/null; watcher=
     kill -TERM -- "-$child" 2>/dev/null   # what the session left behind
     child=
     # The apps have lost their screen. What is still there after a moment has no use any more.
@@ -40,6 +58,10 @@ while [ $failures -lt 5 ]; do
     if [ $ran -ge 60 ]; then failures=0; else failures=$((failures + 1)); fi
     for light in /sys/class/backlight/*/bl_power; do [ -e "$light" ] && echo 0 > "$light"; done
     sleep $failures
+    if [ $failures -ge 5 ] && [ -e $trial ]; then
+        echo "the update does not start, going back to the version before"
+        /usr/libexec/elios/update undo && failures=0
+    fi
 done
 
 echo "the session failed $failures times in a row; showing the console"

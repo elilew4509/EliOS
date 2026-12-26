@@ -65,4 +65,5 @@ Column {
         options: [["scan", qsTr("Lines")], ["grid", qsTr("Grid")], ["dots", qsTr("Dots")], ["blank", qsTr("Plain")]]
     }
     Row2 { title: qsTr("Processor and GPU in the status bar"); detail: qsTr("Measured every two seconds while the screen is on."); Toggle { checked: Config.showMeters; onToggled: on => Config.showMeters = on } }
+    Row2 { title: qsTr("Appointments and alarms on the home screen"); detail: qsTr("The next three. Nothing is shown when there are none."); Toggle { checked: Config.homeToday; onToggled: on => Config.homeToday = on } }
 }

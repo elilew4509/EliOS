@@ -1,0 +1,56 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Updates EliOS itself, as root, for tools/update on the computer (/etc/doas.d/elios.conf).
+#   update install < elios.apk   a newer package with EliOS's own signature; then the screen starts again
+#   update back                  the version before
+#   update undo                  the same without starting the screen again, for supervise
+# A new version is on trial until its screen has held for a while (supervise). If it doesn't, the old one comes back.
+export PATH=/usr/sbin:/usr/bin
+umask 022
+trap '' HUP # the cable may come off
+D=${ELIOS_UPDATES:-/var/lib/elios-update}
+keys=/usr/share/elios/keys
+installed() { cat /usr/share/elios/version; }
+field() { apk adbdump "$2" 2> /dev/null | awk -v key="$1:" '$1 == key { print $2; exit }'; }
+say() { echo "$*"; logger -t elios-update "$*"; }
+lock() { exec 9> $D/lock; flock -n 9 || { echo "Another update is running"; exit 1; }; }
+unlock() { exec 9>&-; }
+add() { apk add --no-progress --wait 60 "$@" > /run/elios-update.log 2>&1; }
+
+undo() {
+    [ -s $D/previous.apk ] || { echo "There is no version to go back to"; return 1; }
+    apk verify --keys-dir $keys $D/previous.apk > /dev/null 2>&1 || { echo "The version before is damaged"; return 1; }
+    add --no-network $D/previous.apk || { cat /run/elios-update.log; return 1; }
+    mv $D/previous.apk $D/current.apk; rm -f $D/trial; sync
+    say "Back at $(installed)"
+}
+
+case "$#$1" in
+1install)
+    lock
+    head -c 100000000 > $D/new.apk
+    apk verify --keys-dir $keys $D/new.apk > /dev/null 2>&1 && [ "$(field name $D/new.apk)" = elios ] ||
+        { rm -f $D/new.apk; echo "This is not an update for this EliOS: damaged, or signed with another key"; exit 1; }
+    old=$(installed); new=$(field version $D/new.apk)
+    [ "$(apk version -t "$new" "$old")" = ">" ] || { rm -f $D/new.apk; echo "Nothing to do: $old is here, $new is not newer"; exit 3; }
+    [ "$(df -Pm $D | awk 'NR == 2 { print $4 }')" -ge 100 ] || { rm -f $D/new.apk; echo "Not enough free storage: 100 MB needed"; exit 1; }
+    # Unless an update was cut off here before: then what is "current" never became it.
+    [ "$(field version $D/current.apk)" != "$old" ] || mv $D/current.apk $D/previous.apk
+    mv $D/new.apk $D/current.apk; touch $D/trial; sync
+    # Without the network first: only a version that needs other packages has to fetch some.
+    if ! add --no-network $D/current.apk && ! add --no-cache $D/current.apk; then
+        cat /run/elios-update.log
+        [ ! -s $D/previous.apk ] || mv $D/previous.apk $D/current.apk
+        rm -f $D/trial; say "$new could not be installed, $old stays"; exit 1
+    fi
+    sync; unlock
+    say "Installed $new, starting the screen again"
+    rc-service elios restart > /dev/null 2>&1 9>&-
+    i=0; while [ -e $D/trial ] && [ $i -lt 180 ]; do sleep 1; i=$((i + 1)); done
+    [ ! -e $D/trial ] || { echo "No answer from the screen; see /run/elios.log"; exit 1; }
+    [ "$(installed)" = "$new" ] || { echo "The screen did not hold with $new. This is $(installed) again; see /run/elios.log"; exit 1; }
+    say "$new runs" ;;
+1back) lock; undo || exit 1; unlock; rc-service elios restart > /dev/null 2>&1 ;;
+1undo) lock; undo ;;
+*) echo "usage: update install|back" >&2; exit 2 ;;
+esac

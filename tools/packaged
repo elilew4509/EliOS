@@ -1,7 +1,8 @@
 #!/usr/bin/env -S python3 -I
 # SPDX-License-Identifier: GPL-2.0-or-later
 """tools/packaged ARCHIVE [CHANGED...]: is every file that came in a package what that package says? For a PC whose memory
-spoils files (tools/ramtest). apk notes a SHA-1 of each file it unpacks, out of the signed package. CHANGED: files that
+spoils files (tools/ramtest). apk notes a checksum of each file it unpacks, out of the signed package: SHA-1 for Alpine's, the start of SHA-256 for
+EliOS's own. CHANGED: files that
 EliOS changes on purpose."""
 import base64, hashlib, sys, tarfile
 
@@ -11,7 +12,7 @@ with tarfile.open(sys.argv[1]) as t:
         name = m.name.removeprefix("./")
         if m.isreg():
             data = t.extractfile(m).read()
-            files[name] = hashlib.sha1(data).digest()
+            files[name] = hashlib.sha1(data).digest(), hashlib.sha256(data).digest()[:20]
             if name.endswith("apk/db/installed"):
                 database = data.decode()
         elif m.islnk():
@@ -28,7 +29,7 @@ for line in database.splitlines():
         have = files.get(links.get(name, name))
         if have is not None:  # links and what the image leaves out have none
             checked += 1
-            if have != base64.b64decode(line[4:]):
+            if base64.b64decode(line[4:]) not in have:
                 wrong.append(name)
         name = None
 wrong = [w for w in wrong if w not in sys.argv[2:]]

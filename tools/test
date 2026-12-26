@@ -25,7 +25,7 @@ stop_vm() { tools/vm stop 2>/dev/null; kill $vm 2>/dev/null; wait $vm 2>/dev/nul
 # system_test IMAGE: tests/test_vm.py on copies of a disk in .work/vm, its parts at the same time.
 system_test() {
     local n rc=0 jobs=()
-    for n in 1 2 3 4; do
+    for n in 1 2 3 4 5; do  # five emulated machines are what twelve processors can take without being late for touches
         (
             export ELIOS_VM=$n ELIOS_VM_DISK=part$n.img
             cp --sparse=always "$WORK/vm/$1" "$WORK/vm/part$n.img" &&
@@ -33,7 +33,7 @@ system_test() {
             stop_vm; rm -f "$WORK/vm/part$n.img"; exit $rc
         ) > "$WORK/part$n.log" 2>&1 & jobs+=($!)
     done
-    for n in 1 2 3 4; do wait "${jobs[n - 1]}" || rc=1; cat "$WORK/part$n.log"; done
+    for n in 1 2 3 4 5; do wait "${jobs[n - 1]}" || rc=1; cat "$WORK/part$n.log"; done
     return $rc
 }
 
@@ -75,7 +75,7 @@ release)
     dd if=/dev/zero of="$WORK/vm/damaged.img" bs=1M seek=1 count=8 conv=notrunc status=none
     export ELIOS_VM_ROOT=/dev/vda2
     (
-        export ELIOS_VM=5 ELIOS_VM_DISK=damaged.img
+        export ELIOS_VM=6 ELIOS_VM_DISK=damaged.img
         start_vm && tools/vm ssh 'pidof elios-shell >/dev/null && ! grep -q " /boot " /proc/mounts'; rc=$?
         [ $rc = 0 ] && echo "ok   with the boot partition destroyed, the screen starts all the same" ||
             echo "FAIL with the boot partition destroyed, the screen does not start"

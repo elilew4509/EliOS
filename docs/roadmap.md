@@ -14,13 +14,13 @@ State on 2026-12-25. "Done" means tested on the PC or the virtual iPad, never on
 
 ## Next, without the iPad
 
-Nothing that the first test on the iPad waits for. Possible: translations, which need someone
-who speaks the language to read them over. Company Wi-Fi (802.1X) needs a change in Orchard's kernel first (project_log.md, D35).
+Nothing that the first test on the iPad waits for. Company Wi-Fi (802.1X) needs a change in Orchard's kernel first (project_log.md, D35).
 
 Done on 2026-12-24: lock screen with PIN, faster landscape drawing, sandboxed apps, "Get Apps", Bluetooth headphones,
 memory limits for apps, our own on-screen keyboard, seven everyday apps.
 Done on 2026-12-25: real keyboards (Bluetooth and USB), selecting text by touch, word suggestions in ten languages, EPUB books,
-three more glows, a review of all of our code.
+any colour for the glow, a review of all of our code, fish on the lock screen, a lock screen without a PIN, a home screen to arrange with
+appointments and alarms, updates over the cable that keep files and settings.
 
 ## With the iPad
 

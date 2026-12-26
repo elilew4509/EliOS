@@ -17,7 +17,7 @@ shell_module = qt.qml_module('EliOS.Shell', version: '1.0',
   qml_singletons: files('shell/Clock.qml'),
   qml_sources: files('shell/AppTile.qml', 'shell/Banner.qml', 'shell/Battery.qml', 'shell/ControlCenter.qml',
     'shell/ControlTile.qml', 'shell/Home.qml', 'shell/NotificationCard.qml', 'shell/NotificationCenter.qml', 'shell/NowBar.qml',
-    'shell/Lock.qml', 'shell/Overview.qml', 'shell/Panel.qml', 'shell/PowerMenu.qml', 'shell/Ringing.qml', 'shell/Scope.qml', 'shell/Shell.qml', 'shell/StatusBar.qml', 'shell/TouchKeyboard.qml',
+    'shell/Lock.qml', 'shell/Overview.qml', 'shell/Panel.qml', 'shell/PowerMenu.qml', 'shell/Ringing.qml', 'shell/Scope.qml', 'shell/Shell.qml', 'shell/StatusBar.qml', 'shell/Today.qml', 'shell/TouchKeyboard.qml',
     'shell/VolumeHint.qml'),
   dependencies: qt_deps)
 apps_module = qt.qml_module('EliOS.Apps', version: '1.0',

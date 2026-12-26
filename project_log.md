@@ -590,3 +590,30 @@ sources from the disk again before each: a file spoiled in the kernel's cache co
 - Builds 1 and 2 equal in 12,226 entries, after six compiler crashes; 8,380 packaged files as their packages say; image and installer checks passed.
 - `tools/test release`: everything passed, nothing skipped. 214 MB of 965 in use at the home screen. PC: 49 + 23 + 5 tests and the units.
 - Never on a real iPad.
+
+### D71. EliOS as a package of its own, and updates over the cable
+Until now a new version meant installing again, which erases the user's files. The first weeks on a real iPad will bring many small corrections, so this had to exist before the first installation.
+
+- **All of EliOS that isn't Alpine's or Orchard's is now one signed apk package** (`tools/package`): programs, services, settings. The image installs it like any other. The image is the same as
+  before in every file but the package records; it is now also the same archive, bit for bit, when it is made twice. Every file but the three with the accounts can be checked against its package.
+- `tools/update` builds, packs and sends it over SSH; `/usr/libexec/elios/update` installs it. Files, PIN, Wi-Fi, installed apps and settings in `/etc` that the user changed stay.
+- **Only a newer package with our own signature is taken**, not even one signed by Alpine: the user's programs may call this helper, and must not choose what root installs. The key is made on
+  the PC the first time, in `~/.config/elios-signing`, outside the project and its backups. **Without that key an installed EliOS can't be updated this way.**
+- **A new version is on trial** until its shell has been there for 20 s. `supervise` decides, not the cable: if the session ends five times, or there is no lasting shell for 100 s, the version
+  before comes back, also after a restart in between. `tools/update back` does it by hand, one version deep. The first draft left this to the waiting command; then an iPad restarted in the middle would have stayed broken.
+- Found by the tests: the PIN helper creates `/var/lib/elios` for root alone. A folder of ours in it made it readable to all; updates have `/var/lib/elios-update` now.
+- Not covered: a new version whose kernel or start-up services fail before the session starts. Kernels still come from Orchard. Services started at boot are the new ones after a restart.
+- Tests: `update` (foreign key, damaged, cut off, empty, not newer; a good one; back) and `update_that_fails` (session ends, shell ends) on the virtual iPad.
+
+### D72. A home screen to arrange, and what is next
+PROJECT.md section 6 asks for a customizable layout and optional widgets. They were missing.
+
+- **Hold an app and move it**: to another place, to the next page by waiting at the edge, into the dock, within it and out of it. Let go in place, it shows its menu as before. While it is carried
+  only the app under the finger and a frame around its place are drawn; the others move when it is let go. Icons that give way all the time would mean drawing the page again for each step.
+- Apps can be hidden from the home screen (menu, or Settings, Apps); the search still finds them. New apps come after those that were arranged.
+- **"Next"** above the search: appointments of today and tomorrow and the next alarm, three lines in order of time, a tap opens Calendar or Clock. Not there when there is nothing. Switch in Settings, Appearance.
+- Settings, About says from when the version is.
+
+### D73. Five virtual iPads at once, not six
+To save time the system test ran on six machines while the PC also compiled. Music and the power menu then failed, and one machine never started; alone, the same music test passed. It was the load.
+Five machines, nothing beside them, and the tests wait for what they need instead of a fixed time. The switch-off test no longer waits for ever when it fails.

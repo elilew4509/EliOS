@@ -682,6 +682,72 @@ def test_books():
         assert not qml(s), qml(s)
 
 
+def carry(s, x0, y0, *way):
+    """Hold a finger on something until it is picked up, take it along, and let go."""
+    s.send(f"touch down 1 {x0} {y0}"); s.pump(1.0)
+    for x, y in way:
+        for i in range(1, 9):
+            s.send(f"touch move 1 {x0 + (x - x0) * i / 8} {y0 + (y - y0) * i / 8}"); s.pump(0.03)
+        x0, y0 = x, y; s.pump(0.15)
+
+
+def test_what_is_next_on_the_home_screen():
+    """The appointments of today and tomorrow and the next alarm; changes in the calendar's file arrive."""
+    import datetime
+    now = datetime.datetime.now(); day = lambda n: f"{now + datetime.timedelta(days=n):%Y%m%d}"
+    event = lambda n, when, title: f"BEGIN:VEVENT\r\nUID:{title}\r\nDTSTART{when}\r\nSUMMARY:{title}\r\nEND:VEVENT\r\n"
+    # All day, so that the test doesn't depend on the hour it runs at.
+    ics = lambda *events: "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + "".join(events) + "END:VCALENDAR\r\n"
+    lit = lambda s: sum(sum(pixel(s.last, x, y)) > 250 for x in range(1160, 1920, 2) for y in range(160, 290, 2))
+    soon = now + datetime.timedelta(hours=2)
+    with ShellSession(config=f"clock24h=true\nalarms=1|{soon:%H:%M}||on|Tea\n") as s:
+        ready(s); s.last = s.shot("test-next-alarm"); one = lit(s); assert one > 20, one
+        write = lambda text: open(f"{s.home}/Documents/Calendar.ics", "w", newline="").write(text)
+        write(ics(event(0, f";VALUE=DATE:{day(0)}", "Holiday"), event(1, f":{day(1)}T093000", "Dentist, bring the forms"), event(0, f";VALUE=DATE:{day(-2)}", "Long gone")))
+        s.tap(512, 702); s.wait(lambda: active_app(s) == "elios-settings", "Settings"); s.pump(0.5)
+        s.swipe(512, 767, 512, 300); s.wait(lambda: not active_app(s), "home"); s.pump(0.6)
+        s.last = s.shot("test-next"); assert lit(s) > one * 2, (one, lit(s))
+        s.tap(800, 110); s.wait(lambda: active_app(s) == "elios-calendar", "the calendar")
+        s.swipe(512, 767, 512, 300); s.wait(lambda: not active_app(s), "home"); s.pump(0.3)
+        path = f"{s.home}/.config/elios/settings.conf"; text = open(path).read()
+        open(path + ".new", "w").write(text + "homeToday=false\n"); os.rename(path + ".new", path); s.pump(0.8)
+        s.last = s.shot("test-next-off"); assert lit(s) < 5, lit(s)
+    with ShellSession(rotation="normal", config=f"clock24h=false\nalarms=1|{soon:%H:%M}||on|Tea\n") as s:
+        s.wait(lambda: s.shot()[:2] == (1536, 2048), "portrait"); s.pump(2.0); s.shot("test-next-portrait")
+
+
+def test_arranging_the_home_screen():
+    place = lambda n: (118 + n % 6 * 157.3, 278 + n // 6 * 136)
+    ids = lambda key: (setting(s, key) or "elios-files, elios-settings, foot").split(", ")  # the dock's default isn't written
+    with ShellSession() as s:
+        ready(s); plain = s.shot()
+        # Calculator, the first, to the fourth place; all others move up.
+        carry(s, *place(0), place(3)); s.shot("test-carry"); s.send("touch up 1"); s.wait(lambda: setting(s, "homeOrder"), "the new order"); s.pump(0.5)
+        assert ids("homeOrder")[3] == "elios-calculator" and ids("homeOrder")[0] == "elios-calendar", ids("homeOrder")
+        s.tap(*place(3)); s.wait(lambda: active_app(s) == "elios-calculator", "what lies there now")
+        s.swipe(512, 767, 512, 300); s.wait(lambda: not active_app(s), "home"); s.pump(0.3)
+        # Into the dock, as the second of four; out of it again.
+        carry(s, *place(3), (512, 702)); s.shot("test-carry-dock"); s.send("touch up 1"); s.wait(lambda: "elios-calculator" in ids("dock"), "it in the dock"); s.pump(0.5)
+        assert ids("dock").index("elios-calculator") in (1, 2) and len(ids("dock")) == 4, ids("dock")
+        x = 512 + (ids("dock").index("elios-calculator") - 1.5) * 84
+        carry(s, x, 702, place(8)); s.send("touch up 1"); s.wait(lambda: "elios-calculator" not in ids("dock"), "it out of the dock"); s.pump(0.4)
+        assert len(ids("dock")) == 3 and ids("homeOrder")[3] == "elios-calculator", "leaving the dock moved it on the pages"
+        # Let go where it was: the menu. Hidden, the app is only in the search and in Settings.
+        s.tap(*place(3), hold=1.0); s.pump(0.4); s.shot("test-app-menu"); assert not active_app(s), "holding it opened it"
+        s.tap(512, 345); s.wait(lambda: setting(s, "homeHidden") == "elios-calculator", "it to be hidden"); s.pump(0.4); s.shot("test-hidden")
+        s.tap(*place(3)); s.wait(lambda: active_app(s), "the one that moved up"); assert active_app(s) != "elios-calculator"
+        assert plain != s.shot()
+    with ShellSession() as s:  # more apps than one page holds: wait at the edge and the page turns
+        for i in range(8):
+            open(f"{s.home}/share/applications/zed{i}.desktop", "w").write(f"[Desktop Entry]\nType=Application\nName=Zed {i}\nExec=true\n")
+        ready(s); s.pump(1.0)
+        carry(s, *place(1), (1010, 400)); s.pump(1.0)
+        for x, y in ((700, 350), place(0)):
+            s.send(f"touch move 1 {x} {y}"); s.pump(0.3)
+        s.shot("test-carry-page"); s.send("touch up 1"); s.wait(lambda: setting(s, "homeOrder"), "the new order")
+        order = setting(s, "homeOrder").split(", "); assert order.index("elios-calendar") == 18 and len(order) == 22, order
+
+
 def test_settings_reach_the_shell():
     """The Settings app is another program; what it changes has to take effect in the shell at once."""
     with ShellSession(config="screenOffSeconds=600\ngestureLeft=back\n") as s:

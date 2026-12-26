@@ -154,6 +154,10 @@ QVariantMap Device::facts() const
     for (const QString &line : read("/etc/os-release").split('\n'))
         if (line.startsWith("PRETTY_NAME="))
             out["os"] = line.sliced(12).remove('"');
+    // "0.1.0_p202612251315": which version, and from when (tools/package).
+    const QString version = read(m_root + "/usr/share/elios/version");
+    out["version"] = version.section("_p", 0, 0);
+    out["versionDate"] = QDateTime::fromString(version.section("_p", 1), "yyyyMMddHHmm").date();
     const QStorageInfo disk(QDir::homePath());
     out["diskTotal"] = disk.bytesTotal();
     out["diskUsed"] = disk.bytesTotal() - disk.bytesAvailable();

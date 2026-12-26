@@ -1,0 +1,22 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Bring what is in this project onto an iPad that already runs EliOS, over the USB cable, in place: files, settings, Wi-Fi
+# and installed apps stay. The screen starts again: apps close, so save what is open. If the new version's screen doesn't
+# hold, the iPad goes back to the old one by itself.
+#   tools/update          build, pack, send
+#   tools/update --as-is  send .work/elios.apk as it is (after tools/twice, on a PC whose memory is not to be trusted)
+#   tools/update back     return to the version before
+# Services that run from the start on (Wi-Fi, sound, USB) are the new ones after the next restart of the iPad.
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+cd "$ELIOS_TOP"
+ipad() { ${ELIOS_SSH:-ssh -o ConnectTimeout=5 tablet@172.16.42.1} "doas -n /usr/libexec/elios/update $1"; }
+case "${1:-}" in
+back) ipad back; exit ;;
+--as-is) ;;
+"") tools/build arm64 > "$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log"; exit 1; }
+    tools/package ;;
+*) sed -n '3,9s/^# \?//p' "$0"; exit 2 ;;
+esac
+trap - ERR # the iPad says what is wrong
+ipad install < "$WORK/elios.apk"

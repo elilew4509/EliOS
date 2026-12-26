@@ -7,7 +7,9 @@ The last steps switch the machine off, so each run needs a fresh disk: tools/vm 
 """
 import array
 import math
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -62,6 +64,19 @@ def icon(n):
 def swipe(x0, y0, x1, y1, **options):
     vm.swipe(*panel(x0, y0), *panel(x1, y1), **options)
     time.sleep(0.6)
+
+
+def settled(name, timeout=30):
+    """Until what a tap has opened is drawn: the picture has changed for the last time."""
+    last = None
+
+    def same():
+        nonlocal last
+        now = vm.shot()[2]
+        before, last = last, now
+        return now == before
+    time.sleep(1.5)
+    wait(same, name, timeout)
 
 
 def picture(name):
@@ -204,7 +219,7 @@ def lock_screen_without_a_pin():
 def lock_with_pin():
     pin = "doas -n /usr/libexec/elios/pin"
     assert ssh(f"printf '\\n2468\\n' | {pin} set") == "ok"
-    for command in ("cat /etc/elios/pin", "rm -f /etc/elios/pin", "ls /var/lib/elios", f"echo 1111 | {pin} check", f"echo | {pin} clear",
+    for command in ("cat /etc/elios/pin", "rm -f /etc/elios/pin", "ls /var/lib/elios", "ls /var/lib/elios-update", f"echo 1111 | {pin} check", f"echo | {pin} clear",
                     f"{pin} check 2468", "/usr/libexec/elios/pin check"):
         out = ssh(command + "; echo $?")
         assert out.split()[-1] != "0" and "$6$" not in out, (command, out)
@@ -235,12 +250,15 @@ def music():
         subprocess.run(["bash", "-c", f". tools/env.sh; in_devroot sh -c '{make}'"], cwd=TOP, check=True)
         subprocess.run(["bash", "-c", f"tar -C {folder} -c . | tools/vm ssh 'tar -C Music -x'"], cwd=TOP, check=True)
     swipe(512, 766, 512, 300)
-    tap(*icon(5), 5)
-    tap(110, 180, 1.5)  # the album
-    pid = running("elios-music").strip()
+    tap(*icon(5))
+    pid = wait(lambda: running("elios-music"), "Music", 30).strip()
+    settled("Music's albums")
+    tap(110, 180)
+    settled("the album")
     ticks = lambda: sum(map(int, ssh(f"cat /proc/{pid}/stat").rsplit(")", 1)[1].split()[11:13]))
     for i, (kind, hz) in enumerate(kinds.items()):
         tap(600, 118 + 60 * i, 1.5)
+        wait(lambda: "pcmC0D0p" in ssh(f"ls -l /proc/{pid}/fd"), f"{kind} to play")
         ssh("arecord -q -D hw:0,1 -f S16_LE -r 48000 -c 2 -d 2 /tmp/song.wav")
         raw = subprocess.run([TOP / "tools/vm", "ssh", "cat /tmp/song.wav"], stdout=subprocess.PIPE).stdout[44:]
         sound = array.array("h", raw[:len(raw) // 4 * 4])[::2][24000:]
@@ -594,6 +612,82 @@ def app_limits():
     assert "/elios/session" in ssh(f"cat /proc/{before[0]}/cgroup")
 
 
+NEW = "/usr/share/elios/of-the-update"
+
+
+def update_folder(name):
+    work = TOP / ".work/vm" / name
+    shutil.rmtree(work, ignore_errors=True)
+    return work
+
+
+def package(work, name, version, files, **environment):
+    for path, text in files.items():
+        (work / name / path).parent.mkdir(parents=True, exist_ok=True)
+        (work / name / path).write_text(text)
+    subprocess.run([TOP / "tools/package", "--version", version, "--extra", work / name, "--output", work / f"{name}.apk"],
+                   check=True, capture_output=True, env={**os.environ, **environment})
+    return (work / f"{name}.apk").read_bytes()
+
+
+def send(data, command="install"):
+    r = subprocess.run([TOP / "tools/vm", "ssh", f"doas -n /usr/libexec/elios/update {command}"], input=data, capture_output=True, timeout=280)
+    return r.returncode, (r.stdout + r.stderr).decode()
+
+
+def version():
+    return ssh("cat /usr/share/elios/version")
+
+
+def update():
+    """Over the cable, as tools/update does it: only a newer version with EliOS's own signature, and back if its screen doesn't start."""
+    work = update_folder("update")
+    foreign = package(work, "foreign", "0.9.1_p202701010000", {NEW.strip("/"): "foreign"}, ELIOS_KEYS=str(work / "keys"))
+    good = package(work, "good", "0.9.3_p202701010000", {NEW.strip("/"): "good", "etc/mpv/mpv.conf": "# of the update\n"})
+    before, shell = version(), running("elios-shell")
+    ssh("echo '# the user' >> /etc/mpv/mpv.conf", root=True)
+    ssh("echo kept > ~/Documents/kept.txt")
+    for what, data in ("another key", foreign), ("damaged", good[:2000000] + b"?" + good[2000001:]), ("cut off", good[:-9]), ("nothing", b""):
+        status, said = send(data)
+        assert status == 1 and "not an update" in said, (what, status, said)
+    status, said = send((TOP / ".work/elios.apk").read_bytes())
+    assert status == 3 and "Nothing to do" in said, (status, said)
+    assert version() == before and running("elios-shell") == shell, "a refused update changed something"
+    assert "required" in ssh("doas -n /usr/sbin/apk add mines"), "the user became root"
+
+    status, said = send(good)
+    assert status == 0 and "0.9.3_p202701010000 runs" in said, (status, said)
+    assert version() == "0.9.3_p202701010000" and ssh(f"cat {NEW}") == "good" and running("elios-shell")
+    assert "# the user" in ssh("cat /etc/mpv/mpv.conf"), "a changed setting was overwritten"
+    assert ssh("cat ~/Documents/kept.txt") == "kept"
+    assert ssh("find / -xdev -perm -4000 -o -xdev -perm -2000 2>/dev/null", root=True) == "/usr/bin/doas"
+    status, said = send((TOP / ".work/elios.apk").read_bytes())
+    assert status == 3, ("an older one was taken", status, said)
+    status, said = send(b"", "back")
+    assert status == 0, (status, said)
+    wait(lambda: running("elios-shell"), "the screen after going back", 60)
+    assert version() == before and "missing" in ssh(f"test -e {NEW} || echo missing")
+    status, said = send(b"", "back")
+    assert status == 1 and "no version" in said, (status, said)
+    shutil.rmtree(work)
+
+
+def update_that_fails():
+    """Its session ends at once, or its shell does: the version before must come back by itself."""
+    work, before = update_folder("update-fails"), version()
+    broken = package(work, "broken", "0.9.2_p202701010000", {"usr/libexec/elios/session": "#!/bin/sh\nexit 3\n", NEW.strip("/"): "broken"})
+    status, said = send(broken)
+    assert status == 1 and before in said, (status, said)
+    wait(lambda: running("elios-shell"), "the old version's screen", 60)
+    assert version() == before and "missing" in ssh(f"test -e {NEW} || echo missing"), "not back at the old version"
+
+    crashing = package(work, "crashing", "0.9.2_p202701010001", {"usr/bin/elios": "#!/bin/sh\nsleep 1\nexit 1\n"})
+    status, said = send(crashing)  # its compositor runs, but nothing is ever on the screen
+    assert status == 1 and before in said, (status, said)
+    wait(lambda: running("elios-shell"), "the old version's screen", 60)
+    shutil.rmtree(work)
+
+
 def console_when_the_session_cannot_start():
     ssh("echo 'exit 3' > /etc/elios/session.env; rc-service elios restart", root=True)
     wait(lambda: "showing the console" in ssh("cat /run/elios.log", root=True), "the fallback", 40)
@@ -607,16 +701,17 @@ def console_when_the_session_cannot_start():
 def switch_off_by_touch():
     time.sleep(4)
     swipe(900, 1, 900, 400)
+    settled("the control center")
     tap(992, 260)
-    time.sleep(1)
+    settled("the question")
     picture("power")
     tap(512, 451)
     end = time.time() + 40
     while time.time() < end:
         try:
-            Vm()
+            vm.command("query-status")
             time.sleep(0.5)
-        except OSError:
+        except (OSError, ValueError):  # the machine has gone
             return
     vm.shot(TOP / ".work/shots/vm-failed.png")
     raise AssertionError("still running")
@@ -628,6 +723,7 @@ PARTS = {
     "part2": (clock_rings, get_an_app),
     "part3": (music, reader, headphones),
     "part4": (sound_limits, app_limits, bluetooth_keyboard, console_when_the_session_cannot_start),
+    "part5": (update, update_that_fails),
 }
 chosen = [t for part, tests in PARTS.items() for t in tests if not sys.argv[1:] or part in sys.argv[1:] or t.__name__ in sys.argv[1:]]
 assert chosen, "no such test"

@@ -11,7 +11,77 @@ Window {
     signal launch(string id)
     readonly property color ink: Theme.text
     readonly property var dockApps: Config.dock.map(id => Applications.find(id)).filter(a => a.id !== undefined)
-    readonly property var gridApps: Applications.list
+    readonly property var gridApps: {
+        const shown = Applications.list.filter(a => !Config.homeHidden.includes(a.id));
+        const placed = Config.homeOrder.map(id => shown.find(a => a.id === id)).filter(a => a);
+        return placed.concat(shown.filter(a => !Config.homeOrder.includes(a.id)));
+    }
+
+    // Arranging. An app that is held is picked up: let go where it was, it shows its menu; carried elsewhere, it stays there.
+    property var lifted: null
+    property bool fromDock: false
+    property bool moved: false
+    property point start
+    property point at
+    property var place: null // where it would go: {dock, index, x, y, width, height}
+    function lift(app, docked, point) {
+        lifted = app; fromDock = docked; moved = false; start = at = point; place = null;
+    }
+    function carry(point) {
+        if (!lifted) return;
+        at = point;
+        if (!moved && Math.hypot(point.x - start.x, point.y - start.y) < 24) return;
+        moved = true; place = placeAt(point);
+        const edge = point.x < 28 ? -1 : point.x > width - 28 ? 1 : 0;
+        if (edge !== turning.step) { turning.step = edge; turning.running = edge !== 0; }
+    }
+    function placeAt(point) {
+        if (point.y > dock.y - 10) {
+            const others = dockApps.filter(a => a.id !== lifted.id);
+            if (others.length >= 7) return null;
+            // While it is carried the dock keeps its size, so the places are those of the apps that are there now.
+            const n = Math.max(0, Math.min(others.length, Math.floor((point.x - dock.x - 14) / 84)));
+            return {dock: true, index: n, x: dock.x + 14 + Math.min(n, Math.max(0, dockApps.length - 1)) * 84, y: dock.y + 4, width: 84, height: 84};
+        }
+        if (point.y < pages.y) return null;
+        const w = (pages.width - 80) / pages.columns;
+        const column = Math.max(0, Math.min(pages.columns - 1, Math.floor((point.x - 40) / w)));
+        const row = Math.max(0, Math.min(pages.rows - 1, Math.floor((point.y - pages.y) / pages.rowHeight)));
+        const n = Math.min(gridApps.length - 1, pages.currentIndex * pages.perPage + row * pages.columns + column);
+        const here = n - pages.currentIndex * pages.perPage;
+        if (here < 0) return null;
+        return {dock: false, index: n, x: 40 + here % pages.columns * w, y: pages.y + Math.floor(here / pages.columns) * pages.rowHeight, width: w, height: pages.rowHeight - 6};
+    }
+    function drop() {
+        const app = lifted, target = place, from = fromDock, was = moved;
+        lifted = null; place = null; turning.running = false; turning.step = 0;
+        if (!app) return;
+        if (!was) { menuApp = app; return; }
+        if (!target) return;
+        const ids = Config.dock.filter(id => id !== app.id);
+        if (target.dock) {
+            // The dock may name apps that are not there now. They keep their places.
+            const others = dockApps.filter(a => a.id !== app.id);
+            const next = others[target.index];
+            ids.splice(next ? ids.indexOf(next.id) : ids.length, 0, app.id);
+            Config.dock = ids;
+        } else if (from) {
+            Config.dock = ids; // out of the dock; its place among the apps stays
+        } else {
+            const order = gridApps.map(a => a.id).filter(id => id !== app.id);
+            order.splice(target.index, 0, app.id);
+            Config.homeOrder = order;
+        }
+    }
+    Timer { // at the edge of the screen: the next page
+        id: turning
+        property int step: 0
+        interval: 700; repeat: true
+        onTriggered: {
+            const to = pages.currentIndex + step;
+            if (to >= 0 && to < pages.count) { pages.currentIndex = to; root.place = root.placeAt(root.at); }
+        }
+    }
     function closeSearch() { searching = false; search.text = ""; menuApp = null; }
     function openSearch(text) { menuApp = null; searching = true; search.forceActiveFocus(); if (text) search.insert(search.length, text); }
     // Keys that came before the search had the keyboard. Without a search only a letter begins one.
@@ -43,6 +113,12 @@ Window {
             visible: !root.searching
             BigText { text: Clock.bigTime; block: 13; height: 106 }
             Label { text: Clock.longDate; size: Theme.title }
+        }
+        Today {
+            opacity: root.searching ? 0 : 1; enabled: !root.searching
+            anchors.right: parent.right; y: 76 - height
+            width: Math.min(400, parent.width - 270)
+            onLaunch: id => root.launch(id)
         }
         Rectangle {
             id: searchBox
@@ -80,7 +156,8 @@ Window {
         highlightRangeMode: ListView.StrictlyEnforceRange
         highlightMoveDuration: 180
         boundsBehavior: Flickable.StopAtBounds
-        cacheBuffer: 0
+        cacheBuffer: root.lifted ? width * 20 : 0 // the tile that is carried must live on when its page is turned
+        interactive: !root.lifted
         readonly property int columns: Math.max(3, Math.floor((width - 80) / 150))
         readonly property int rows: Math.max(1, Math.floor(height / 126))
         readonly property int rowHeight: Math.min(136, Math.floor(height / rows))
@@ -98,8 +175,11 @@ Window {
                         required property var modelData
                         app: modelData; ink: root.ink
                         width: (pages.width - 80) / pages.columns; height: pages.rowHeight
+                        faint: root.moved && root.lifted !== null && !root.fromDock && root.lifted.id === app.id
                         onOpened: root.launch(app.id)
-                        onHeld: root.menuApp = app
+                        onHeld: at => root.lift(app, false, at)
+                        onCarried: at => root.carry(at)
+                        onDropped: root.drop()
                     }
                 }
             }
@@ -131,8 +211,11 @@ Window {
                 AppTile {
                     required property var modelData
                     app: modelData; labelled: false; iconSize: 60; width: 84; height: 84
+                    faint: root.moved && root.lifted !== null && root.fromDock && root.lifted.id === app.id
                     onOpened: root.launch(app.id)
-                    onHeld: root.menuApp = app
+                    onHeld: at => root.lift(app, true, at)
+                    onCarried: at => root.carry(at)
+                    onDropped: root.drop()
                 }
             }
         }
@@ -156,6 +239,21 @@ Window {
         Label { visible: search.text && !results.count; y: 16; text: qsTr("No app is called that."); color: root.ink }
     }
 
+    // Where the carried app would go, and the app under the finger. Only these move; nothing else is drawn again.
+    Rectangle {
+        visible: root.moved && root.place !== null
+        x: root.place ? root.place.x : 0; y: root.place ? root.place.y : 0
+        width: root.place ? root.place.width : 0; height: root.place ? root.place.height : 0
+        color: "transparent"; border { width: 2; color: Theme.accent }
+    }
+    Rectangle {
+        visible: root.moved && root.lifted !== null
+        width: 88; height: 88
+        x: Math.round(root.at.x - width / 2); y: Math.round(root.at.y - height - 6) // above the finger, to be seen
+        color: Theme.accent
+        AppIcon { anchors.centerIn: parent; icon: root.lifted ? root.lifted.icon : ""; name: root.lifted ? root.lifted.name : ""; size: 72; color: Theme.inverse }
+    }
+
     Dialog {
         title: root.menuApp ? root.menuApp.name : ""
         visible: root.menuApp !== null
@@ -175,6 +273,16 @@ Window {
                 root.menuApp = null;
             }
         }
+        PushButton {
+            readonly property bool gone: root.menuApp !== null && Config.homeHidden.includes(root.menuApp.id)
+            width: parent.width; text: gone ? qsTr("Show on the home screen") : qsTr("Hide from the home screen")
+            onClicked: {
+                const id = root.menuApp.id;
+                Config.homeHidden = gone ? Config.homeHidden.filter(h => h !== id) : Config.homeHidden.concat([id]);
+                root.menuApp = null;
+            }
+        }
+        Label { width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; size: Theme.small; text: qsTr("Hold an app and move it to put it somewhere else, also into the dock. Hidden apps are still found by the search.") }
     }
 
     // Once, when EliOS starts: a tube warming up, a line that opens to the picture. It takes no touches and nothing waits

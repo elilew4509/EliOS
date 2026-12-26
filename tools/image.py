@@ -21,7 +21,7 @@ import tarfile
 TOP = Path(__file__).resolve().parent.parent
 MERGED = ("bin", "sbin", "lib")  # links into /usr, as Orchard expects
 SETUID = {"usr/bin/doas"}  # every other setuid or setgid bit is dropped
-SKIP = ("usr/lib/modules/", "usr/include/", "usr/share/man/", "usr/share/doc/", "etc/runlevels/", "etc/rc.local.d/")
+SKIP = ("usr/lib/modules/", "usr/include/", "usr/share/man/", "usr/share/doc/", "etc/rc.local.d/")
 EMPTY = ("dev", "proc", "sys", "run", "tmp", "boot")
 # name: (gid, members)
 GROUPS = {"shadow": 42, "klogd": 990, "messagebus": 991, "seat": 992}
@@ -162,19 +162,6 @@ def add_accounts(root):
         root.directory(f"home/tablet/{name}", 0o755, 1000, 1000)
 
 
-def add_tree(root, base, version):
-    for source in sorted(base.rglob("*")):
-        name = merged(source.relative_to(base).as_posix())
-        if source.is_symlink():
-            root.link(name, os.readlink(source))
-        elif source.is_file():
-            data = source.read_bytes()
-            if name == "etc/os-release":
-                data = data.replace(b"@VERSION@", version.encode())
-            script = data[:2] == b"#!" or data[:4] == b"\x7fELF"
-            root.file(name, data, 0o755 if script else 0o640 if name.startswith("etc/doas.d/") else 0o644)
-
-
 def add_busybox(root, base, run):
     for program in ("bin/busybox", "bin/busybox-extras"):
         for name in subprocess.run([*run, str(base / program), "--list-full"], check=True, capture_output=True,
@@ -183,16 +170,16 @@ def add_busybox(root, base, run):
                 root.link(merged(name), "/" + program)
 
 
-def add_services(root):
-    for name in ("orchard-buttons", "orchard-keyboard"):  # the kernel package brings them
-        root.link(f"etc/init.d/{name}", f"/usr/lib/orchard/openrc/{name}")
+def check_services(root):
+    """The links are in EliOS's package (tools/package.py). A name that leads nowhere would be a service that never starts."""
     for line in (TOP / "system/runlevels").read_text().splitlines():
         if line and not line.startswith("#"):
             level, services = line.split(":")
             for service in services.split():
                 if f"etc/init.d/{service}" not in root.entries:
                     raise SystemExit(f"no such service: {service}")
-                root.link(f"etc/runlevels/{level}/{service}", f"/etc/init.d/{service}")
+                if f"etc/runlevels/{level}/{service}" not in root.entries:
+                    raise SystemExit(f"not started: {service}")
 
 
 def splash(size=360):
@@ -216,7 +203,7 @@ def check(root):
     dangling = [name for name, (info, _) in root.entries.items() if info.issym() and root.resolve(name) is None
                 and not info.linkname.startswith(("/proc", "/run", "../run", "../proc", "/usr/lib/orchard", "/dev"))]
     for name in ("usr/sbin/init", "usr/bin/doas", "usr/sbin/resize2fs", "usr/sbin/chpasswd",
-                 "usr/bin/python3", "usr/libexec/elios/pin", "usr/libexec/elios/pages", "usr/libexec/elios/apps", "usr/bin/bwrap", "usr/libexec/elios/headphones", "usr/bin/pipewire", "usr/bin/wpctl",
+                 "usr/bin/python3", "usr/libexec/elios/pin", "usr/libexec/elios/pages", "usr/libexec/elios/apps", "usr/libexec/elios/update", "usr/bin/bwrap", "usr/libexec/elios/headphones", "usr/bin/pipewire", "usr/bin/wpctl",
                  "usr/bin/elios-shell", "usr/bin/elios-compositor", "usr/sbin/apk", "usr/libexec/elios/session"):
         if root.resolve(name) is None:
             raise SystemExit(f"missing: {name}")
@@ -226,14 +213,14 @@ def check(root):
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--rootfs", type=Path, required=True)
-    p.add_argument("--elios", type=Path, required=True)
+    p.add_argument("--package", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--version", required=True)
+    p.add_argument("--date", type=int, required=True, help="when the packages were installed")
     p.add_argument("--run", default="", help="command that runs an arm64 program")
     a = p.parse_args()
-    # One date for all files: the newest input's. The clock starts from it on the first boot.
-    inputs = [*(TOP / "system").rglob("*"), *a.elios.rglob("*"), a.rootfs / "lib/apk/db/installed"]
-    root = Root(int(max(p.lstat().st_mtime for p in inputs)))
+    # One date for all files: when the packages were fetched, or EliOS changed. The clock starts from it on the first boot.
+    root = Root(max(a.date, int((a.rootfs / "usr/share/elios/version").stat().st_mtime)))
     packages = add_packages(root, a.rootfs)
     for name in MERGED:
         root.link(name, f"usr/{name}")
@@ -241,12 +228,12 @@ def main():
         root.directory(name, 0o1777 if name == "tmp" else 0o755)
     for name in ("etc/machine-id", "etc/motd", "var/log/apk.log"):
         root.entries.pop(name, None)
-    root.link("etc/os-release", "../usr/lib/os-release")
     add_busybox(root, a.rootfs, a.run.split())
     add_accounts(root)
-    add_tree(root, a.elios, a.version)
-    add_tree(root, TOP / "system/overlay", a.version)
-    add_services(root)
+    check_services(root)
+    # Kept, so that the first update can be taken back (usr/libexec/elios/update).
+    root.directory("var/lib/elios-update", 0o700)  # not in var/lib/elios, which is the PIN's
+    root.file("var/lib/elios-update/current.apk", a.package.read_bytes())
     root.file("etc/apk/repositories", root.text("etc/apk/repositories")
               + "https://github.com/OrchardLinux/packages/releases/download\n")
     root.file("etc/resolv.conf", "")

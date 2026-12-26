@@ -23,9 +23,8 @@ package() { # in out/release.new
         checked tools/unpacked out/release.new out/elios-rootfs.tar.gz
 }
 checked() { "$@" || "$@" || "$@"; } # faulty memory spoils a check now and then; it can't make a wrong image pass
-# What comes from Alpine and Orchard must be as they packed it, but for what EliOS changes on purpose.
-checked tools/packaged out/elios-rootfs.tar.gz etc/{group,hostname,hosts,inittab,modules,passwd,shadow,issue,os-release,iwd/main.conf,conf.d/iwd,init.d/fsck} \
-    usr/share/applications/foot.desktop usr/share/icons/hicolor/scalable/apps/foot.svg || exit 1
+# Every file must be as it was packed, by Alpine, Orchard or tools/package. Only the accounts are made in the image.
+checked tools/packaged out/elios-rootfs.tar.gz etc/{group,passwd,shadow} || exit 1
 # It spoils images too, before their checksum is taken (project_log.md, D54): then make another.
 for try in 1 2 3 4; do
     package && break
