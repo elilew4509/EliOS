@@ -258,10 +258,13 @@ QStringList Applications::sandbox(const QString &id, const QStringList &command,
     if (limits.files)
         for (const char *folder : {"Documents", "Music", "Pictures", "Downloads"})
             a << "--bind-try" << home + '/' + folder << home + '/' + folder;
-    else if (!limits.web.isEmpty())
+    else if (limits.downloads)
         a << "--bind-try" << home + "/Downloads" << home + "/Downloads";
-    if (!limits.web.isEmpty())
-        a << "--setenv" << "ELIOS_LOOK" << limits.web;
+    else if (limits.films)
+        for (const char *folder : {"Videos", "Movies", "Downloads", "Pictures"})
+            a << "--ro-bind-try" << home + '/' + folder << home + '/' + folder;
+    if (!limits.look.isEmpty())
+        a << "--setenv" << "ELIOS_LOOK" << limits.look;
     if (!limits.file.isEmpty())
         a << "--ro-bind" << limits.file << inside(limits.file);
     // The folders with the headphones' sound server and the switch to it. Empty while none are in use; an app
@@ -475,11 +478,16 @@ bool Applications::launch(const QString &id, const QString &file)
         limits.network = !Config::shared()->value("offlineApps").toStringList().contains(name);
         limits.light = !dark;
         limits.css = styleSheet(look);
-        if (parseExec(app["exec"].toString()).value(0) == "elios-web") {
-            limits.web = Config::shared()->value("phosphor").toString() + (dark ? " dark " : " light ") + (Config::shared()->value("clock24h").toBool() ? "24" : "12");
+        const QString program = parseExec(app["exec"].toString()).value(0);
+        limits.downloads = program == "elios-web";
+        limits.films = program == "elios-video";
+        if (limits.films)
+            limits.network = false; // it has no use for it
+        if (limits.downloads || limits.films) {
+            limits.look = Config::shared()->value("phosphor").toString() + (dark ? " dark " : " light ") + (Config::shared()->value("clock24h").toBool() ? "24" : "12");
             QDir().mkpath(QDir::homePath() + "/Downloads");
         }
-        limits.files = Config::shared()->value("fileApps").toStringList().contains(name);
+        limits.files = !limits.films && Config::shared()->value("fileApps").toStringList().contains(name);
         // What it can see anyway keeps its real place, and can be changed there.
         const auto shared = [&](const char *folder) { return file.startsWith(QDir::homePath() + '/' + folder + '/'); };
         if (!isAddress(file) && (!limits.files || !(shared("Documents") || shared("Pictures") || shared("Downloads"))))
@@ -512,7 +520,7 @@ bool Applications::launch(const QString &id, const QString &file)
         }
         args.insert(1, "--seccomp");
         args.insert(2, QString::number(filter));
-        args = confine(app["id"].toString(), args, !limits.web.isEmpty());
+        args = confine(app["id"].toString(), args, limits.downloads);
         if (args.first() == "sh") {
             const QString group = QFileInfo(args[3]).path();
             m_kills[group] = kills(group);

@@ -8,7 +8,7 @@ State on 2026-12-26. "Done" means tested on the PC or the virtual iPad, never on
 | 2. First Linux on the iPad | **Waiting for the iPad**: [device-day.md](device-day.md) steps 1 to 3 |
 | 3. Base system | **Done on the virtual iPad**: starts, networks, recovers, switches off cleanly |
 | 4. Tablet shell | **First version done**: home, dock, search, overview, control center, notifications, gestures, lock screen |
-| 5. System apps | **First version done**: Settings, Files, Text, Pictures, Calculator, System Monitor, Get Apps, Clock, Notes, Calendar, Sketch, Music, Reader, Web, YouTube, Canvas; foot as terminal |
+| 5. System apps | **First version done**: Settings, Files, Text, Pictures, Calculator, System Monitor, Get Apps, Clock, Notes, Calendar, Sketch, Music, Reader, Videos, Web, YouTube, Canvas; foot as terminal |
 | 6. Optimization | Tools ready (`stats`, `tests/bench.py`); needs numbers from the iPad |
 | 7. Distribution | **Done on the PC**: `tools/release` makes a release for Orchard's installer; installation rehearsed on a virtual disk |
 
@@ -23,7 +23,7 @@ any colour for the glow, a review of all of our code, fish on the lock screen, a
 appointments and alarms, updates over the cable that keep files and settings, storage management, and a page for
 developers with measurements and a report.
 Done on 2026-12-26: a browser, YouTube and Canvas, and any website as an app. Open: a login at Google and at a school, which needs somebody's account.
-Also: `tools/try` (EliOS in a window of the PC), and calendars that are followed by their address, such as Canvas's.
+Also: `tools/try` (EliOS in a window of the PC), and calendars that are followed by their address, such as Canvas's; and Videos, a player for films.
 
 ## With the iPad
 

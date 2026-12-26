@@ -26,8 +26,9 @@ public:
     Q_INVOKABLE QVariantList openers(const QString &file) const; // apps for this kind of file, best first
     Q_INVOKABLE void prefer(const QString &id, const QString &file); // from now on, first for this kind
     // file: one file the user opens with the app, which sees it read-only at inside(file).
-    // web: the browser and sites as apps (shell/web). They may write to Downloads, and get the look, since they have no settings of their own.
-    struct Limits { bool network = true, files = false; QString file = {}; bool light = false; QString css = {}; QString web = {}; };
+    // look: for EliOS's own programs in the sandbox, the browser and Videos, which can't read the settings.
+    // downloads: the browser and sites as apps may write there. films: Videos sees the folders with films, only to read.
+    struct Limits { bool network = true, files = false; QString file = {}; bool light = false; QString css = {}; QString look = {}; bool downloads = false, films = false; };
     static QString inside(const QString &file);
     // Puts an app's command into a control group with limits for memory and processes, if the system has them.
     // large: for a browser, of which only one page at a time matters.

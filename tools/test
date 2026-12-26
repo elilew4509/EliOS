@@ -94,10 +94,12 @@ in_devroot python3 tests/test_shell.py > "$WORK/t2.log" 2>&1 & c=$!
 in_devroot python3 tests/test_pin.py > "$WORK/t3.log" 2>&1 & d=$!
 # The engine refuses to run as root, which the others pretend to be, unless its sandbox is off. So this one is Alpine's "guest".
 (BWRAP_EXTRA=(--uid 405 --gid 100); in_devroot python3 tests/test_web.py) > "$WORK/t4.log" 2>&1 & e=$!
+in_devroot python3 tests/test_video.py > "$WORK/t5.log" 2>&1 & f=$!
 rc=0
 wait $a || rc=1; grep -E '^ *[0-9]+/|^Fail' "$WORK/t0.log"
 wait $b || rc=1; cat "$WORK/t1.log"
 wait $c || rc=1; cat "$WORK/t2.log"
 wait $d || rc=1; cat "$WORK/t3.log"
 wait $e || rc=1; cat "$WORK/t4.log"
+wait $f || rc=1; cat "$WORK/t5.log"
 exit $rc

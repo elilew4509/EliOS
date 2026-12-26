@@ -13,6 +13,7 @@ public:
     static const QVariantMap &defaults();
     static Config *shared(); // the one that QML uses too
     void set(const QString &key, const QVariant &value); // for C++
+    void look(const QString &how); // "green dark 24": from outside the sandbox, which hides the settings
     Q_INVOKABLE void reset(const QString &key);
     Q_INVOKABLE QStringList timeZones() const;
     Q_INVOKABLE QString currentZone() const; // the user's, or the one the installer set; "" if neither

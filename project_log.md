@@ -734,3 +734,18 @@ screen, and as reminders (1 day before unless changed).
   page, processor time and memory with and without: Ars Technica 4.7 and 5.3 s, 500 and 505 MB; the Guardian 18.0 and 18.3 s, 613 and 610 MB (once each); weather.com, five times each, **77 to 109 s with it, 24 to 27 without**,
   and 830 to 920 MB instead of 570 to 580. Reason, seen in the requests: once Google's ad host is missing, the site loads a script that brings the ads another way, with 2,244 requests of its own. Such scripts change their names all
   the time; keeping up needs a large list and somebody who tends it. What it would still give is privacy, which nobody asked for at this price.
+
+### D85. Videos, a player for films
+Films in files could not be played at all. FFmpeg's decoders are in the image since the browser is (D80), so an own small player costs 1.4 MB (libswscale) and its own code. It opens films from Files and shows those in Videos,
+Downloads and Pictures; a tap shows the controls, twice at a side skips 10 seconds, and long films go on where they were stopped.
+
+- **Not mpv**, which is in Alpine too: its controls are made for a mouse, and it scales to all of the screen's pixels. **Not Qt Multimedia**: it needs a GPU to be cheap.
+- **In the sandbox**, unlike EliOS's other apps: decoders of films have had many holes. No network, and the folders only to read. There is nothing to choose for it in Settings.
+- **The sound sets the time.** A picture that comes too late is left out; far behind, the decoder skips those that no other needs. When paused it lets go of the sound device, as Music does.
+- **Cost, measured on the PC** (30 pictures a second, whole screen, none left out; percent of one core, player and compositor): 640 x 360 14 + 12, 854 x 480 16 + 12, 1280 x 720 22 + 12, 1920 x 1080 31 + 14. The browser
+  needs 75 for a film of 640 x 360 (D80; another film, so only roughly comparable). So what is dear in the browser is the engine, not the decoding. If YouTube is too slow on the iPad, a video surface beside the engine is worth its work.
+- Qt's image node (`createImageNode`) drew nothing with the software renderer; the player copies the picture with the renderer's own painter, which also saves a copy.
+- The compositor asked for full resolution again after the first picture of a window that shows a video from its start; it asks once more now, after the window has settled.
+- **The terminal is no longer on the home screen's pages**, only in the dock: with one more app, YouTube would have stood alone on a second page. "On the home screen" in Settings brings it back.
+- Tests: colors that tell the time, seeking, going on, turned films of phones, damaged and cut files, no sound device. Not there: subtitles, a choice of sound tracks, HDR.
+- **Not tested on the iPad.** My estimate, not measured: 480 lines should be fine, 720 perhaps, 1080 not.

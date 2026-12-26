@@ -215,6 +215,11 @@ void apps_detail(struct server *s) {
 	}
 }
 
+/* The scene may ask once more when the surface's first picture comes in, after its window has appeared. */
+static void detail_again(void *data) {
+	apps_detail(data);
+}
+
 static void set_visible(struct app *app, bool visible) {
 	struct app *other;
 	wl_list_for_each(other, &app->server->apps, link) {
@@ -246,6 +251,7 @@ void app_show(struct server *s, struct app *app) {
 	}
 	apps_arrange(s);
 	apps_detail(s);
+	wl_event_loop_add_idle(wl_display_get_event_loop(s->display), detail_again, s);
 	app_focus(s);
 	ipc_apps(s);
 }

@@ -784,7 +784,7 @@ def test_arranging_the_home_screen():
         assert len(ids("dock")) == 3 and ids("homeOrder")[3] == "elios-calculator", "leaving the dock moved it on the pages"
         # Let go where it was: the menu. Hidden, the app is only in the search and in Settings.
         s.tap(*place(3), hold=1.0); s.pump(0.4); s.shot("test-app-menu"); assert not active_app(s), "holding it opened it"
-        s.tap(512, 345); s.wait(lambda: setting(s, "homeHidden") == "elios-calculator", "it to be hidden"); s.pump(0.4); s.shot("test-hidden")
+        s.tap(512, 345); s.wait(lambda: setting(s, "homeHidden") == "foot, elios-calculator", "it to be hidden"); s.pump(0.4); s.shot("test-hidden")
         s.tap(*place(3)); s.wait(lambda: active_app(s), "the one that moved up"); assert active_app(s) != "elios-calculator"
         assert plain != s.shot()
     with ShellSession() as s:  # more apps than one page holds: wait at the edge and the page turns

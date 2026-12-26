@@ -187,6 +187,11 @@ int main(int argc, char **argv)
         CHECK(word != "/" && word != "/home" && word != "/run" + QString("/user") && word != "/var" && word != "/sys");
     const QString more = A::sandbox("a", {"a"}, {false, true}, "/h", "/r", "/d").join(' ');
     CHECK(more.contains("--unshare-net") && more.contains("--bind-try /h/Documents /h/Documents") && !more.contains("/h/.config ") && !more.contains("/h/.config/elios"));
+    A::Limits films;
+    films.network = false;
+    films.films = true;
+    const QString cinema = A::sandbox("video", {"elios-video"}, films, "/h", "/r", "/d").join(' ');
+    CHECK(cinema.contains("--unshare-net") && cinema.contains("--ro-bind-try /h/Downloads /h/Downloads") && !cinema.contains("--bind-try /h/Downloads") && !cinema.contains("/h/Documents"));
     const QStringList opened = A::sandbox("a", {"a"}, {true, false, "/h/Documents/my --file.pdf"}, "/h", "/r", "/d");
     const qsizetype at = opened.indexOf("/h/Documents/my --file.pdf");
     CHECK(at > 0 && opened[at - 1] == "--ro-bind" && opened[at + 1] == "/run/opened/my --file.pdf" && opened.count("--ro-bind") == 3);

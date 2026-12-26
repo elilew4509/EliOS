@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Videos
+Exec=elios-video %f
+Icon=video
+Keywords=film;movie;video;mp4;
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/vnd.avi;video/mpeg;video/mp2t;video/ogg;video/x-ogm+ogg;video/x-theora+ogg;video/3gpp;video/3gpp2;

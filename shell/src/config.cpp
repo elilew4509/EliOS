@@ -42,7 +42,7 @@ const QVariantMap &Config::defaults()
         {"dock", QStringList{"elios-files", "elios-settings", "foot"}},
         {"homeToday", true},            // appointments and alarms on the home screen
         {"homeOrder", QStringList{}},   // apps on the home screen, in the user's order; new ones come after them
-        {"homeHidden", QStringList{}},  // apps that only the search shows
+        {"homeHidden", QStringList{"foot"}},  // apps that only the search shows; the terminal is in the dock
         {"gestureBottom", "home"},
         {"gestureBottomHold", "overview"},
         {"gestureLeft", "back"},
@@ -162,6 +162,16 @@ void Config::reset(const QString &key)
 {
     if (defaults().contains(key))
         set(key, defaults().value(key));
+}
+
+void Config::look(const QString &how)
+{
+    const QStringList parts = how.split(' ');
+    if (parts.size() != 3)
+        return;
+    set("phosphor", parts[0]);
+    set("darkTheme", parts[1] == "dark");
+    set("clock24h", parts[2] == "24");
 }
 
 void Config::set(const QString &key, const QVariant &value)

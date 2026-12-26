@@ -105,6 +105,11 @@ The shell starts them with bubblewrap (`Applications::sandbox` in `shell/src/app
 "Get Apps" installs from a fixed list, `system/overlay/usr/share/elios/catalogue`. To add an app, install and open it
 on the virtual iPad first, then add a line.
 
+## Videos
+
+`elios-video` (`shell/video`) plays films with FFmpeg's decoders, in the sandbox, with no network and the user's folders only to read. Three threads: one reads the file, one plays the sound and sets the time, one
+decodes the pictures and scales them to the pixels that are there; late ones are left out. While it plays, the compositor asks for half the resolution, as for the browser.
+
 ## The web, YouTube and Canvas
 
 `elios-web` (`shell/web`) is a program of its own on Qt WebEngine, which is Chromium. It is the browser, and with `--app` one site as an app: YouTube, Canvas,

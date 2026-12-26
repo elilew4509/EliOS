@@ -38,12 +38,7 @@ int main(int argc, char *argv[])
     app.setDesktopFileName(options.value("id"));
 
     // The sandbox hides the user's settings. What the look needs comes with the environment.
-    const QStringList look = qEnvironmentVariable("ELIOS_LOOK").split(' '); // "#rrggbb dark 24"
-    if (look.size() == 3) {
-        Config::shared()->set("phosphor", look[0]);
-        Config::shared()->set("darkTheme", look[1] == "dark");
-        Config::shared()->set("clock24h", look[2] == "24");
-    }
+    Config::shared()->look(qEnvironmentVariable("ELIOS_LOOK"));
     qmlRegisterSingletonType<Config>("EliOS.System", 1, 0, "Config", [](QQmlEngine *, QJSEngine *) -> QObject * {
         QJSEngine::setObjectOwnership(Config::shared(), QJSEngine::CppOwnership);
         return Config::shared();

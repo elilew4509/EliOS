@@ -20,6 +20,7 @@ foot                                  # terminal
 qt6-qtwebengine                       # the browser, YouTube and Canvas (project_log.md, D80); a third of the image
 libsndfile faad2-libs libtag                # Music's decoders and tags
 poppler-qt6                           # PDFs, for Reader's sandboxed helper
+ffmpeg-libswscale                     # Videos; the rest of FFmpeg comes with the browser
 font-liberation                       # for PDFs that count on Times, Helvetica and Courier
 font-dejavu ncurses-terminfo-base
 font-noto-emoji font-droid-nonlatin       # web pages: emoji, and the scripts of Asia at a seventh of Noto's size

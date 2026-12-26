@@ -301,6 +301,33 @@ def music():
     time.sleep(1)
 
 
+def videos():
+    """A film by touch, with the decoders in the sandbox: no network, and the user's folders only to read. Colors tell the time."""
+    with tempfile.TemporaryDirectory(dir=TOP / ".work") as folder:
+        colors = ("red", "lime", "blue")
+        make = "ffmpeg -v error " + " ".join(f"-f lavfi -i color={c}:s=640x360:r=30:d=40" for c in colors) + \
+            " -f lavfi -i sine=440:d=120 -filter_complex [0:v][1:v][2:v]concat=n=3[v] -map [v] -map 3:a -c:v libx264 -preset ultrafast -pix_fmt yuv420p"
+        subprocess.run(["bash", "-c", f". tools/env.sh; in_devroot {make.replace('[', chr(92) + '[').replace(']', chr(92) + ']').replace(';', chr(92) + ';')} /work/{Path(folder).name}/Colors.mp4"], cwd=TOP, check=True)
+        subprocess.run(["bash", "-c", f"tools/vm ssh 'cat > Downloads/Colors.mp4' < {folder}/Colors.mp4"], cwd=TOP, check=True)
+    def color():
+        w, _, p = vm.shot(); x, y = panel(512, 384); at = (int(y) * w + int(x)) * 3
+        return [name for name, on in (("red", (1, 0, 0)), ("lime", (0, 1, 0)), ("blue", (0, 0, 1))) if all((v > 180) == bool(o) for v, o in zip(p[at:at + 3], on))]
+    swipe(512, 766, 512, 300)
+    tap(*icon(15))
+    pid = wait(lambda: running("elios-video"), "Videos", 30).split()[0]
+    settled("the list")
+    picture("videos")
+    tap(400, 126)
+    wait(lambda: color() == ["red"], "the film", 30)
+    time.sleep(5); tap(512, 384, 0.8); tap(560, 730)  # the middle of the line
+    wait(lambda: color() == ["lime"], "the middle", 20); picture("video")
+    seen = ssh(f"nsenter -t {pid} -m -n sh -c 'ls /sys/class/net 2>/dev/null; grep -c : /proc/net/dev; ls /home/tablet; touch /home/tablet/Downloads/x 2>&1'; grep -E 'CapEff|NoNewPrivs' /proc/{pid}/status", root=True)
+    assert "wlan" not in seen and "Documents" not in seen and "Read-only" in seen and "NoNewPrivs:\t1" in seen, seen
+    ticks = lambda: sum(map(int, ssh(f"cat /proc/{pid}/stat").rsplit(")", 1)[1].split()[11:13]))
+    before = ticks(); time.sleep(8); print(f"{(ticks() - before) / 8:.0f}% CPU", end="  ")
+    ssh(f"kill {pid}; rm Downloads/Colors.mp4")
+
+
 def reader():
     """A PDF by touch. The program that reads it has no network and sees none of the user's files."""
     with tempfile.TemporaryDirectory() as folder:
@@ -787,7 +814,7 @@ def switch_off_by_touch():
 PARTS = {
     "part1": (services, installed, rights, memory, meters, join_wifi, report, shell_and_compositor_recover, lock_screen_without_a_pin, lock_with_pin, switch_off_by_touch),
     "part2": (clock_rings, browser, get_an_app),
-    "part3": (music, reader, headphones),
+    "part3": (music, videos, reader, headphones),
     "part4": (sound_limits, app_limits, bluetooth_keyboard, console_when_the_session_cannot_start),
     "part5": (update, update_that_fails),
 }

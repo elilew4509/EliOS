@@ -48,14 +48,20 @@ shared_module('media', 'media/media.cpp', 'media/aac.cpp', name_prefix: '',
   dependencies: [dependency('qt6', modules: ['Core']), dependency('sndfile'), dependency('taglib'), dependency('faad2')],
   gnu_symbol_visibility: 'hidden', install: true, install_dir: get_option('prefix') / 'lib/elios')
 
+idle_xml = dependency('wayland-protocols').get_variable('pkgdatadir') / 'unstable/idle-inhibit/idle-inhibit-unstable-v1.xml'
+idle_inhibit = [
+  custom_target('idle-inhibit-header', input: idle_xml, output: 'idle-inhibit-unstable-v1-client-protocol.h', command: [scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
+  custom_target('idle-inhibit-code', input: idle_xml, output: 'idle-inhibit-unstable-v1-protocol.c', command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])]
+# Videos: a program of its own too, so that the decoders run in the sandbox. FFmpeg is there for the browser.
+executable('elios-video', 'video/main.cpp', 'video/film.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp',
+  qt.compile_moc(headers: files('src/config.h', 'web/awake.h', 'video/film.h'), dependencies: qt_deps), ui_module,
+  qt.qml_module('EliOS.Video', version: '1.0', qml_sources: files('video/Videos.qml'), dependencies: qt_deps), resources,
+  dependencies: [qt_deps, wayland_client, alsa, dependency('libavformat'), dependency('libavcodec'), dependency('libavutil'), dependency('libswscale'), dependency('libswresample')], install: true)
+
 # The browser: a program of its own, because the engine is large. Its flags: smaller caches, as Chromium does on phones with little memory; and pages
 # learn that there are fingers and no mouse (2 is coarse, 1 is none), or they make things small and hide them until something hovers.
 if get_option('web')
   web_engine = dependency('qt6', modules: ['Core', 'Gui', 'Qml', 'Quick', 'WebEngineQuick'])
-  idle_xml = dependency('wayland-protocols').get_variable('pkgdatadir') / 'unstable/idle-inhibit/idle-inhibit-unstable-v1.xml'
-  idle_inhibit = [
-    custom_target('idle-inhibit-header', input: idle_xml, output: 'idle-inhibit-unstable-v1-client-protocol.h', command: [scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
-    custom_target('idle-inhibit-code', input: idle_xml, output: 'idle-inhibit-unstable-v1-protocol.c', command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])]
   executable('elios-web', 'web/main.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp', qt.compile_moc(headers: files('src/config.h', 'web/awake.h', 'web/doorbell.h'), dependencies: qt_deps), ui_module,
     qt.qml_module('EliOS.Web', version: '1.0', qml_sources: files('web/Page.qml', 'web/Picker.qml', 'web/Web.qml'), dependencies: qt_deps),
     resources, qt.compile_resources(name: 'web', sources: 'web/web.qrc'),

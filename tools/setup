@@ -3,7 +3,7 @@
 # no root rights, and changes nothing outside the project. Safe to run again.
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
-DEV_PKGS="qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtwayland-dev qt6-qtsvg-dev layer-shell-qt-dev alsa-lib-dev libsndfile-dev faad2-dev taglib-dev poppler-qt6-dev qt6-qtwebengine-dev
+DEV_PKGS="qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtwayland-dev qt6-qtsvg-dev layer-shell-qt-dev alsa-lib-dev libsndfile-dev faad2-dev taglib-dev poppler-qt6-dev ffmpeg-dev qt6-qtwebengine-dev
  wlroots0.20-dev wayland-dev wayland-protocols libxkbcommon-dev pixman-dev libinput-dev libdrm-dev linux-headers"
 HOST_PKGS="ffmpeg qpdf openssh-keygen cpio kmod qemu-hw-display-virtio-gpu qemu-hw-display-virtio-gpu-pci build-base clang21 lld21 meson cmake samurai pkgconf python3 bash coreutils
  grim foot wvkbd dbus font-dejavu py3-fonttools font-liberation adwaita-icon-theme hicolor-icon-theme mesa-dri-gallium qt6-qtbase-x11
