@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>EliOS</title>
+<style>
+body{margin:0 auto;padding:20px;max-width:34em;background:#020a05;color:#4dff88;font:17px/1.5 ui-monospace,Menlo,Consolas,monospace}
+h1{font-size:19px;margin:28px 0 10px}p,i{color:#35a85c;font-style:normal}
+a,#list div{display:flex;justify-content:space-between;gap:16px;padding:14px;margin:8px 0;background:#08140d;border:1px solid #1d5c35;color:inherit;text-decoration:none}
+b{font-weight:normal;overflow-wrap:anywhere}i{white-space:nowrap}
+label{display:block;padding:26px 14px;text-align:center;background:#4dff88;color:#020a05;font-weight:bold;cursor:pointer}
+label.over{background:#fff}input{position:absolute;opacity:0;width:1px;height:1px}input:focus+label{outline:3px solid #fff}.bad i{color:#ff7a5c;white-space:normal}
+</style>
+<h1>From the iPad</h1><div id="files"><!--files--></div><p id="none" hidden>Nothing is offered. On the iPad: Files, choose some, then "Over Wi-Fi".</p>
+<h1>To the iPad</h1><input type="file" id="pick" multiple><label for="pick" id="drop">Choose files, or drop them here</label><div id="list"></div>
+<p>They arrive in Downloads. This page works as long as "Over Wi-Fi" is open there.</p>
+<script>
+const $ = id => document.getElementById(id), waiting = [];
+let busy = false;
+$("none").hidden = $("files").children.length > 0;
+function add(files) {
+    for (const file of files) {
+        const row = $("list").appendChild(document.createElement("div")), name = row.appendChild(document.createElement("b")), state = row.appendChild(document.createElement("i"));
+        name.textContent = file.name; state.textContent = "waits";
+        waiting.push([file, row, state]);
+    }
+    next();
+}
+function next() {
+    if (busy || !waiting.length) return;
+    const [file, row, state] = waiting.shift(), r = new XMLHttpRequest();
+    const done = (text, bad) => { state.textContent = text; row.className = bad ? "bad" : ""; busy = false; next(); };
+    busy = true;
+    r.upload.onprogress = e => state.textContent = Math.floor(100 * e.loaded / Math.max(1, e.total)) + "%";
+    r.onload = () => r.status === 200 ? done("arrived") : done(r.responseText, true);
+    r.onerror = () => done("not sent: is \"Over Wi-Fi\" still open?", true);
+    r.open("PUT", "/" + location.pathname.split("/")[1] + "/put/" + encodeURIComponent(file.name));
+    r.send(file);
+}
+$("pick").onchange = e => { add(e.target.files); e.target.value = ""; };
+addEventListener("dragover", e => { e.preventDefault(); $("drop").className = "over"; });
+addEventListener("dragleave", () => $("drop").className = "");
+addEventListener("drop", e => { e.preventDefault(); $("drop").className = ""; add(e.dataTransfer.files); });
+</script></html>

@@ -406,6 +406,29 @@ P""")
     ssh("rm -r Aaa; pkill -f '[e]lios-files'")
 
 
+def files_over_wifi():
+    """Files offers a file to another device and takes one, from a sandbox that has these two things only."""
+    ssh("mkdir -p Aaa; echo Beans > Aaa/a.txt; rm -f Downloads/sent*")
+    swipe(512, 766, 512, 300); tap(428, 702)
+    wait(lambda: "elios-files" in ssh("ps -o args"), "Files", 30); time.sleep(3); tap(300, 118); time.sleep(1.5)
+    swipe(300, 118, 300, 118, hold=1.3); tap(816, 56)
+    args = lambda: [r for r in ssh("ps -o pid,args").splitlines() if "/exchange " in r and "bwrap" not in r]
+    pid, _, code, *_ = wait(args, "the server")[-1].split(); time.sleep(3.5); picture("over-wifi")
+    address = ssh("/sbin/ip -4 -o address show scope global | sed 's/.*inet //; s,/.*,,' | head -1")
+    def ask(method, path, body=""):
+        return ssh(f"""python3 - <<'P'
+import http.client
+c = http.client.HTTPConnection("{address}", 8080, timeout=9); c.request("{method}", "{path}", "{body}"); r = c.getresponse(); print(r.status, r.read().decode())
+P""")
+    page, file, door = ask("GET", f"/{code}"), ask("GET", f"/{code}/get/0"), ask("GET", "/")
+    assert "a.txt" in page and file == "200 Beans" and "The code" in door, (address, page, file, door)
+    assert ask("PUT", f"/{code}/put/sent.txt", "warm soil").startswith("200"); wait(lambda: ssh("cat Downloads/sent.txt") == "warm soil", "what was sent")
+    seen = ssh(f"nsenter -t {pid} -m sh -c 'ls /; ls -A /offered /inbox; ls /home /etc /run; echo x > /offered/a.txt' 2>&1", root=True)
+    assert "a.txt" in seen and "tablet" not in seen and "resolv" not in seen and ("ead-only" in seen or "denied" in seen), seen
+    swipe(1, 400, 260, 400); time.sleep(1); assert not args() and "arriving" not in ssh("ls -A Downloads"), "it goes on without its page"
+    ssh("rm -r Aaa Downloads/sent.txt; pkill -f '[e]lios-files'")
+
+
 def reader():
     """A PDF by touch. The program that reads it has no network and sees none of the user's files."""
     with tempfile.TemporaryDirectory() as folder:
@@ -973,7 +996,7 @@ def switch_off_by_touch():
 PARTS = {
     "part1": (services, installed, rights, memory, meters, clock_is_set, join_wifi, report, shell_and_compositor_recover, lock_screen_without_a_pin, lock_with_pin, switch_off_by_touch),
     "part2": (clock_rings, browser, get_an_app),
-    "part3": (music, videos, archives, reader, pictures, note_to_word, write_on_pdf, headphones),
+    "part3": (music, videos, archives, files_over_wifi, reader, pictures, note_to_word, write_on_pdf, headphones),
     "part4": (sound_limits, app_limits, bluetooth_keyboard, console_when_the_session_cannot_start),
     "part5": (update, update_that_fails),
 }

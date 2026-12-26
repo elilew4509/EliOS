@@ -54,9 +54,10 @@ With a keyboard: Cmd for home, type to search, Cmd+Tab to change apps, Cmd+W to 
 | Browser, YouTube, Canvas | Chromium's engine; any other website becomes an app of its own (Get Apps, "Add a website"). A tap on the message opens what was downloaded. Finds words in a page and saves pages as PDFs: More, or hold a finger on an empty place |
 | Reader | PDF, EPUB, and the text of Word, PowerPoint and Excel files. Write on a PDF with your finger or the keyboard, and save it as a new one |
 | Notes | plain text files, lists with boxes; makes Word and PDF files to hand in |
-| Files | copy, move, rename, trash; packs zip files, unpacks zip, 7z, rar and tar |
+| Files | copy, move, rename, trash; packs zip files, unpacks zip, 7z, rar and tar. "Over Wi-Fi" (the two arrows): a phone or computer in the same Wi-Fi takes files or sends some, with its browser |
 | Videos, Music, Pictures | films with subtitles and a choice of languages; songs with covers and headphones; photos, WebP, SVG |
-| Calendar, Clock, Sketch, Text, Calculator, System Monitor, Settings, Terminal | |
+| Calculator | with functions, powers and roots |
+| Calendar, Clock, Sketch, Text, System Monitor, Settings, Terminal | |
 
 Screenshots: a volume button together with the power button, the camera in the control center, or Cmd+Shift+3. They are in Pictures.
 Apps from elsewhere run in a sandbox, and so do the programs that read films, songs, pictures and documents.

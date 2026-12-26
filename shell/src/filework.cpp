@@ -56,6 +56,14 @@ QString FileWork::freeName(const QString &folder, const QString &name, bool isFo
     return path;
 }
 
+QString FileWork::place(const QString &from, const QString &folder, const QString &name)
+{
+    for (int tries = 0; tries < 5; tries++)
+        if (const QString to = freeName(folder, name); renameTo(from, to))
+            return to;
+    return {};
+}
+
 qint64 FileWork::sizeOf(const QString &path)
 {
     struct stat s;

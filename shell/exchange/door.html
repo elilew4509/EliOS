@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>EliOS</title>
+<style>
+body{margin:0 auto;padding:20px;max-width:34em;background:#020a05;color:#4dff88;font:17px/1.5 ui-monospace,Menlo,Consolas,monospace}
+input,button{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:inherit;font-size:22px;background:#08140d;border:1px solid #1d5c35;color:inherit}
+button{background:#4dff88;color:#020a05;font-weight:bold}
+</style>
+<form id="f"><p>The code that the iPad shows:</p><input id="c" autocomplete="off" autocapitalize="none" spellcheck="false" autofocus><button>Open</button></form>
+<script>
+document.getElementById("f").onsubmit = e => { e.preventDefault(); location = "/" + encodeURIComponent(document.getElementById("c").value.toLowerCase().replace(/\s/g, "")); };
+</script></html>

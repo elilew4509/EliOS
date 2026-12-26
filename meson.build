@@ -36,6 +36,6 @@ test('turn', executable('test-turn', 'tests/test_turn.c',
   link_whole: turn, dependencies: [pixman, dl], build_by_default: false))
 if get_option('shell')
   test('units', executable('test-units', 'tests/test_units.cpp', backend_sources, backend_moc,
-    dependencies: [qt_deps, alsa, wayland_client, xkbcommon], cpp_args: shell_args, build_by_default: false),
+    dependencies: [qt_deps, alsa, wayland_client, xkbcommon, qrencode], cpp_args: shell_args, build_by_default: false),
     args: files('shell/apps/calc.mjs'))
 endif

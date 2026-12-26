@@ -12,6 +12,8 @@
 #include "config.h"
 #include "device.h"
 #include "document.h"
+#include "exchange.h"
+#include "../web/awake.h"
 #include "marks.h"
 #include "shown.h"
 #include "files.h"
@@ -97,6 +99,8 @@ int main(int argc, char *argv[])
     singleton<Applications>("Applications");
     singleton<Files>("FileSystem");
     singleton<FileWork>("FileWork");
+    singleton<Exchange>("Exchange");
+    qmlRegisterType<Awake>("EliOS.System", 1, 0, "Awake");
     singleton<TextFile>("TextFile");
     singleton<Pin>("Pin");
     singleton<Catalogue>("Catalogue");

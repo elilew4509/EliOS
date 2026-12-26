@@ -11,6 +11,10 @@ case "$*" in *"--bind "*" /new "*) # Files unpacks: no namespaces here, so the p
     for a; do shift; [ "$a" = /archive ] && a=$from; set -- "$@" "$a"; done
     exec "$@" ;;
 esac
+case "$*" in *" /inbox "*) exec python3 -c '
+import os, sys
+a = sys.argv[1:]; cut = a.index("--"); places = {a[i + 2]: a[i + 1] for i in range(cut - 2) if a[i] in ("--bind", "--ro-bind")}
+os.execv(a[cut + 1], [places.get(x, x) for x in a[cut + 1:]])' "$@" ;; esac # files over Wi-Fi: the same
 while [ "$1" != -- ]; do
     case "$1" in *.guests) export WAYLAND_DISPLAY="$1" ;; esac
     shift

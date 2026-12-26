@@ -173,6 +173,51 @@ def test_shell_crash_keeps_apps_and_light():
         assert [x["id"] for x in s.apps] == [a["id"]]
 
 
+def test_files_over_wifi():
+    """Another device takes what is offered and sends some: the page, the code, names of strangers, and what is broken off."""
+    import http.client, socket, urllib.parse
+    with ShellSession() as s:
+        long = os.urandom(3_000_000); d = f"{s.home}/Documents"; got = f"{s.home}/Downloads"; row = lambda n: 115 + 60 * n
+        write(f"{d}/an essay ü.txt", "Sharks.\n"); os.makedirs(f"{d}/A folder"); open(f"{d}/long.bin", "wb").write(long)
+        ready(s); s.start("elios-files", d); s.pump(0.8)
+        s.send(f"touch down 1 300 {row(1)}"); s.pump(1.1); s.send("touch up 1"); s.pump(0.3); s.tap(300, row(0)); s.tap(300, row(2)); s.pump(0.2); s.shot("test-air-chosen")
+        s.tap(816, 56); s.pump(1.2); s.shot("test-air")
+        args = s.read(f"{s.home}/bwrap.log").split("/exchange ")[-1].split(); code = args[0]; assert len(code) == 8 and args[1] == "/inbox", args
+        assert "folder" not in " ".join(args)
+        port = next(p for p in (int(x.split()[1].split(":")[1], 16) for x in open("/proc/net/tcp6").readlines()[1:] if x.split()[3] == "0A") if p >= 1024)
+        def ask(method, path, body=None, **fields):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=10); c.request(method, path, body, fields); r = c.getresponse(); return r.status, r.read(), r
+        put = lambda name, body, **f: ask("PUT", f"/{code}/put/{urllib.parse.quote(name, safe='')}", body, **f)[:2]
+        door, page = ask("GET", "/")[1], ask("GET", f"/{code}")[1].decode()
+        assert b"The code" in door and "an essay ü.txt" in page and "3.0 MB" in page and "A folder" not in page, page
+        for path in ("/", "/aaaaaaaa", "/aaaaaaaa/get/0"): assert ask("GET", path)[1] == door
+        status, body, r = ask("GET", f"/{code}/get/1"); assert body == long and r.getheader("Content-Disposition") == "attachment; filename*=UTF-8''long.bin"
+        assert ask("GET", f"/{code}/get/0")[1] == b"Sharks.\n" and [ask("GET", f"/{code}/get/{n}")[0] for n in ("2", "-1", "x", "../0")] == [404] * 4
+        # What arrives: names are only names, and nothing is written over.
+        for name in ("homework.pdf", "homework.pdf", "../../.bashrc", "a\nb\u202etxt.exe", "", "C:\\Users\\me\\x.doc", "ü" * 300 + ".tar.gz"): assert put(name, b"%PDF" + name.encode()[:3]) == (200, b"Thank you."), name
+        assert put("long", long) == (200, b"Thank you.") and put("empty", b"")[0] == 200; s.pump(0.4)
+        there = sorted(n for n in os.listdir(got) if not n.startswith(".")); assert there == sorted(["homework.pdf", "homework (2).pdf", "bashrc", "a btxt.exe", "file", "x.doc", next(n for n in there if n.endswith("ü.tar.gz")), "long", "empty"]), there
+        assert open(f"{got}/long", "rb").read() == long and all(len(n.encode()) < 215 for n in there); s.shot("test-air-arrived")
+        # Broken off, too large, no length, and more than one visitor at a time.
+        c = socket.create_connection(("127.0.0.1", port)); c.sendall(f"PUT /{code}/put/half HTTP/1.1\r\nContent-Length: 1000\r\n\r\nabc".encode()); s.pump(0.3)
+        assert put("beside", b"x")[0] == 200; c.close(); s.pump(0.4)
+        assert ask("PUT", f"/{code}/put/huge", None, **{"Content-Length": str(1 << 50)})[0] == 507
+        c = socket.create_connection(("127.0.0.1", port)); c.sendall(b"x" * 20000); assert b"431" in c.recv(100); c.close()
+        c = socket.create_connection(("127.0.0.1", port)); c.sendall(f"PUT /{code}/put/chunks HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n".encode()); assert b"411" in c.recv(100); c.close()
+        assert not {"half", "huge", "chunks"} & set(os.listdir(got))
+        # Somebody guesses.
+        for n in range(40):
+            try: ask("GET", f"/guess{n}")
+            except (OSError, http.client.HTTPException): break
+        s.pump(0.5); s.shot("test-air-guessed")
+        try: ask("GET", "/"); raise AssertionError("still open after many wrong codes")
+        except OSError: pass
+        s.key("Esc") if hasattr(s, "key") else s.swipe(1, 400, 260, 400); s.pump(0.5)
+        assert not [n for n in os.listdir(got) if n.startswith(".")], "the folder for what arrives is still there"
+        s.tap(816, 56); s.wait(lambda: s.read(f"{s.home}/bwrap.log").split("/exchange ")[-1].split()[0] != code, "a new code"); s.pump(0.5); assert ask("GET", "/")[0] == 200
+        s.ok(f"close {s.active}"); s.pump(1); assert not [n for n in os.listdir(got) if n.startswith(".")]
+
+
 def test_calculator():
     with ShellSession() as s:
         ready(s); s.start("elios-calculator"); s.pump(0.6)

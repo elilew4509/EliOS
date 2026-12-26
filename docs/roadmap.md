@@ -19,7 +19,7 @@ Nothing that the first test on the iPad waits for. Company Wi-Fi (802.1X) needs 
 Done on 2026-12-24: lock screen with PIN, faster landscape drawing, sandboxed apps, "Get Apps", Bluetooth headphones,
 memory limits for apps, our own on-screen keyboard, seven everyday apps.
 Done on 2026-12-25: real keyboards (Bluetooth and USB), selecting text by touch, word suggestions in ten languages, EPUB books,
-any colour for the glow, a review of all of our code, fish on the lock screen, a lock screen without a PIN, a home screen to arrange with
+any color for the glow, a review of all of our code, fish on the lock screen, a lock screen without a PIN, a home screen to arrange with
 appointments and alarms, updates over the cable that keep files and settings, storage management, and a page for
 developers with measurements and a report.
 Done on 2026-12-26: a browser, YouTube and Canvas, and any website as an app. Open: a login at Google and at a school, which needs somebody's account.

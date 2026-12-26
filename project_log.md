@@ -900,3 +900,23 @@ Found through a picture of a virtual iPad whose status bar and note showed diffe
 - **Two web engines at once** (as Canvas beside YouTube) in 965 MB, measured with pages of our own: 370 MB stayed free, 200 MB of swap in use, nothing was ended, the video kept its time.
 - A test (`test_apps_paint_no_more_than_needed`) counts the pictures and looks for the libraries.
 - **Not tested on a real iPad.** Not done: musl's memory allocator takes about a tenth of a start; another one would cost memory.
+
+### D102. The browser, too, without the GPU's libraries
+Its engine draws on the processor already and WebGL is off, yet each of its processes loaded Mesa and LLVM. Now `elios-web` takes the stand-ins (D101) and hands them on to the engine's processes by `LD_LIBRARY_PATH`: 337 MB became 235 for one simple page on the PC. It starts no other programs, so nobody else inherits that. All browser tests pass as before.
+
+### D103. Calculator for school
+- **Functions, powers, roots, factorial, π and e**, degrees or radians, the last results above (a tap takes one). In a narrow window a button changes between numbers and functions.
+- `200 + 10%` is 220, as on phones; it was 200.1. `−3²` is −9; `2^3^2` is 2^9; `1÷2π` is (1÷2)×π, as `2(3)` was before. Brackets may stay open at the end.
+- **Fixed:** with a real keyboard the calculator took no keys at all.
+- Clock and Calendar were changed on the same day (D101); a number wheel at 0 stood at its very end, found by a test.
+
+### D104. Files over Wi-Fi
+Files came onto the iPad only through websites or the cable. Files has a button for it now: it shows an address, a code and a QR code, and any phone or computer in the same network takes the chosen files or sends some with its browser. Nothing has to be installed there.
+
+- **Only while the page is open**, and only with the code: 8 random characters, new each time; after 40 wrong ones it stops.
+- **The server is our own** (`shell/exchange`, 270 lines), since Qt's web server isn't in the image and would bring much more. It runs in a sandbox that has the network, the offered files read-only, and an empty folder. Files itself moves what arrives to Downloads and gives it a clean, free name: whoever takes the server over can't touch what is there.
+- What is broken off or doesn't fit is not kept. 300 MB stay free.
+- **Not encrypted.** A browser would warn of a certificate that we make ourselves, and people would learn to ignore that. The page says so. For files that matter there are Canvas and other websites with https.
+- It works over the USB cable as well, since that is a network, too.
+- New in the image: `libqrencode`, 50 KB. An independent reader (OpenCV) reads the code from a screenshot.
+- **Not tested:** a real phone, and Wi-Fi that keeps its devices apart, as many schools' networks do; there it can't work.
