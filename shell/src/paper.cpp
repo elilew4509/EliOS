@@ -264,7 +264,7 @@ bool Paper::writePdf(const QList<Block> &blocks, const QString &path, bool wide,
 
 bool Paper::bind(int count, const std::function<QImage(int, QSize)> &next, const QString &path, bool letter)
 {
-    constexpr int DOTS = 200; // an inch: small writing stays readable, and a page takes less than a megabyte
+    constexpr int DOTS = 200; // an inch: small writing stays readable, and a photo takes one or two megabytes
     constexpr double EDGE = 18; // points
     QPdfWriter pdf(path);
     pdf.setPageSize(QPageSize(letter ? QPageSize::Letter : QPageSize::A4));
