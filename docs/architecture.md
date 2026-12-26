@@ -77,6 +77,9 @@ Reader shows the PDFs, EPUBs, Word and PowerPoint files in `~/Documents` and `~/
 themselves are read by `/usr/libexec/elios/pages` in a sandbox without network and files; it is handed the open document and
 answers with pictures of pages. What it answers is checked, and if it crashes over a page, only that page stays empty.
 
+What is written on a PDF (`shell/src/marks.cpp`) is kept in `~/.local/share/elios/marks`, by a hash of what the PDF holds; the PDF stays as it is.
+"Save as PDF" draws the writing into a PDF of its own, and `/usr/libexec/elios/stamp`, in the same sandbox, puts that onto the pages of a copy with libqpdf.
+
 Word and PowerPoint files become simple HTML (`shell/pages/office.cpp`) and are then treated like a book. An EPUB is laid out by the same helper (`shell/pages/book.cpp`, with Qt's own text engine), on pages in the shape of the iPad's screen. Its
 styles are kept but tamed: no colours or sizes of its own, so that night mode and A-/A+ work. Copy-protected books are recognised and refused.
 

@@ -840,4 +840,5 @@ Reader has a pen: with a finger one writes, marks, types and erases on the pages
 - Not for books, Word files and the like, whose pages change with the size of the text, nor for PDFs that need a password.
 
 **Tested on the PC:** by touch: line, undo, redo, eraser, text, moving with two fingers, the new PDF, the renamed original. `stamp` alone: pages that are turned by 90, 180 and 270 degrees, cropped off the center, covered by a field, and left with open states; each has the writing within a hundredth of its place. 200 damaged files end no other way than with an error or a PDF.
-**Not tested:** how fast the line follows a finger on the iPad; other PDF viewers than poppler.
+Drawn by PDFium, the engine in Chrome, the writing is in the same places on all of these pages.
+**Not tested:** how fast the line follows a finger on the iPad; Canvas's own viewer.
