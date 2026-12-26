@@ -778,8 +778,8 @@ def test_reader():
         s.tap(34, 58); s.pump(0.3)
         # The program that reads the file dies: the next page is there all the same.
         os.kill(int(s.pid("pages")), 9); s.pump(0.3)
-        s.swipe(512, 600, 512, 200); s.pump(1.5); s.shot("test-reader-again")
-        assert max(pixel(s.shot(), 1024, 900)) > 200, "no page after the crash"
+        s.swipe(512, 600, 512, 200); s.pump(1.5); shot = s.shot("test-reader-again")
+        column = [max(pixel(shot, 1024, y)) > 200 for y in range(180, 1530, 30)]; assert sum(column) > 38, f"no page after the crash: {column}"  # a line of text or two may lie on it
         s.tap(512, 400); s.pump(0.05); s.tap(512, 400); s.pump(1.5); s.shot("test-reader-zoomed")
         s.tap(34, 58); s.pump(1.0); s.shot("test-reader-shelf-2"); s.tap(270, 180); s.pump(1.0)
         s.tap(512, 88 + 60 + 65); s.wait(lambda: ("typing", "on") in s.events, "the password field"); type_text(s, "open", "-k Return"); s.pump(0.8); s.shot("test-reader-locked")

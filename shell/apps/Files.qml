@@ -86,18 +86,19 @@ AppWindow {
         id: bar
         readonly property bool here: root.carried !== null && !FileWork.busy
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: here || FileWork.busy || root.picking ? 68 : 0; visible: height > 0; color: Theme.surface
+        readonly property bool narrow: root.picking && !FileWork.busy && width < 620
+        height: narrow ? 104 : here || FileWork.busy || root.picking ? 68 : 0; visible: height > 0; color: Theme.surface
         Rectangle { width: parent.width; height: 1; color: Theme.line }
         Rectangle { visible: FileWork.busy && FileWork.progress >= 0; width: parent.width * FileWork.progress; height: 3; color: Theme.accent }
         Label {
-            anchors { left: parent.left; leftMargin: 22; right: buttons.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            x: bar.narrow ? 14 : 22; y: bar.narrow ? 8 : (bar.height - height) / 2; width: (bar.narrow ? bar.width : buttons.x) - x - 12
             text: FileWork.busy ? FileWork.text + (FileWork.progress >= 0 ? "  " + Math.floor(FileWork.progress * 100) + "%" : " ...") + (root.rest.length ? qsTr(", then %n more", "", root.rest.length) : "") : root.picking ? qsTr("%n chosen", "", root.picked.length) : root.carried ? root.carried.name : ""
             elide: Text.ElideMiddle
         }
         Row {
             id: buttons
-            anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-            spacing: 10
+            anchors { right: parent.right; rightMargin: bar.narrow ? 6 : 14; bottom: parent.bottom; bottomMargin: 10 }
+            spacing: bar.narrow ? 4 : 10
             PushButton { visible: bar.here; primary: true; text: root.carried && root.carried.move ? qsTr("Move here") : qsTr("Copy here"); onClicked: root.put() }
             Repeater {
                 model: root.picking && !FileWork.busy ? [[qsTr("Copy"), () => root.carry(root.picked, false)], [qsTr("Move"), () => root.carry(root.picked, true)],

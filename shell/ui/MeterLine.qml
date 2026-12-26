@@ -10,7 +10,7 @@ Row {
     property int nameWidth: 36
     property int textWidth: 92
     height: 20; spacing: 10
-    Label { width: root.nameWidth; height: parent.height; text: root.name; size: Theme.small; color: Theme.muted }
-    Bars { width: root.width - root.nameWidth - root.textWidth - 20; height: 12; anchors.verticalCenter: parent.verticalCenter; cell: 6; value: root.value; on: root.on }
-    Label { width: root.textWidth; height: parent.height; text: root.text; size: Theme.small; horizontalAlignment: Text.AlignRight }
+    Label { visible: root.width >= root.nameWidth + 40; width: root.nameWidth; height: parent.height; text: root.name; size: Theme.small; color: Theme.muted }
+    Bars { visible: width > 20; width: root.width - root.nameWidth - root.textWidth - 20; height: 12; anchors.verticalCenter: parent.verticalCenter; cell: 6; value: root.value; on: root.on }
+    Label { width: Math.min(root.textWidth, root.width >= root.nameWidth + 40 ? root.width - root.nameWidth - 10 : root.width); height: parent.height; text: root.text; size: Theme.small; horizontalAlignment: Text.AlignRight }
 }

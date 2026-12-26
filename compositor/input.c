@@ -193,6 +193,16 @@ static void deliver_up(struct server *s, int32_t id, uint32_t t) {
 	}
 }
 
+/* Back, from the edge of one of two apps, is for that one. */
+static void finish_gesture(struct server *s, enum gesture_action action) {
+	double sx, sy;
+	struct wlr_surface *surface = action == ACTION_BACK ? surface_at(s, s->gesture.x0, s->gesture.y0, &sx, &sy) : NULL;
+	if (surface) {
+		app_touched(s, surface);
+	}
+	input_action(s, action);
+}
+
 static void schedule_tick(struct server *s) {
 	enum gesture_result result;
 	enum gesture_action action;
@@ -202,7 +212,7 @@ static void schedule_tick(struct server *s) {
 		deliver_down(s, s->gesture.id, t, s->gesture.x0, s->gesture.y0);
 		wlr_seat_touch_notify_frame(s->seat);
 	}
-	input_action(s, action);
+	finish_gesture(s, action);
 	wl_event_source_timer_update(s->gesture_timer, wait);
 }
 
@@ -273,7 +283,7 @@ void input_touch_up(struct server *s, int32_t id, uint32_t t) {
 	case GESTURE_CONSUME:
 		break;
 	}
-	input_action(s, action);
+	finish_gesture(s, action);
 }
 
 static void on_touch_down(struct wl_listener *listener, void *data) {

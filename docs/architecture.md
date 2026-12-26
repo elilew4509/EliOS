@@ -7,7 +7,7 @@ and apps on top. Orchard supplies the kernel, firmware, boot chain and installer
 
 | Layer (PROJECT.md section 4) | What does it | Ours? |
 |---|---|---|
-| 1. Tablet shell | `elios-shell`: home screen, dock, search, status bar, control center, notifications, overview, power menu | yes, Qt Quick |
+| 1. Tablet shell | `elios-shell`: home screen, dock, search, status bar, control center, notifications, overview (also puts two apps beside each other), power menu | yes, Qt Quick |
 | 2. Application framework | `.desktop` files for launching; the compositor for app lifecycle; `EliOS.Ui` for the look | yes |
 | 3. System services | OpenRC services in `system/overlay`; iwd, BlueZ, ALSA, udev, seatd | glue only |
 | 4. Graphics and input | `elios-compositor` on wlroots; libinput | yes, C |

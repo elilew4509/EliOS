@@ -11,19 +11,24 @@ Rectangle {
     property var colours: ["#1c2026", "#c8412f", "#e08a4f", "#d4a72c", "#3f8f5b", "#2f77b5", "#7a5cc0"]
     property var sizes: [2.5, 5, 10]
     readonly property bool tight: width < 900
-    height: 68; color: Theme.background
+    readonly property bool narrow: first.width + second.width + third.width + 28 > width // beside another app: the colors get a line of their own
+    readonly property real gap: tight ? 14 : 28
+    readonly property real start: (width - first.width - third.width - gap - (narrow ? 0 : second.width + gap)) / 2
+    height: narrow ? 120 : 68; color: Theme.background
     MouseArea { anchors.fill: parent } // what misses a button is not for the page below
-    Row {
-        anchors.centerIn: parent; spacing: bar.tight ? 14 : 28
+    Item {
+        anchors.fill: parent
         Row {
-            spacing: 6
+            id: first
+            x: bar.start; y: 10; spacing: 6
             Repeater {
                 model: bar.tools
                 PushButton { required property string modelData; glyph: modelData === "text" ? "keyboard" : modelData; primary: bar.tool === modelData; onClicked: bar.tool = modelData }
             }
         }
         Row {
-            spacing: 2
+            id: second
+            x: bar.narrow ? (bar.width - width) / 2 : first.x + first.width + bar.gap; y: bar.narrow ? 64 : 10; spacing: 2
             Repeater {
                 model: bar.colours
                 Item {
@@ -39,7 +44,8 @@ Rectangle {
             }
         }
         Row {
-            spacing: 6
+            id: third
+            x: (bar.narrow ? first.x + first.width : second.x + second.width) + bar.gap; y: 10; spacing: 6
             Repeater {
                 model: bar.sizes
                 Rectangle {

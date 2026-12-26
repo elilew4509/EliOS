@@ -48,6 +48,8 @@ def test_two_apps_at_once():
         s.send("touch down 1 512 200"); [s.send(f"touch move 1 {x} 200") for x in range(520, 661, 20)]; s.pump(0.3)
         assert at(660, 300) == "gap" and at(700, 300) == "green" and at(560, 300) == "green", [at(x, 300) for x in (560, 660, 700)]
         s.send("touch up 1"); s.pump(0.6); assert at(620, 300) == (0, 0, 255) and at(633, 300) == "gap" and at(650, 300) == "green"
+        # Back is for the app at whose edge the finger comes in.
+        s.swipe(1021, 400, 800, 400); s.pump(0.2); assert s.active == b["id"]; s.swipe(2, 400, 220, 400); s.pump(0.2); assert s.active == a["id"] and beside() == b["id"]
         # Away and back, both together; upright they lie on top of each other.
         s.ok("home"); s.pump(0.3); assert s.active == 0 and beside() == 0 and at(800, 300) != "green"
         s.ok(f"show {b['id']}"); s.pump(0.5); assert beside() == a["id"] and at(100, 300) == (0, 0, 255) and at(800, 300) == "green"

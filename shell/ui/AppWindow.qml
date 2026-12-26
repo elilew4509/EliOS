@@ -43,6 +43,7 @@ Window {
             Label {
                 anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: root.canGoBack ? 66 : 22; right: actions.left; rightMargin: 12 }
                 text: root.title; size: Theme.title; font.weight: Font.Bold
+                visible: width > 48 // else only its dots would be left, in a narrow window full of buttons
             }
             Row { id: actions; spacing: 8; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } }
         }

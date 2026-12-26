@@ -843,3 +843,19 @@ Reader has a pen: with a finger one writes, marks, types and erases on the pages
 **Tested on the PC:** by touch: line, undo, redo, eraser, text, moving with two fingers, the new PDF, the renamed original. `stamp` alone: pages that are turned by 90, 180 and 270 degrees, cropped off the center, covered by a field, and left with open states; each has the writing within a hundredth of its place. 200 damaged files end no other way than with an error or a PDF.
 Drawn by PDFium, the engine in Chrome, the writing is in the same places on all of these pages.
 **Not tested:** how fast the line follows a finger on the iPad; Canvas's own viewer.
+
+### D97. Two apps beside each other
+Section 6 of PROJECT.md asks for window management. So far one app had the whole screen, always. For school the case is Canvas and Notes, or a lecture and Notes. Now two can share it: a button on each card of the overview puts that app beside the one used before it (on the right; upright, below).
+
+- **Two, not more, and no loose windows.** Half of this screen is 505 points wide, as much as a large phone. The space between the two is 14 points and can be moved: 38, 50 or 62%. While the finger moves it only the line goes along, and the apps draw themselves anew when it lets go: with every step it would be two apps drawn by the processor. Pushed to an edge, the other app has the screen alone.
+- **They come and go together**: home, the overview and Cmd+Tab treat them as before, and showing one brings the other. A third app covers both, and they are still a pair afterwards. If one closes, the other gets the screen.
+- **The keyboard goes to the app that is touched**, and Back from an edge to the app at that edge. The on-screen keyboard shortens both.
+- **Full screen, for one of two, is all of its own part.** Videos always asks for the full screen and would have covered the notes. Who wants all of it pushes the other one away.
+- Apps have to tell "has the keyboard" from "is seen": Videos, Clock, Calendar, System Monitor and Music asked only for the first, and a film would have paused with the first word written beside it. The new `Shown` tells the second from what the compositor says. It also says that apps behind the lock screen aren't seen, so a film still pauses there.
+- In narrow windows the tools of Sketch and Reader, the bar of Files and the meters used to overlap or leave the window; they now use two lines or less text.
+- Rejected: dragging an app from the dock, as on iPadOS: a long gesture to find and to get right without a real screen to try it on.
+
+**Tested on the PC:** parts, touch, moving and pushing away the line, upright, a third app, one that is killed in front and in the background, Back at both edges, a film that goes on beside another app and pauses behind the lock; and pictures of nine apps at both narrow widths.
+**Not tested:** on the iPad. Two apps that draw at the same time, such as a video beside a page that is moved, share one processor.
+
+`test_reader` failed once in the full run after this ("no page after the crash"). It looked at a single pixel after the list had glided to a stop, and now and then that is a line of text or the gap between two pages: in 36 runs all pages were there, with one to three such places in each column of 45. It now looks at the whole column.

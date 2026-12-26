@@ -39,6 +39,9 @@ Pictures of the apps in that earlier look: `docs/pictures/apps.png` and `docs/pi
 Gestures: up from the bottom edge for home, and hold for the open apps; in from the left or right edge for back; down
 from the top left for notifications, from the top right for the control center.
 
+Two apps beside each other: in the overview, the button with two boxes on an app's card puts it beside the one used before it, for example Notes beside Canvas.
+Move the line between them to give one more room; push it to an edge to have one alone. The same button parts them, too.
+
 Calendar can follow a school's or a team's calendar by its address (the check list button): in Canvas, Calendar, Calendar Feed. What is due then shows in Calendar and on the home screen.
 On the home screen: hold an app and move it to arrange apps and dock; hold and let go for its menu.
 With a keyboard: Cmd for home, type to search, Cmd+Tab to change apps, Cmd+W to close, Esc for back.

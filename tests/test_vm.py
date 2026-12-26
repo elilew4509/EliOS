@@ -323,8 +323,8 @@ def videos():
             " -f lavfi -i sine=440:d=120 -filter_complex [0:v][1:v][2:v]concat=n=3[v] -map [v] -map 3:a -c:v libx264 -preset ultrafast -pix_fmt yuv420p"
         subprocess.run(["bash", "-c", f". tools/env.sh; in_devroot {make.replace('[', chr(92) + '[').replace(']', chr(92) + ']').replace(';', chr(92) + ';')} /work/{Path(folder).name}/Colors.mp4"], cwd=TOP, check=True)
         subprocess.run(["bash", "-c", f"tools/vm ssh 'cat > Downloads/Colors.mp4' < {folder}/Colors.mp4"], cwd=TOP, check=True)
-    def color():
-        w, _, p = vm.shot(); x, y = panel(512, 384); at = (int(y) * w + int(x)) * 3
+    def color(x=512, y=384):
+        w, _, p = vm.shot(); x, y = panel(x, y); at = (int(y) * w + int(x)) * 3
         return [name for name, on in (("red", (1, 0, 0)), ("lime", (0, 1, 0)), ("blue", (0, 0, 1))) if all((v > 180) == bool(o) for v, o in zip(p[at:at + 3], on))]
     swipe(512, 766, 512, 300)
     tap(*icon(15))
@@ -342,7 +342,16 @@ def videos():
     assert "wlan" not in seen and "Documents" not in seen and "Read-only" in seen and "NoNewPrivs:\t1" in seen, seen
     ticks = lambda: sum(map(int, ssh(f"cat /proc/{pid}/stat").rsplit(")", 1)[1].split()[11:13]))
     before = ticks(); time.sleep(8); print(f"{(ticks() - before) / 8:.0f}% CPU", end="  ")
-    ssh(f"kill {pid}; rm Downloads/Colors.mp4")
+    # Beside another app it goes on while that one is used.
+    swipe(512, 766, 512, 300); tap(*icon(8)); opened("Notes")
+    swipe(512, 766, 512, 450, hold=0.7); settled("the open apps"); picture("overview")
+    tap(570, 172); settled("both"); picture("beside")
+    assert color(768, 398) == ["red"] or color(768, 398) == ["lime"], "no film beside the notes"
+    tap(768, 398, 0.8); tap(557, 730)  # its controls, and play
+    time.sleep(1); tap(250, 500)  # among the notes
+    wait(lambda: color(768, 398) == ["blue"], "the film to go on", 70); picture("beside-later")
+    before = ticks(); time.sleep(8); print(f"beside another app {(ticks() - before) / 8:.0f}%", end="  ")
+    ssh(f"kill {pid} {running('elios-notes').strip()}; rm Downloads/Colors.mp4")
 
 
 def archives():

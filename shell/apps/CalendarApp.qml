@@ -36,9 +36,9 @@ AppWindow {
     readonly property int inFile: file ? Calendar.count(file) : 0
     Component.onCompleted: if (file) taking.open()
     actions: [
-        PushButton { glyph: "back"; onClicked: root.turn(-1) },
+        PushButton { visible: root.width >= 480; glyph: "back"; onClicked: root.turn(-1) },
         PushButton { text: qsTr("Today"); onClicked: root.go(root.today) },
-        PushButton { glyph: "chevron-right"; onClicked: root.turn(1) },
+        PushButton { visible: root.width >= 480; glyph: "chevron-right"; onClicked: root.turn(1) },
         PushButton { visible: root.editing === null; glyph: "check-list"; onClicked: { root.message = ""; root.view = root.view === "calendars" ? "" : "calendars"; } Accessible.name: qsTr("Calendars") },
         PushButton { visible: root.editing === null && root.view !== "feed"; glyph: "plus"; primary: true; onClicked: root.create() },
         PushButton { visible: root.editing !== null || root.view === "feed"; text: qsTr("Save"); primary: true; onClicked: root.editing ? root.keep() : root.follow() }
@@ -134,7 +134,7 @@ AppWindow {
                     Rectangle {
                         id: badge
                         readonly property bool now: cell.name === root.today
-                        x: 8; y: cell.height < 58 ? (cell.height - 30) / 2 : 8; width: 30; height: 30; color: now ? Theme.accent : "transparent"
+                        x: 8; y: cell.height < 58 ? (cell.height - height) / 2 : 8; width: 30; height: Math.min(30, cell.height); color: now ? Theme.accent : "transparent"
                         Label { anchors.centerIn: parent; text: cell.date.getDate(); size: 17; font.weight: badge.now ? Font.Bold : Font.Normal; color: badge.now ? Theme.inverse : cell.inMonth ? Theme.text : Theme.muted }
                     }
                     Row { // a low cell has room only beside the number
@@ -270,8 +270,8 @@ AppWindow {
                     text: qsTr("In Canvas: open its Calendar, then Calendar Feed. Hold the link there, copy its address, and paste it here. Who has the address can read the calendar, so keep it to yourself.")
                 }
                 Field { id: feedName; width: parent.width; placeholder: qsTr("A name, if you like"); onAccepted: input.focus = false }
-                Row {
-                    spacing: 10
+                Flow {
+                    width: parent.width; spacing: 10
                     Repeater {
                         model: Theme.accents
                         Rectangle {
@@ -302,8 +302,8 @@ AppWindow {
                 x: 18; y: 18; width: parent.width - 36; spacing: 16
                 Field { id: name; width: parent.width; placeholder: qsTr("What is it?"); onAccepted: input.focus = false }
                 Label { visible: text; width: parent.width; text: root.message; color: Theme.danger; wrapMode: Text.Wrap }
-                Row {
-                    spacing: 10
+                Flow {
+                    width: parent.width; spacing: 10
                     Repeater {
                         model: Theme.accents
                         Rectangle {
