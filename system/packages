@@ -22,6 +22,7 @@ foot                                  # terminal
 qt6-qtwebengine                       # the browser, YouTube and Canvas (project_log.md, D80); a third of the image
 libsndfile faad2-libs libtag                # Music's decoders and tags
 poppler-qt6                           # PDFs, for Reader's sandboxed helper
+qpdf-libs                             # puts what was written on a PDF into a copy of it
 ffmpeg-libswscale                     # Videos; the rest of FFmpeg comes with the browser
 font-liberation                       # for PDFs that count on Times, Helvetica and Courier
 qt6-qtimageformats                    # WebP, which most pictures on websites are

@@ -822,7 +822,8 @@ The third kind that courses hand out.
 Hold a file, or "Choose several" in its menu; taps add others. A bar offers copy, move, zip and trash for all of them. A zip file of several is named after their folder. Several are copied one after the other; the first error ends it and is shown.
 
 The virtual iPads found nothing wrong with D85 to D92 (25 tests; the two new ones look at Pictures' helper in its real sandbox, and make a Word file of a note by touch and open it in Reader). One test of the Bluetooth keyboard tapped before Settings was
-drawn, on a PC that was busy with other tests; it now waits for the window itself.
+drawn, on a PC that was busy with other tests. The first remedy looked at a place where the home screen's clock can be bright too, and changed nothing: the test failed again,
+and "Get Apps" in the same way, which hung for 14 minutes because its own questions counted as progress. All tests that open an EliOS app now wait for the line below its title.
 
 ### D95. Helpers without work end after 20 seconds
 The helpers of D92 stayed for as long as their app did. On 1 GB that is memory for nothing: the ones for pictures and tags are needed for moments. Without a question for 20 seconds they now end, and begin again with the next. The one that plays stays.

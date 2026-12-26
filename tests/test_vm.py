@@ -80,13 +80,14 @@ def settled(name, timeout=30):
     wait(same, name, timeout)
 
 
-def lit(x, y, name, timeout=30):
-    """Until this place is bright. While an app starts, the home screen stands still too: settled() can be too early for it."""
-    def bright():
+def opened(name="the app", timeout=60):
+    """Until an app of EliOS is drawn: the line below its title goes across the whole screen. While it starts, the home screen stands still
+    too, and a tap that comes too early lands there."""
+    def line():
         w, _, pixels = vm.shot()
-        px, py = panel(x, y)
-        return pixels[(int(py) * w + int(px)) * 3 + 1] > 200
-    wait(bright, name, timeout)
+        seen = {pixels[(int(py) * w + int(px)) * 3 + 1] for px, py in (panel(x, 84) for x in range(20, 1010, 30))}
+        return len(seen) == 1 and seen.pop() > 60
+    wait(line, name, timeout)
     settled(name)
 
 
@@ -376,7 +377,7 @@ def reader():
     swipe(512, 766, 512, 300)
     fonts = ssh("fc-cache --system-only --verbose 2>&1")
     assert "skipping, existing cache is valid" in fonts and "caching, new cache" not in fonts, fonts
-    tap(*icon(10), 4)
+    tap(*icon(10)); opened("Reader")
     tap(100, 180, 4)
     picture("reader")
     pid = wait(lambda: running("pages").split(), "the program that reads it")[-1]
@@ -417,7 +418,7 @@ def pictures():
         (Path(folder) / "drawing.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='#ff0000'/></svg>")
         subprocess.run(["bash", "-c", f"tar -C {folder} -c . | tools/vm ssh 'mkdir -p Pictures; tar -C Pictures -x; touch -d 2020-01-01 Pictures/drawing.svg'"], cwd=TOP, check=True)
     swipe(512, 766, 512, 300)
-    tap(*icon(9), 3)
+    tap(*icon(9)); opened("Pictures")
     def color(x, y):
         w, _, pixels = vm.shot()
         px, py = panel(x, y)
@@ -435,7 +436,7 @@ def note_to_word():
     """A note becomes a Word file, and Reader shows it."""
     ssh("mkdir -p Documents/Notes; printf 'My Garden\\n# Soil\\nBeans want **warm** soil.\\n- a spade\\n1. Dig\\n' > Documents/Notes/a.txt")
     swipe(512, 766, 512, 300)
-    tap(*icon(8), 4)
+    tap(*icon(8)); opened("Notes")
     settled("the note")
     tap(874, 58, 1.5)
     settled("the question")
@@ -452,6 +453,35 @@ def note_to_word():
     ink = sum(pixels[(int(py) * w + int(px)) * 3 + 1] > 120 for x in range(200, 820, 2) for y in range(100, 400, 2) for px, py in [panel(x, y)])
     assert ink > 200, f"an empty page? {ink}"
     ssh(f"kill {running('elios-reader').strip()} {running('elios-notes').strip()}")
+
+
+def write_on_pdf():
+    """A line and a text over a page, and a new PDF with both, made by another helper."""
+    with tempfile.TemporaryDirectory() as folder:
+        make_pdf(f"{folder}/Sheet.pdf", [("Question", ["Why do beans climb?"], (1, 0, 0))])
+        with open(f"{folder}/Sheet.pdf", "rb") as f:
+            subprocess.run([TOP / "tools/vm", "ssh", "mkdir -p Documents; cat > Documents/Sheet.pdf"], stdin=f, check=True)
+    swipe(512, 766, 512, 300)
+    tap(*icon(10)); opened("Reader")
+    settled("the shelf")
+    tap(100, 180, 3)  # the newest
+    settled("the page")
+    tap(818, 58, 1.5)  # the pen
+    swipe(300, 400, 700, 400)
+    settled("the line")
+    w, _, pixels = vm.shot()
+    px, py = panel(500, 400)
+    lines = [max(pixels[(y * w + x) * 3:][:3]) for x, y in ((int(px) + d, int(py)) for d in range(-6, 7))]
+    assert min(lines) < 90 and max(lines) > 240, f"no line: {lines}"
+    picture("write")
+    start = time.time()
+    tap(948, 58, 0)  # Save as PDF
+    wait(lambda: "Sheet (written).pdf" in ssh("ls Documents"), "the new PDF", 30)
+    print(f"new PDF after {time.time() - start:.1f} s", end="  ")
+    assert ssh("head -c 5 'Documents/Sheet (written).pdf'") == "%PDF-" and "Writing" in ssh("strings 'Documents/Sheet (written).pdf'"), "not on the page"
+    settled("the answer")
+    picture("written")
+    ssh(f"kill {running('elios-reader').strip()}; rm Documents/Sheet*")
 
 
 def clock_rings():
@@ -505,16 +535,18 @@ def get_an_app():
     for wrong in ("install bash", "install 'mines; id'", "install '#'", "install", "run mines"):
         assert ssh(f"{helper} {wrong} >/dev/null 2>&1; echo $?") == "2", wrong
     swipe(512, 766, 512, 300)
-    tap(*icon(6), 3)  # Get Apps
+    tap(*icon(6)); opened("Get Apps")
     picture("store")
     tap(950, 488)  # Mines
     start_of_install = time.time()
     # However slow the line is; not if nothing moves for two minutes.
     moved, last = time.time(), ""
     while "gnome-mines" not in ssh("cat /etc/apk/world"):
-        if (now := ssh("cat /proc/net/dev /run/elios-apps.log", root=True)) != last:
+        # What this question itself sends is little.
+        now = sum(int(l.split(":")[1].split()[0]) for l in ssh("cat /proc/net/dev").splitlines() if ":" in l) // 200_000, ssh("cat /run/elios-apps.log", root=True)
+        if now != last:
             moved, last = time.time(), now
-        assert time.time() - moved < 120 and time.time() - start_of_install < 1500, f"the app does not install; {now[-300:]}"
+        assert time.time() - moved < 120 and time.time() - start_of_install < 1500, f"the app does not install; {now[1][-300:]}"
         time.sleep(2)
     wait(lambda: not ssh("pidof apk"), "apk to end", 60)
     time.sleep(2)
@@ -577,7 +609,7 @@ def bluetooth_keyboard():
     note = lambda: ssh("find Documents -name '*.txt' -exec cat {} +")
     swipe(512, 766, 512, 300)
     tap(512, 702)  # Settings
-    wait(lambda: running("elios-settings"), "settings"); lit(250, 100, "Settings' window")
+    wait(lambda: running("elios-settings"), "settings"); opened("Settings")
     tap(120, 170, 1)  # Bluetooth
     wait(lambda: FOUND in known(), "the keyboard to be found", 40)
     time.sleep(2)
@@ -636,7 +668,7 @@ def headphones():
     wait(lambda: "ready" in heard(), "the headphones", 10)
     swipe(512, 766, 512, 300)
     tap(512, 702)  # Settings
-    wait(lambda: running("elios-settings"), "settings"); lit(250, 100, "Settings' window")
+    wait(lambda: running("elios-settings"), "settings"); opened("Settings")
     tap(120, 170, 1)  # Bluetooth
     wait(lambda: FOUND in known(), "the headphones to be found", 30)
     time.sleep(2)
@@ -902,7 +934,7 @@ def switch_off_by_touch():
 PARTS = {
     "part1": (services, installed, rights, memory, meters, join_wifi, report, shell_and_compositor_recover, lock_screen_without_a_pin, lock_with_pin, switch_off_by_touch),
     "part2": (clock_rings, browser, get_an_app),
-    "part3": (music, videos, archives, reader, pictures, note_to_word, headphones),
+    "part3": (music, videos, archives, reader, pictures, note_to_word, write_on_pdf, headphones),
     "part4": (sound_limits, app_limits, bluetooth_keyboard, console_when_the_session_cannot_start),
     "part5": (update, update_that_fails),
 }
