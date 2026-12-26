@@ -810,3 +810,10 @@ in Downloads as soon as it opens, and a web page can put a file there without as
 - Tests: a photo turned by its camera, WebP, SVG, damaged and empty files, covers in and beside songs, helpers that are killed while they work, and that Music has no decoder loaded any more.
 - The music test failed once right after a build and then passed 19 times, 16 of them eight at a time. I have no explanation for the one.
 - Still read outside a sandbox: text files, notes, calendars (also those from the internet; our own parser) and the icons of installed packages.
+
+### D93. Reader opens Excel files
+The third kind that courses hand out.
+
+- **What each cell last showed**, as a table for each sheet: dates, times, money, percentages and thousands as the file asks. Nothing is calculated again; hidden sheets, charts, colors and joined cells are left out.
+- **Wide sheets are cut**: as many columns as fit, the rest below, each time with the first column, which mostly says what a row is about. 2,000 rows of a sheet, then their number.
+- Checked with 16 files of Apache POI's collection; a 17th, made to exhaust programs that read it, is refused. 360 damaged files of the three kinds don't end the helper.

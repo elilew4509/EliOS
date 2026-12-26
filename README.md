@@ -38,11 +38,24 @@ Pictures of the apps in that earlier look: `docs/pictures/apps.png` and `docs/pi
 
 Gestures: up from the bottom edge for home, and hold for the open apps; in from the left or right edge for back; down
 from the top left for notifications, from the top right for the control center.
-YouTube and Canvas are on the home screen; Get Apps, "Add a website" makes an app of any other site.
 
 Calendar can follow a school's or a team's calendar by its address (the check list button): in Canvas, Calendar, Calendar Feed. What is due then shows in Calendar and on the home screen.
 On the home screen: hold an app and move it to arrange apps and dock; hold and let go for its menu.
 With a keyboard: Cmd for home, type to search, Cmd+Tab to change apps, Cmd+W to close, Esc for back.
+
+## What it can do
+
+| App | |
+|---|---|
+| Browser, YouTube, Canvas | Chromium's engine; any other website becomes an app of its own (Get Apps, "Add a website"). A tap on the message opens what was downloaded |
+| Reader | PDF, EPUB, and the text of Word, PowerPoint and Excel files |
+| Notes | plain text files, lists with boxes; makes Word and PDF files to hand in |
+| Files | copy, move, rename, trash; packs zip files, unpacks zip, 7z, rar and tar |
+| Videos, Music, Pictures | films with subtitles; songs with covers and headphones; photos, WebP, SVG |
+| Calendar, Clock, Sketch, Text, Calculator, System Monitor, Settings, Terminal | |
+
+Screenshots: a volume button together with the power button, the camera in the control center, or Cmd+Shift+3. They are in Pictures.
+Apps from elsewhere run in a sandbox, and so do the programs that read films, songs, pictures and documents.
 
 ## Where things are
 

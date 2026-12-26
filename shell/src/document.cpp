@@ -355,7 +355,7 @@ QVariantList Document::library() const
     const QJsonObject seen = history();
     QList<std::pair<qint64, QVariantMap>> all;
     for (const char *folder : {"/Documents", "/Downloads"}) {
-        QDirIterator it(QDir::homePath() + folder, {"*.pdf", "*.epub", "*.docx", "*.pptx"}, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
+        QDirIterator it(QDir::homePath() + folder, {"*.pdf", "*.epub", "*.docx", "*.pptx", "*.xlsx"}, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
         while (it.hasNext() && all.size() < 2000) {
             const QFileInfo i = it.nextFileInfo();
             const QJsonObject s = seen[i.filePath()].toObject();

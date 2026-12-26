@@ -367,9 +367,7 @@ def reader():
     tap(100, 180, 4)
     picture("reader")
     pid = wait(lambda: running("pages").split(), "the program that reads it")[-1]
-    # Into its own view of the system, as root: what is there at all?
-    seen = ssh(f"nsenter -t {pid} -m -n sh -c 'ls -d /home /run /etc/passwd /sys 2>/dev/null; ls /sys/class/net /proc/net/dev; grep -c : /proc/net/dev; id'; grep -E 'CapEff|NoNewPrivs' /proc/{pid}/status", root=True)
-    assert not any(w in seen for w in ("/home", "/run", "/etc/passwd", "wlan", "eth")) and "NoNewPrivs:\t1" in seen and "CapEff:\t0000000000000000" in seen, seen
+    confined(pid)
     times = ssh("""cat > /tmp/pace.py <<'P'
 import subprocess, sys, time
 f = open("/home/tablet/Documents/Garden.pdf", "rb")
@@ -390,6 +388,57 @@ python3 /tmp/pace.py""")
     print("own memory", [int(line.split()[1]) // 1024 for line in ssh(f"cat /proc/{app}/smaps_rollup /proc/{pid}/smaps_rollup | grep Private_Dirty").splitlines()], "MB", end="  ")
     ssh(f"kill {app}")
     wait(lambda: not running("pages"), "its helper to end with it", 5)
+
+
+def confined(pid):
+    """Into a helper's own view of the system, as root: what is there at all?"""
+    seen = ssh(f"nsenter -t {pid} -m -n sh -c 'ls -d /home /run /etc/passwd /sys 2>/dev/null; ls /sys/class/net /proc/net/dev; grep -c : /proc/net/dev; id'; grep -E 'CapEff|NoNewPrivs' /proc/{pid}/status", root=True)
+    assert not any(w in seen for w in ("/home", "/run", "/etc/passwd", "wlan", "eth")) and "NoNewPrivs:\t1" in seen and "CapEff:\t0000000000000000" in seen, seen
+
+
+def pictures():
+    """WebP and a drawing, decoded by the helper in its sandbox."""
+    with tempfile.TemporaryDirectory(dir=TOP / ".work") as folder:
+        make = f"ffmpeg -v error -f lavfi -i color=lime:s=1600x1200 -frames:v 1 /work/{Path(folder).name}/new.webp"
+        subprocess.run(["bash", "-c", f". tools/env.sh; in_devroot sh -c '{make}'"], cwd=TOP, check=True)
+        (Path(folder) / "drawing.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='#ff0000'/></svg>")
+        subprocess.run(["bash", "-c", f"tar -C {folder} -c . | tools/vm ssh 'mkdir -p Pictures; tar -C Pictures -x; touch -d 2020-01-01 Pictures/drawing.svg'"], cwd=TOP, check=True)
+    swipe(512, 766, 512, 300)
+    tap(*icon(9), 3)
+    def color(x, y):
+        w, _, pixels = vm.shot()
+        px, py = panel(x, y)
+        at = (int(py) * w + int(px)) * 3
+        return tuple(pixels[at:at + 3])
+    near = lambda a, b: all(abs(x - y) < 16 for x, y in zip(a, b))
+    wait(lambda: near(color(111, 183), (0, 255, 0)) and near(color(311, 183), (255, 0, 0)), "both pictures", 30)
+    picture("pictures")
+    confined(running("pictures").split()[-1])
+    ssh(f"kill {running('elios-viewer').strip()}")
+    wait(lambda: not running("pictures"), "its helper to end with it", 5)
+
+
+def note_to_word():
+    """A note becomes a Word file, and Reader shows it."""
+    ssh("mkdir -p Documents/Notes; printf 'My Garden\\n# Soil\\nBeans want **warm** soil.\\n- a spade\\n1. Dig\\n' > Documents/Notes/a.txt")
+    swipe(512, 766, 512, 300)
+    tap(*icon(8), 4)
+    settled("the note")
+    tap(874, 58, 1.5)
+    settled("the question")
+    picture("note-to-word")
+    tap(404, 422, 1.5)
+    wait(lambda: ssh("ls Downloads").strip() == "My Garden.docx", "the file")
+    settled("the answer")
+    tap(512, 338)
+    wait(lambda: running("pages"), "Reader", 30)
+    time.sleep(3)
+    settled("the page")
+    picture("word")
+    w, _, pixels = vm.shot()
+    ink = sum(pixels[(int(py) * w + int(px)) * 3 + 1] > 120 for x in range(200, 820, 2) for y in range(100, 400, 2) for px, py in [panel(x, y)])
+    assert ink > 200, f"an empty page? {ink}"
+    ssh(f"kill {running('elios-reader').strip()} {running('elios-notes').strip()}")
 
 
 def clock_rings():
@@ -840,7 +889,7 @@ def switch_off_by_touch():
 PARTS = {
     "part1": (services, installed, rights, memory, meters, join_wifi, report, shell_and_compositor_recover, lock_screen_without_a_pin, lock_with_pin, switch_off_by_touch),
     "part2": (clock_rings, browser, get_an_app),
-    "part3": (music, videos, archives, reader, headphones),
+    "part3": (music, videos, archives, reader, pictures, note_to_word, headphones),
     "part4": (sound_limits, app_limits, bluetooth_keyboard, console_when_the_session_cannot_start),
     "part5": (update, update_that_fails),
 }

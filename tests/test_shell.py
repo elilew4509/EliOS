@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The shell and apps, used by touch on a pretend iPad. Positions are for landscape, 1024 x 768."""
-import glob, io, json
+import concurrent.futures, glob, io, json
 import os
 import re, shutil, signal, struct, subprocess, tarfile, time, zipfile
 from harness import pixel, run_all
@@ -821,21 +821,32 @@ def test_word_and_powerpoint():
         assert h.end() == 0
         h = o.Helper(f"{d}/b.pptx"); assert [e["title"] for e in h.info["outline"]] == ["1  First & last", "2"], h.info
         assert list(h.find("say hello")) == [0] and list(h.find("no title")) == [1] and h.find("Deeper")[0][0][0] > h.find("One")[0][0][0]; assert h.end() == 0
+        table = o.sheet_parts([("Beds &amp; costs", [["Bed", "Paid", "On", "Share", "At", "Hours"], ["Beans", (1234.5, 0), (46382, 1), (0.125, 2), (46382.75, 3), (1.5, 4)], ["Peas", (-3, 0), None, True, "<c r='E3' t='inlineStr'><is><t>inside</t></is></c>", 0.1 + 0.2]], ""),
+                               ("Secret", [["not to be seen"]], 'state="hidden"'), ("Wide", [[f"{c} " + "wide " * 3 for c in "ABCDEF"], ["row"] + list(range(101, 106))], ""), ("Long", [[f"line {n}"] for n in range(2100)], "")],
+                              ("&quot;$&quot;#,##0.00", "d/m/yyyy", "0.0%", "h:mm", "[h]:mm")); o.save(f"{d}/c.xlsx", table)
+        h = o.Helper(f"{d}/c.xlsx"); assert [e["title"] for e in h.info["outline"]] == ["Beds & costs", "Wide", "Long"], h.info
+        for text in ("$1,234.50", "−$3.00", "26 Dec 2026", "12.5%", "18:00", "36:00", "TRUE", "inside", "A–D", "E–F", "And 100 more rows."): assert h.find(text), text
+        assert not h.find("not to be seen") and h.find("0.3") and not h.find("0.30") and len(sum(h.find("A wide").values(), [])) == 2, "the first column again"
+        assert h.find("−$3.00")[0][0][0] > h.find("Paid")[0][0][0], "numbers stand at the right"; assert h.end() == 0
         dice = random.Random(11); answers = {}
-        for n in range(240):
-            parts = dict((word, slides)[n % 2]); name = dice.choice([k for k in parts if k.endswith((".xml", ".rels"))]); data = bytearray(parts[name].encode() if isinstance(parts[name], str) else parts[name])
+        for n in range(360):
+            parts = dict((word, slides, table)[n % 3]); name = dice.choice([k for k in parts if k.endswith((".xml", ".rels"))]); data = bytearray(parts[name].encode() if isinstance(parts[name], str) else parts[name])
             for _ in range(dice.choice((1, 3, 12))):
                 at = dice.randrange(len(data) + 1); kind = dice.randrange(4)
                 if kind == 0: data[at:at + dice.randrange(1, 60)] = b""
                 elif kind == 1: data[at:at] = data[dice.randrange(len(data) + 1):][:dice.randrange(1, 200)]
                 elif kind == 2: data[at:at + 1] = dice.randbytes(1)
                 else: data[at:at] = dice.choice((b'"-1"', b"99999999999", b"&lt;", b"<w:p>" * 300, b"%9"))
-            parts[name] = bytes(data); o.save(f"{d}/bad", parts)
-            h = o.Helper(f"{d}/bad"); answers[h.first.split(" ")[0]] = answers.get(h.first.split(" ")[0], 0) + 1
+            parts[name] = bytes(data); o.save(f"{d}/bad{n}", parts)
+        def look(n):
+            h = o.Helper(f"{d}/bad{n}")
             if h.info:
                 for page in range(min(3, len(h.info["shapes"]))): assert h.draw(page), (n, page)
                 h.ask("links 0"); assert h.line().startswith("links"); h.find("a")
             assert h.end() == 0, f"file {n} ended the helper"
+            return h.first.split(" ")[0]
+        with concurrent.futures.ThreadPoolExecutor(4) as four:
+            for answer in four.map(look, range(360)): answers[answer] = answers.get(answer, 0) + 1
         assert set(answers) <= {"info", "broken"} and answers["info"] > 40, answers
     with ShellSession() as s:
         docs = f"{s.home}/Documents"; o.save(f"{docs}/Garden.docx", word); o.save(f"{docs}/Talk.pptx", slides)

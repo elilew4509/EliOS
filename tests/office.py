@@ -47,6 +47,27 @@ def slide_parts(slides):
     return out
 
 
+def sheet_parts(sheets, formats=()):
+    """sheets: (name, [[cell]], more); a cell is a text, a number, (number, format's place in formats), True, None or XML of its own"""
+    S = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+    words = []
+    def cell(c, at):
+        if c is None: return ""
+        if isinstance(c, bool): return f'<c r="{at}" t="b"><v>{int(c)}</v></c>'
+        if isinstance(c, tuple): return f'<c r="{at}" s="{c[1] + 1}"><f>1+1</f><v>{c[0]}</v></c>'
+        if isinstance(c, str) and c.startswith("<"): return c
+        if isinstance(c, str): words.append(c); return f'<c r="{at}" t="s"><v>{len(words) - 1}</v></c>'
+        return f'<c r="{at}"><v>{c}</v></c>'
+    out = {"[Content_Types].xml": "<Types/>", "_rels/.rels": relations(("officeDocument", "xl/workbook.xml")),
+           "xl/workbook.xml": f"<workbook {S}><sheets>" + "".join(f'<sheet name="{name}" sheetId="{n + 1}" r:id="r{n + 1}" {more}/>' for n, (name, _, more) in enumerate(sheets)) + "</sheets></workbook>",
+           "xl/_rels/workbook.xml.rels": relations(*[("worksheet", f"worksheets/s{n}.xml") for n in range(len(sheets))], ("sharedStrings", "sharedStrings.xml"), ("styles", "styles.xml")),
+           "xl/styles.xml": f"<styleSheet {S}><numFmts>" + "".join(f'<numFmt numFmtId="{200 + n}" formatCode="{f}"/>' for n, f in enumerate(formats)) + '</numFmts><cellXfs><xf numFmtId="0"/>' + "".join(f'<xf numFmtId="{200 + n}"/>' for n in range(len(formats))) + "</cellXfs></styleSheet>"}
+    for n, (_, rows, _) in enumerate(sheets):
+        out[f"xl/worksheets/s{n}.xml"] = f"<worksheet {S}><sheetData>" + "".join(f'<row r="{r + 1}">' + "".join(cell(c, f"{chr(65 + i)}{r + 1}") for i, c in enumerate(row)) + "</row>" for r, row in enumerate(rows)) + "</sheetData></worksheet>"
+    out["xl/sharedStrings.xml"] = f"<sst {S}>" + "".join(f"<si><r><t>{w}</t></r></si>" for w in words) + "</sst>"
+    return out
+
+
 def save(path, parts):
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in parts.items(): z.writestr(name, data)
