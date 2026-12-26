@@ -72,6 +72,7 @@ one open file at a time (`shell/src/helper.h`). It speaks MPRIS on the session b
 there (control center, lock screen, buttons on headphones), pauses it for alarms, and does not sleep while it plays.
 
 Files copies and packs with `cp` and `bsdtar`, and unpacks in a sandbox (`shell/src/filework.cpp`); what isn't finished is called `.elios-part`.
+"Over Wi-Fi" (`shell/src/exchange.cpp`) starts a small web server, `/usr/libexec/elios/exchange`, in a sandbox with the network, the offered files to read, and an empty folder for what arrives; Files moves that to Downloads.
 
 Reader shows the PDFs, EPUBs, Word and PowerPoint files in `~/Documents` and `~/Downloads` and remembers the page in `~/.local/share/elios/reader.json`. The files
 themselves are read by `/usr/libexec/elios/pages` in a sandbox without network and files; it is handed the open document and
