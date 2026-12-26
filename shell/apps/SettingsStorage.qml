@@ -45,6 +45,34 @@ Column {
             onClicked: if (root.ask("trash")) Storage.emptyTrash()
         }
     }
+    // The user's own things as one file, for a computer or a new installation.
+    property var backups: FileWork.backups()
+    property string told: ""
+    property bool failed: false
+    Connections {
+        target: FileWork
+        function onFinished(error, path) { root.failed = error !== ""; root.told = error || (path ? qsTr("Saved in Downloads. Copy it to a computer, too: from Files, over Wi-Fi.") : ""); root.backups = FileWork.backups(); Storage.refresh(); }
+        function onIsBack(what) {
+            const parts = [what.error || (!what.files ? qsTr("Your things are back. No file was missing.") : what.files === 1 ? qsTr("Your things are back. One file came.") : qsTr("Your things are back. %1 files came.").arg(what.files))];
+            if (what.beside && what.beside.length) parts.push(qsTr("There already with other contents, so these lie beside: %1").arg(what.beside.slice(0, 8).join(", ") + (what.beside.length > 8 ? "..." : "")));
+            root.failed = Boolean(what.error); root.told = parts.join("\n"); Storage.refresh();
+        }
+    }
+    Label { topPadding: 12; leftPadding: 6; color: Theme.muted; text: qsTr("Backup") }
+    Row2 {
+        title: FileWork.busy ? FileWork.text + (FileWork.progress >= 0 ? " " + Math.round(FileWork.progress * 100) + "%" : "...") : qsTr("Back up my things"); glyph: "archive"
+        detail: qsTr("Documents, notes, calendar, pictures and settings, in one file. Not encrypted. Without music, videos, passwords and logins.")
+        PushButton { text: FileWork.busy ? qsTr("Cancel") : qsTr("Back up"); onClicked: { root.told = ""; if (FileWork.busy) FileWork.cancel(); else FileWork.backUp(); } }
+    }
+    Repeater {
+        model: root.backups.slice(0, 3)
+        Row2 {
+            required property string modelData
+            title: modelData.split("/").pop(); glyph: "undo"; detail: qsTr("Replaces nothing that is here")
+            PushButton { text: qsTr("Put back"); enabled: !FileWork.busy; onClicked: { root.told = ""; FileWork.putBack(parent.parent.modelData); } }
+        }
+    }
+    Label { width: parent.width; visible: text; padding: 6; wrapMode: Text.Wrap; color: root.failed ? Theme.danger : Theme.accent; text: root.told }
     Label { visible: Storage.apps.length > 0; topPadding: 12; leftPadding: 6; color: Theme.muted; text: qsTr("What apps from elsewhere keep") }
     Repeater {
         model: Storage.apps

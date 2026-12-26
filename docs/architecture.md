@@ -73,6 +73,8 @@ there (control center, lock screen, buttons on headphones), pauses it for alarms
 
 Files copies and packs with `cp` and `bsdtar`, and unpacks in a sandbox (`shell/src/filework.cpp`); what isn't finished is called `.elios-part`.
 "Over Wi-Fi" (`shell/src/exchange.cpp`) starts a small web server, `/usr/libexec/elios/exchange`, in a sandbox with the network, the offered files to read, and an empty folder for what arrives; Files moves that to Downloads.
+"Back up" in Settings (`shell/src/backup.cpp`) packs `~/Documents`, `~/Pictures` and a folder `EliOS` with JSON files of the settings and the like into one zip file.
+"Put back" unpacks it in the same sandbox as any archive. The user's files are moved to their places, never over others; what is in the folder `EliOS` is read, checked and written anew.
 
 Reader shows the PDFs, EPUBs, Word and PowerPoint files in `~/Documents` and `~/Downloads` and remembers the page in `~/.local/share/elios/reader.json`. The files
 themselves are read by `/usr/libexec/elios/pages` in a sandbox without network and files; it is handed the open document and

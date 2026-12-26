@@ -2,12 +2,14 @@
 #include "../shell/src/alarms.h"
 #include "../shell/src/applications.h"
 #include "../shell/src/audio.h"
+#include "../shell/src/backup.h"
 #include "../shell/src/catalogue.h"
 #include "../shell/src/headphones.h"
 #include "../shell/src/keyboard.h"
 #include <xkbcommon/xkbcommon.h>
 #include "../shell/src/config.h"
 #include "../shell/src/device.h"
+#include "../shell/src/feeds.h"
 #include "../shell/src/filework.h"
 #include "../shell/src/finder.h"
 #include "../shell/src/meters.h"
@@ -18,6 +20,7 @@
 #include "../shell/src/wifi.h"
 #include "../shell/src/words.h"
 #include <QElapsedTimer>
+#include <QStandardPaths>
 #include <QLocalServer>
 #include <QGuiApplication>
 #include <QPainter>
@@ -442,6 +445,40 @@ int main(int argc, char **argv)
     int steps = 0;
     while (pad.canUndo()) { pad.undo(); steps++; }
     CHECK(steps > 20 && steps < 200);
+    { // A backup of the user's things, put back beside what is there
+        QTemporaryDir from, to;
+        const auto put = [](const QString &path, const QByteArray &text) { QDir().mkpath(QFileInfo(path).path()); QFile f(path); return f.open(QIODevice::WriteOnly) && f.write(text) == text.size(); };
+        const auto got = [](const QString &path) { QFile f(path); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("-"); };
+        const QString f = from.path(), t = to.path(), own = QDir::homePath() + "/.local/share/elios/";
+        CHECK(Backup::takeIn(f, t)["error"].toString().contains("no backup"));
+        Config::shared()->set("bookSize", 120);
+        put(own + "words", "alpha 5\n"); put(own + "reader.json", R"({"/a.pdf":{"page":3}})");
+        CHECK(Backup::collect(f) && got(f + "/EliOS/settings.json").contains("bookSize") && got(f + "/EliOS/words") == "alpha 5\n");
+        put(f + "/EliOS/settings.json", R"({"bookSize":140,"volume":"loud","dock":"foot","homeHidden":["a","b"],"developer":true,"fileApps":["evil"],"nonsense":1,"clock24h":false,"wallpaper":{"a":1}})");
+        put(f + "/EliOS/words", "alpha 9\nbeta 3\nno number\n x 3\ngamma -1\na b 3\n"); put(f + "/EliOS/reader.json", R"({"/a.pdf":{"page":9},"/b.pdf":{"page":4},"/c.pdf":7})");
+        const QString mark = QString(40, 'a') + ".json"; put(f + "/EliOS/marks/" + mark, R"({"marks":[]})"); put(f + "/EliOS/marks/evil.json", "{}"); put(f + "/EliOS/marks/" + QString(40, 'b') + ".json", "no");
+        put(f + "/EliOS/websites.json", R"([{"name":"A site","address":"https://example.com/x"},{"name":"B","address":"file:///etc/passwd"},{"name":"C\nExec=sh","address":"https://example.org/"}])");
+        put(f + "/EliOS/calendars.json", R"([{"name":"School","address":"webcal://example.com/c.ics","colour":99},{"address":"file:///etc/passwd"},{"id":"../../x","address":"https://example.com/d.ics"}])");
+        put(f + "/Documents/Notes/one.txt", "one"); put(f + "/Documents/both.txt", "theirs"); put(f + "/Documents/.hidden", "h"); put(f + "/Pictures/same.png", "same"); put(f + "/Elsewhere/x", "x");
+        QFile::link("/etc/passwd", f + "/Documents/link"); put(t + "/Documents/both.txt", "my own"); put(t + "/Pictures/same.png", "same");
+        const QVariantMap r = Backup::takeIn(f, t);
+        CHECK(r["error"].toString().isEmpty() && r["files"].toInt() == 3 && r["beside"].toStringList() == QStringList{"both (2).txt"});
+        CHECK(got(t + "/Documents/Notes/one.txt") == "one" && got(t + "/Documents/both.txt") == "my own" && got(t + "/Documents/both (2).txt") == "theirs" && got(t + "/Documents/.hidden") == "h");
+        CHECK(!QFileInfo::exists(t + "/Elsewhere") && !QFileInfo(t + "/Documents/link").isSymLink() && QDir(t + "/Pictures").entryList(QDir::Files).size() == 1);
+        const auto now = [](const char *key) { return Config::shared()->value(key); };
+        CHECK(now("bookSize") == 120 && now("volume") == 0.75 && now("dock").toStringList().size() == 3 && now("homeHidden").toStringList() == (QStringList{"a", "b"}) && now("clock24h") == false);
+        CHECK(now("developer") == false && now("fileApps").toStringList().isEmpty() && !now("nonsense").isValid() && now("wallpaper") == "scan");
+        CHECK(got(own + "words") == "alpha 5\nbeta 3\n" && got(own + "reader.json") == R"({"/a.pdf":{"page":3},"/b.pdf":{"page":4}})");
+        CHECK(QDir(own + "marks").entryList(QDir::Files) == QStringList{mark});
+        const auto sites = Applications::sites();
+        CHECK(sites.size() == 2 && sites[0] == std::pair(QString("A site"), QString("https://example.com/x")) && sites[1].first == "C Exec=sh");
+        const auto feeds = Feed::all();
+        CHECK(feeds.size() == 2 && feeds[0].address == "https://example.com/c.ics" && feeds[0].colour == 5 && feeds[0].name == "School" && !feeds[1].id.contains('.'));
+        put(f + "/Pictures/same.png", "same"); Backup::takeIn(f, t); CHECK(Applications::sites().size() == 2 && Feed::all().size() == 2 && QDir(t + "/Pictures").entryList(QDir::Files).size() == 1); // twice
+        for (const char *key : {"bookSize", "homeHidden", "clock24h"}) Config::shared()->reset(key);
+        Feed::write({}); QFile::remove(own + "words"); QFile::remove(own + "reader.json"); QDir(own + "marks").removeRecursively();
+        for (const char *name : {"web-example-com", "web-example-org"}) QFile::remove(QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation) + '/' + name + ".desktop");
+    }
     { // Study cards
         const QJSValue m = js.importModule(QFileInfo(QString::fromLocal8Bit(argv[1])).path() + "/cards.mjs");
         CHECK(!m.isError());

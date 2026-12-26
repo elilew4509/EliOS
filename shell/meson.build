@@ -33,7 +33,7 @@ apps_module = qt.qml_module('EliOS.Apps', version: '1.0',
     'apps/SettingsGestures.qml', 'apps/SettingsKeyboard.qml', 'apps/SettingsLock.qml', 'apps/SettingsSound.qml', 'apps/SettingsStorage.qml', 'apps/SettingsTime.qml', 'apps/SettingsWifi.qml', 'apps/Sketch.qml', 'apps/Store.qml', 'apps/TouchTest.qml', 'apps/Viewer.qml'),
   dependencies: qt_deps)
 
-backend_sources = [virtual_keyboard, idle_inhibit, files('web/awake.cpp', 'src/alarms.cpp', 'src/applications.cpp', 'src/audio.cpp', 'src/bluetooth.cpp', 'src/calendar.cpp', 'src/catalogue.cpp', 'src/chime.cpp', 'src/compositor.cpp',
+backend_sources = [virtual_keyboard, idle_inhibit, files('web/awake.cpp', 'src/alarms.cpp', 'src/applications.cpp', 'src/audio.cpp', 'src/backup.cpp', 'src/bluetooth.cpp', 'src/calendar.cpp', 'src/catalogue.cpp', 'src/chime.cpp', 'src/compositor.cpp',
   'src/config.cpp', 'src/device.cpp', 'src/exchange.cpp', 'src/feeds.cpp', 'src/filework.cpp', 'src/finder.cpp', 'src/document.cpp', 'src/files.cpp', 'src/headphones.cpp', 'src/helperstart.cpp', 'media/remote.cpp', 'src/images.cpp', 'src/keyboard.cpp', 'src/marks.cpp', 'src/meters.cpp',
   'src/notes.cpp', 'src/notifications.cpp', 'src/nowplaying.cpp', 'src/websound.cpp', 'src/paper.cpp', 'src/pictures.cpp', 'src/pin.cpp', 'src/player.cpp', 'src/pond.cpp', 'src/report.cpp', 'src/screenshot.cpp', 'src/arrivals.cpp', 'src/sketchpad.cpp', 'src/storage.cpp', 'src/textfile.cpp', 'src/wifi.cpp', 'src/words.cpp')]
 backend_moc = qt.compile_moc(headers: files('src/alarms.h', 'src/applications.h', 'src/audio.h', 'src/bluetooth.h', 'src/calendar.h', 'src/catalogue.h', 'src/compositor.h',

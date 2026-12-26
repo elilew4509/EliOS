@@ -415,7 +415,25 @@ static QString siteFile(const QString &id)
     return QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation) + '/' + id + ".desktop";
 }
 
+QList<std::pair<QString, QString>> Applications::sites()
+{
+    QList<std::pair<QString, QString>> out;
+    const QDir mine(QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation));
+    for (const QString &name : mine.entryList({"web-*.desktop"}, QDir::Files))
+        if (const auto e = readEntry(mine.filePath(name)); e["X-EliOS-Site"] == "true")
+            out << std::pair(e["Name"], parseExec(e["Exec"]).value(4));
+    return out;
+}
+
 QString Applications::addSite(const QString &name, const QString &text)
+{
+    const QString id = keepSite(name, text);
+    if (!id.isEmpty())
+        scan();
+    return id;
+}
+
+QString Applications::keepSite(const QString &name, const QString &text)
 {
     const QString typed = text.trimmed();
     const QUrl address(typed.contains("://") ? typed : "https://" + typed, QUrl::StrictMode);
@@ -425,13 +443,12 @@ QString Applications::addSite(const QString &name, const QString &text)
     for (const QChar c : address.host(QUrl::FullyEncoded))
         base += c.isLetterOrNumber() ? c.toLower() : QChar('-');
     QString id = base;
-    for (int n = 2; QFile::exists(siteFile(id)) || find(id).contains("id"); n++)
+    for (int n = 2; QFile::exists(siteFile(id)); n++) // the system's have no dot in their name, so no second "-"
         id = base + '-' + QString::number(n);
     QDir().mkpath(QFileInfo(siteFile(id)).path());
     QSaveFile f(siteFile(id));
     if (!f.open(QIODevice::WriteOnly) || f.write(siteEntry(id, name, address).toUtf8()) < 0 || !f.commit())
         return {};
-    scan();
     return id;
 }
 

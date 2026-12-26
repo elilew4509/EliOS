@@ -966,6 +966,7 @@ BlueZ and the headphones both open that channel; when both do so at the same mom
 
 - The shell now watches the channel (`MediaControl1`) and asks for it after 4 s, twice at most.
 - **No sound goes to the headphones until the channel is there or was asked for in vain** (12 s). If it came while music plays, they could announce their own full volume and be loud for a moment.
+- After it: 8 of 8, each time also with the channel closed on purpose; the shell brought it back.
 - In the test both ends share one Bluetooth service, so real headphones may never have done this.
 
 ### D110. Study cards from a note
@@ -980,3 +981,12 @@ The button was only in Files, so sending a photo or the essay just made meant fi
 
 - One dialog for all (`shell/apps/OverWifi.qml`), with the same server, code and sandbox as before (D104). It ends with the page.
 - Reader's bar is full, so there it isn't in the bar.
+
+### D112. A backup of one's own things
+There was none, and installing EliOS anew loses every note. Settings, Storage: "Back up" writes `EliOS backup 2026-12-26.zip` into Downloads; "Put back" takes one from there.
+
+- **An ordinary zip:** `Documents` (with the notes and the calendar) and `Pictures` as they are, so any computer can read it without EliOS. The folder `EliOS` in it holds the settings, places in books, writing on PDFs, learned words, followed calendars and websites.
+- **Not in it:** logins of websites, passwords of Wi-Fis, the PIN; music and videos (large, and they came from a computer).
+- **Putting back replaces nothing.** A file with other contents goes beside with a number; a setting counts only where the user has changed nothing yet. Doing it twice changes nothing more.
+- **A backup can come from anywhere,** so it is unpacked in the sandbox, links are dropped, and no file of its folder `EliOS` goes to its place as it is: every value is read, checked and written anew. The tools for developers, and apps that see all files, must be allowed again.
+- Not encrypted; the page says so. A password that is forgotten would lose what the backup is for.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "filework.h"
+#include "backup.h"
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -94,7 +95,7 @@ QString FileWork::begin(const QString &text, const QString &folder, const QStrin
     m_part = freeName(folder, ".elios-part");
     m_text = text;
     m_error.clear();
-    m_remove = m_unpacking = m_cancelled = false;
+    m_backing = m_remove = m_unpacking = m_cancelled = false;
     m_total = 0;
     m_progress = -1;
     return m_part;
@@ -177,9 +178,60 @@ void FileWork::unpack(const QString &path)
         emit finished(tr("Nothing can be written in this folder."), {});
         return;
     }
+    open(from.absoluteFilePath());
+}
+
+void FileWork::open(const QString &archive)
+{
     m_unpacking = true;
-    run("bwrap", confined({"--ro-bind", from.absoluteFilePath(), "/archive", "--bind", m_part, "/new", "--chdir", "/new"},
+    run("bwrap", confined({"--ro-bind", archive, "/archive", "--bind", m_part, "/new", "--chdir", "/new"},
         {"bsdtar", "-x", "--no-same-owner", "--no-same-permissions", "--no-xattrs", "--no-acls", "--no-fflags", "-f", "/archive"}));
+}
+
+void FileWork::backUp()
+{
+    if (busy())
+        return;
+    const QString home = QDir::homePath(), downloads = home + "/Downloads";
+    QDir().mkpath(downloads);
+    m_small = std::make_unique<QTemporaryDir>();
+    qint64 size = 0;
+    QStringList what{"-C", m_small->path(), "EliOS", "-C", home};
+    for (const QString &f : Backup::FOLDERS)
+        if (QFileInfo(home + '/' + f).isDir()) {
+            what << f;
+            size += sizeOf(home + '/' + f);
+        }
+    if (!m_small->isValid() || !Backup::collect(m_small->path()) || size + KEEP_FREE > QStorageInfo(downloads).bytesAvailable()) {
+        m_small.reset();
+        emit finished(tr("There is not enough room for it."), {});
+        return;
+    }
+    begin(tr("Backing up"), downloads, Backup::name(), false);
+    m_total = size;
+    // Links are left out when it is put back, so they need not be in it; what is behind them would be in it twice.
+    run("bsdtar", QStringList{"-c", "--format", "zip", "--exclude", ".elios-*", "-f", m_part} + what);
+}
+
+void FileWork::putBack(const QString &path)
+{
+    if (busy())
+        return;
+    begin(tr("Putting back"), QDir::homePath(), "EliOS backup", true);
+    if (!QDir().mkdir(m_part)) {
+        emit finished(tr("Nothing can be written in this folder."), {});
+        return;
+    }
+    m_backing = true;
+    open(QFileInfo(path).absoluteFilePath());
+}
+
+QStringList FileWork::backups()
+{
+    QStringList out;
+    for (const QFileInfo &i : QDir(QDir::homePath() + "/Downloads").entryInfoList({"EliOS backup*.zip"}, QDir::Files | QDir::Readable, QDir::Time))
+        out << i.filePath();
+    return out;
 }
 
 void FileWork::pack(const QStringList &paths)
@@ -229,6 +281,16 @@ void FileWork::end(bool good)
     m_timer.stop();
     m_process->deleteLater();
     m_process = nullptr;
+    m_small.reset();
+    if (good && m_backing) {
+        cutLinks(m_part);
+        const QVariantMap what = Backup::takeIn(m_part, QDir::homePath());
+        removeAll(m_part);
+        m_part.clear();
+        emit changed();
+        emit isBack(what);
+        return;
+    }
     if (good && m_unpacking) {
         cutLinks(m_part);
         // A folder that holds nothing but a folder of the same name is one too many.

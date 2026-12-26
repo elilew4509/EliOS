@@ -1197,6 +1197,26 @@ def test_storage():
         assert os.path.getsize(keep) == 3 << 20 and not gone(f"{share}/elios/apps/org.old.Game/save")
 
 
+def test_backup():
+    """Everything of one's own into a file, all of it lost, and back."""
+    import zipfile
+    def down(): s.swipe(650, 600, 650, 250, seconds=0.4); s.pump(1.0)
+    with ShellSession(config="bookSize=140\nclock24h=false\n") as s:
+        share, docs, made = f"{s.home}/.local/share", f"{s.home}/Documents", lambda: sorted(n for n in os.listdir(f"{s.home}/Downloads") if n.endswith(".zip")) if os.path.isdir(f"{s.home}/Downloads") else []
+        own = {f"{docs}/Notes/ä note.txt": "A note\n", f"{docs}/plan.txt": "old\n", f"{docs}/Calendar.ics": "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"}
+        for path, text in own.items(): write(path, text)
+        write(f"{share}/elios/reader.json", '{"/x.pdf":{"page":3}}'); write(f"{share}/elios/apps/web/cookies", "secret"); os.symlink("/etc/passwd", f"{docs}/link")
+        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 11 * 52 + 25); s.pump(1.2); down()
+        s.tap(945, 598); s.wait(lambda: made(), "the backup"); s.pump(0.6); names = zipfile.ZipFile(f"{s.home}/Downloads/{made()[0]}").namelist()
+        assert "Documents/Notes/ä note.txt" in names and "EliOS/settings.json" in names and not any("cookies" in n or "apps" in n for n in names), names
+        for path in own: os.remove(path)
+        os.remove(f"{share}/elios/reader.json"); write(f"{docs}/plan.txt", "new\n")
+        down(); s.shot("test-backup"); s.tap(945, 566); s.wait(lambda: os.path.exists(f"{docs}/plan (2).txt"), "the files to come back"); s.pump(0.8); down(); s.shot("test-backup-back")
+        assert s.read(f"{docs}/plan.txt") == "new\n" and s.read(f"{docs}/plan (2).txt") == "old\n" and all(open(p, "rb").read() == t.encode() for p, t in own.items() if "plan" not in p)
+        assert '"page":3' in s.read(f"{share}/elios/reader.json") and setting(s, "bookSize") == "140" and not [n for n in os.listdir(s.home) if n.startswith(".elios-")]
+        assert os.path.realpath(f"{docs}/link") == "/etc/passwd" and not qml(s), qml(s)
+
+
 def test_developer():
     """Measure, feel fingers, save a report."""
     import glob

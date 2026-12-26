@@ -19,6 +19,8 @@ public:
     // A website as an app of its own. Returns its id, or "" if the address is none of the web's.
     Q_INVOKABLE QString addSite(const QString &name, const QString &address);
     Q_INVOKABLE bool removeSite(const QString &id); // only what addSite() made
+    static QString keepSite(const QString &name, const QString &address); // the same, before anybody looks at the list
+    static QList<std::pair<QString, QString>> sites(); // name and address of those
     static QString siteEntry(const QString &id, const QString &name, const QUrl &address);
     Q_INVOKABLE bool launch(const QString &id, const QString &file = {});
     // Opens an address of the web with an app that takes one, and brings that app to the front if it is there already.

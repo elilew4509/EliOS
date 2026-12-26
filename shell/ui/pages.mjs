@@ -12,7 +12,7 @@ export const settings = [
     { id: "lock", name: "Screen lock", glyph: "lock", words: "pin password code security" },
     { id: "apps", name: "Apps", glyph: "grid", words: "permissions network files notifications sandbox remove" },
     { id: "battery", name: "Battery", glyph: "power", words: "charge power percent" },
-    { id: "storage", name: "Storage", glyph: "folder", words: "space trash disk memory full" },
+    { id: "storage", name: "Storage", glyph: "folder", words: "space trash disk memory full backup back up restore" },
     { id: "about", name: "About", glyph: "info", words: "version system update kernel" },
     { id: "developer", name: "Developer", glyph: "terminal", words: "report measure ssh debug", hidden: true } // through About
 ];

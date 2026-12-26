@@ -56,6 +56,7 @@ What only the iPad can answer, most important first:
 **First save a report**: Settings, About, Developer, or `tools/report` on the computer. Again after anything that goes wrong.
 
 - [ ] **Numbers.** `tools/bench` right after a restart, unlocked; put the table into [benchmarks.md](benchmarks.md).
+- [ ] **Backup** before any new installation: Settings, Storage, Back up; then Files, over Wi-Fi, to a computer.
 - [ ] **Files over Wi-Fi** with a phone: scan the code, take a file, send a photo.
 - [ ] **Clock.** Without Wi-Fi: is the time right after switching off for an hour? `dmesg | grep -i rtc`
 - [ ] **Speed.** Settings, About, Developer, Measure, upright and in landscape. Then with Files open and scrolling, upright and in landscape, send `stats` to the control socket
