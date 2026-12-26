@@ -57,8 +57,13 @@ def tap(x, y, pause=0.6):
     time.sleep(pause)
 
 
-def icon(n):
-    """A place on the home screen. Browser, Calculator, Calendar, Canvas, Clock, Files, Get Apps, Music, Notes, ..."""
+APPS = ["Browser", "Calculator", "Calendar", "Canvas", "Clock", "Dictionary", "Files", "Get Apps", "Music", "Notes", "Pictures", "Reader", "Settings", "Sketch",
+        "System Monitor", "Text", "Videos", "YouTube"]
+
+
+def icon(name):
+    """The place of an app on the home screen, also of one that a test has just added."""
+    n = sorted({*APPS, name}, key=str.lower).index(name)
     return 118 + n % 6 * 157.3, 278 + n // 6 * 136
 
 
@@ -162,7 +167,7 @@ def meters():
         at = [panel(x / 2, 14) for x in range(1024, 2040)]
         return sum(p[0] > 200 and p[1] < 160 for p in (pixels[(round(y) * width + round(x)) * 3:][:3] for x, y in at))
     try:
-        tap(*icon(13)); wait(lambda: running("elios-monitor"), "System Monitor")
+        tap(*icon("System Monitor")); wait(lambda: running("elios-monitor"), "System Monitor")
         wait(lambda: red() == 0, "a quiet processor", 30)
         ssh("(for i in 1 2 3 4; do timeout 12 sh -c 'while :; do :; done' & done) > /dev/null 2>&1; true")
         wait(lambda: red() > 60, "a full bar", 12)
@@ -310,7 +315,7 @@ def music():
         subprocess.run(["bash", "-c", f". tools/env.sh; in_devroot sh -c '{make}'"], cwd=TOP, check=True)
         subprocess.run(["bash", "-c", f"tar -C {folder} -c . | tools/vm ssh 'tar -C Music -x'"], cwd=TOP, check=True)
     swipe(512, 766, 512, 300)
-    tap(*icon(7))
+    tap(*icon("Music"))
     pid = wait(lambda: running("elios-music"), "Music", 30).strip()
     def lit(x0, y0, x1, y1):  # is there something bright in this place?
         w, _, pixels = vm.shot()
@@ -355,7 +360,7 @@ def videos():
         w, _, p = vm.shot(); x, y = panel(x, y); at = (int(y) * w + int(x)) * 3
         return [name for name, on in (("red", (1, 0, 0)), ("lime", (0, 1, 0)), ("blue", (0, 0, 1))) if all((v > 180) == bool(o) for v, o in zip(p[at:at + 3], on))]
     swipe(512, 766, 512, 300)
-    tap(*icon(15))
+    tap(*icon("Videos"))
     pid = wait(lambda: running("elios-video"), "Videos", 30).split()[0]
     def lit(x0, y0, x1, y1):
         w, _, pixels = vm.shot()
@@ -372,7 +377,7 @@ def videos():
     before = ticks(); time.sleep(8); used = (ticks() - before) / 8; print(f"{used:.0f}% CPU", end="  "); picture("video-later")
     assert used > 5, "the film stands still"
     # Beside another app it goes on while that one is used.
-    swipe(512, 766, 512, 300); tap(*icon(8)); opened("Notes")
+    swipe(512, 766, 512, 300); tap(*icon("Notes")); opened("Notes")
     swipe(512, 766, 512, 450, hold=0.7); settled("the open apps"); picture("overview")
     tap(570, 172); settled("both"); picture("beside")
     assert color(250, 398) == ["lime"], "no film beside the notes"  # on the left, for Notes was in front
@@ -438,7 +443,7 @@ def reader():
     swipe(512, 766, 512, 300)
     fonts = ssh("fc-cache --system-only --verbose 2>&1")
     assert "skipping, existing cache is valid" in fonts and "caching, new cache" not in fonts, fonts
-    tap(*icon(10)); opened("Reader")
+    tap(*icon("Reader")); opened("Reader")
     tap(100, 180, 4)
     picture("reader")
     pid = wait(lambda: running("pages").split(), "the program that reads it")[-1]
@@ -479,7 +484,7 @@ def pictures():
         (Path(folder) / "drawing.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='#ff0000'/></svg>")
         subprocess.run(["bash", "-c", f"tar -C {folder} -c . | tools/vm ssh 'mkdir -p Pictures; tar -C Pictures -x; touch -d 2020-01-01 Pictures/drawing.svg'"], cwd=TOP, check=True)
     swipe(512, 766, 512, 300)
-    tap(*icon(9)); opened("Pictures")
+    tap(*icon("Pictures")); opened("Pictures")
     def color(x, y):
         w, _, pixels = vm.shot()
         px, py = panel(x, y)
@@ -497,7 +502,7 @@ def note_to_word():
     """A note becomes a Word file, and Reader shows it."""
     ssh("mkdir -p Documents/Notes; printf 'My Garden\\n# Soil\\nBeans want **warm** soil.\\n- a spade\\n1. Dig\\n' > Documents/Notes/a.txt")
     swipe(512, 766, 512, 300)
-    tap(*icon(8)); opened("Notes")
+    tap(*icon("Notes")); opened("Notes")
     settled("the note")
     tap(874, 58, 1.5)
     settled("the question")
@@ -523,7 +528,7 @@ def write_on_pdf():
         with open(f"{folder}/Sheet.pdf", "rb") as f:
             subprocess.run([TOP / "tools/vm", "ssh", "mkdir -p Documents; cat > Documents/Sheet.pdf"], stdin=f, check=True)
     swipe(512, 766, 512, 300)
-    tap(*icon(10)); opened("Reader")
+    tap(*icon("Reader")); opened("Reader")
     settled("the shelf")
     tap(100, 180, 3)  # the newest
     settled("the page")
@@ -549,7 +554,7 @@ def clock_rings():
     """A timer set by touch, with the app closed: the shell rings, and the bells come out of the sound card."""
     ssh("modprobe snd-aloop index=0 pcm_substreams=1", root=True)
     swipe(512, 766, 512, 300)
-    tap(*icon(4), 0)
+    tap(*icon("Clock"), 0)
     # On the screen, not only started. The middle of the top edge is the status bar; a little below is the window.
     wait(lambda: running("elios-clock"), "the clock app")
     corner = lambda: (lambda w, h, p: p[(h // 2 * w + 116) * 3:][:3])(*vm.shot())
@@ -596,7 +601,7 @@ def get_an_app():
     for wrong in ("install bash", "install 'mines; id'", "install '#'", "install", "run mines"):
         assert ssh(f"{helper} {wrong} >/dev/null 2>&1; echo $?") == "2", wrong
     swipe(512, 766, 512, 300)
-    tap(*icon(6)); opened("Get Apps")
+    tap(*icon("Get Apps")); opened("Get Apps")
     picture("store")
     tap(950, 488)  # Mines
     start_of_install = time.time()
@@ -615,7 +620,7 @@ def get_an_app():
     picture("store-installed")
     assert ssh("find / -xdev -perm -4000 -o -xdev -perm -2000 2>/dev/null", root=True) == "/usr/bin/doas"
     swipe(512, 766, 512, 300)
-    tap(*icon(7))  # Mines, after Get Apps
+    tap(*icon("Mines"))  # Mines, after Get Apps
     pid = wait(lambda: running("gnome-mines"), "the app", 30)
     time.sleep(12)
     picture("guest")
@@ -764,7 +769,7 @@ w.writeframes(array.array("h", [int(16000 * math.sin(2 * math.pi * 440 * i / 480
     swipe(512, 766, 512, 300)
     time.sleep(1)
     picture("headphones-home")
-    tap(*icon(7), 5)
+    tap(*icon("Headphone probe"), 5)
     wait(lambda: loud() >= before + 3, "the tone from a sandboxed app", 15)
     ssh("rm /usr/share/applications/tone.desktop /usr/share/tone.wav", root=True)
     # The sound server is in a sandbox too: apps can ask it to load things.
@@ -823,7 +828,7 @@ echo end"""
         "Exec=sh /usr/share/probe.sh\\n' > /usr/share/applications/probe.desktop", root=True)
     swipe(512, 766, 512, 300)
     time.sleep(1)
-    tap(*icon(7))
+    tap(*icon("Headphone probe"))
     wait(lambda: "end" in ssh(f"cat {out} 2>/dev/null").splitlines(), "the probe", 20)
     boxed = ssh(f"cat {out}")
     ssh("rm /usr/share/applications/probe.desktop /usr/share/probe.sh", root=True)
@@ -843,7 +848,7 @@ def app_limits():
             "printf '[Desktop Entry]\\nType=Application\\nName=Headphone probe\\nExec=python3 /usr/share/probe.py\\n' > /usr/share/applications/probe.desktop", root=True)
         swipe(512, 766, 512, 300)
         time.sleep(1)
-        tap(*icon(7))
+        tap(*icon("Headphone probe"))
 
     probe("import time\nfor i in range(200):\n    globals()[f'x{i}'] = b'x' * 10_000_000\n    open('/home/tablet/got', 'w').write(str(i))\n    time.sleep(0.02)\ntime.sleep(60)")
     wait(lambda: "oom_group_kill 1" in ssh(f"cat {group}/memory.events"), "the greedy app to be ended", 60)
@@ -871,7 +876,7 @@ w.writeframes(array.array("h", [int(9000 * math.sin(2 * math.pi * 440 * i / 1600
     asked = lambda what: what in ssh("cat /tmp/page.log")
     try:
         swipe(512, 766, 512, 300); time.sleep(1); start = time.time()
-        tap(*icon(7))
+        tap(*icon("Headphone page"))
         wait(lambda: asked("/ran"), "the page's script", 90); took = time.time() - start
         time.sleep(3); picture("browser")
         tap(512, 400); wait(lambda: asked("/touched"), "the touch", 20)

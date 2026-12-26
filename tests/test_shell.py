@@ -1206,7 +1206,7 @@ def test_arranging_the_home_screen():
         for x, y in ((700, 350), place(0)):
             s.send(f"touch move 1 {x} {y}"); s.pump(0.3)
         s.shot("test-carry-page"); s.send("touch up 1"); s.wait(lambda: setting(s, "homeOrder"), "the new order")
-        order = setting(s, "homeOrder").split(", "); assert order.index("elios-calendar") == 18 and len(order) == 25, order
+        order = setting(s, "homeOrder").split(", "); assert order.index("elios-calendar") == 18 and len(order) == 26, order
 
 
 def test_settings_reach_the_shell():
