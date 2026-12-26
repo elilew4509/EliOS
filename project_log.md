@@ -630,3 +630,11 @@ The listing is made until it comes out the same twice running, and `tools/packag
 - **The clash**: Orchard's kernel package brings the key `etc/apk/keys/orchardlinux-packages-*.pub`, and so did the new EliOS package of D71. apk refuses a file of two owners, so Orchard's installer
   stopped after writing the disk. `tools/test release` found it. The key belongs to nobody in the image now, as before, until the kernel's package takes it.
 - `tools/release` had by then replaced a good release with that one. The one before is now kept as `out/release.before`. The release of D70 is lost as files; it can be built again from commit dc4e7a3.
+
+### D76. The release that can be updated
+`out/release`, made on 2026-12-25 from commit 9acd548; `root.blocks.zst` begins with sha256 eadad684. New: updates over the cable (D71), the home screen to arrange and "Next" (D72).
+
+- Programs from two equal builds; the image made twice more after the correction of D75, equal in 12,235 entries; 8,476 packaged files as their packages say; image and installer checks passed.
+- `tools/test release`: everything passed, nothing skipped, with `update` and `update_that_fails` on the installed system, beside Orchard's kernel package. 213 MB of 965 in use at the home screen.
+- PC: 51 + 23 + 5 tests and the units. Sanitizer build: the new screens and the glow's sliders, nothing found.
+- Never on a real iPad.
