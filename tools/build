@@ -7,6 +7,10 @@ case "${1:-pc}" in
 pc)
     [ -f "$WORK/build-pc/build.ninja" ] ||
         in_devroot meson setup /work/build-pc /src -Db_lto=false -Doptimization=1 > /dev/null
+    # Meson remembers what was missing: here, the browser's engine before a newer tools/setup.
+    if [ -e "$DEVROOT/usr/lib/libQt6WebEngineQuick.so" ] && ! grep -q elios-web "$WORK/build-pc/build.ninja"; then
+        in_devroot meson setup --reconfigure --clearcache /work/build-pc /src > /dev/null
+    fi
     in_devroot ninja -C /work/build-pc ;;
 arm64)
     # Meson prefers the Qt tools beside the target's Qt, which are arm64 programs. Hide them, so
