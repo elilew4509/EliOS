@@ -622,3 +622,11 @@ Five machines, nothing beside them, and the tests wait for what they need instea
 A release build stopped in `tools/twice`, and `out/release` stayed as it was. One image had a spoiled `libLLVM.so`, one listing a spoiled file name, and then a compiler reported an error in a
 Qt header that is right on the disk. The last one ended the run, since only crashes were tried again. Now errors are, too, after reading everything from the disk again; the third ends it.
 The listing is made until it comes out the same twice running, and `tools/package` checks the signature it has just made.
+
+### D75. Keeping bad memory out of the way, and a clash found by the rehearsal
+- **The memory**: the PC now spoiled every one of four images. `tests/ramhold.c` found the errors in a few fixed pages (129 errors in 17 pages of 4 KB, nearly all wrong more than once; always bit 3 or 7
+  of a byte). `tools/ramhold COMMAND` searches the free memory, keeps the bad pages locked and gives back the rest while the command runs. No administrator rights are needed. It isn't complete: a check
+  with the pages held still had 8 errors in 45 s, since some places fail only now and then. A crutch until the memory is replaced; all checks stay. With it the next image was right at once.
+- **The clash**: Orchard's kernel package brings the key `etc/apk/keys/orchardlinux-packages-*.pub`, and so did the new EliOS package of D71. apk refuses a file of two owners, so Orchard's installer
+  stopped after writing the disk. `tools/test release` found it. The key belongs to nobody in the image now, as before, until the kernel's package takes it.
+- `tools/release` had by then replaced a good release with that one. The one before is now kept as `out/release.before`. The release of D70 is lost as files; it can be built again from commit dc4e7a3.

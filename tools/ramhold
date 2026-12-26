@@ -1,0 +1,19 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# tools/ramhold COMMAND...   run a command while this PC's bad memory pages are kept out of everybody's way.
+# Tests most of the free memory for SECONDS (90), keeps the pages that made mistakes, gives the rest back, runs the command.
+# A crutch for a PC with a few bad places in its memory (tools/ramtest), not a repair: what was in use during the test
+# isn't tested. So tools/twice and the checks of tools/release are as necessary as before.
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+[ $# -gt 0 ] || { sed -n '3,6s/^# \?//p' "$0"; exit 2; }
+mkdir -p "$WORK/ram"
+in_devroot gcc -O2 -static -pthread /src/tests/ramhold.c -o /work/ram/ramhold.$$
+gb=$(awk '/^MemAvailable/ { printf "%d", $2 / 1048576 - 5 }' /proc/meminfo) # 5 GB stay for everything else
+[ "$gb" -ge 1 ] || { echo "not enough free memory to test"; exit 1; }
+"$WORK/ram/ramhold.$$" $(($(nproc) - 2)) "$gb" "${SECONDS_TO_TEST:-90}" > "$WORK/ram/log.$$" & holder=$!
+trap 'kill $holder 2>/dev/null || true; rm -f "$WORK/ram/ramhold.$$" "$WORK/ram/log.$$"' EXIT
+until grep -qs ^holding "$WORK/ram/log.$$"; do kill -0 $holder 2>/dev/null || { echo "the memory test ended early"; exit 1; }; sleep 1; done
+echo "     $gb GB tested: $(head -c 400 "$WORK/ram/log.$$" | tr '\n' ';')"
+rc=0; "$@" || rc=$?
+exit $rc

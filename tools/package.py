@@ -34,6 +34,8 @@ def lay_out(staging, elios, extra, number, full):
 
     for base in filter(None, (elios, TOP / "system/overlay", extra)):
         for source in sorted(base.rglob("*")):
+            if source.name.startswith("orchardlinux-packages-"):
+                continue  # the kernel package brings this key, too, and can't be installed over ours; tools/image.py puts it there
             if source.is_symlink() or source.is_file():
                 add(source, source.relative_to(base).as_posix())
 

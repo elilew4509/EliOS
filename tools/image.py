@@ -236,6 +236,8 @@ def main():
     root.file("var/lib/elios-update/current.apk", a.package.read_bytes())
     root.file("etc/apk/repositories", root.text("etc/apk/repositories")
               + "https://github.com/OrchardLinux/packages/releases/download\n")
+    for key in sorted((TOP / "system/overlay/etc/apk/keys").glob("orchardlinux-packages-*.pub")):
+        root.file(f"etc/apk/keys/{key.name}", key.read_bytes())  # belongs to no package until the kernel's is installed
     root.file("etc/resolv.conf", "")
     # Orchard's installer adds the kernel package's name to this record; its splash is what the boot
     # loader paints before the kernel starts.

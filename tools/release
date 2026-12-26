@@ -31,5 +31,7 @@ for try in 1 2 3 4; do
     [ $try -lt 4 ] || { echo "FAIL four images, none of them right"; exit 1; }
     echo "     image $try is not right, making another"
 done
-rm -rf out/release; mv out/release.new out/release
+# The one before stays until the next: this one hasn't been rehearsed yet (tools/test release).
+[ ! -d out/release ] || { rm -rf out/release.before; mv out/release out/release.before; }
+mv out/release.new out/release
 ls -l out/release
