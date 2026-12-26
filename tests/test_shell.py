@@ -1063,7 +1063,7 @@ def test_a_file_goes_to_one_sandboxed_app():
         s.ok(f"close {s.active}"); s.pump(1.2); s.ok(f"show {s.apps[0]['id']}"); s.pump(0.6)
         s.tap(970, 118); s.pump(0.6); s.shot("test-open-with")
         assert "openWith" not in open(f"{s.home}/.config/elios/settings.conf").read()
-        s.tap(512, 326); s.wait(lambda: active_app(s) == "org.test.Reader", "the second choice"); s.pump(0.5)
+        s.tap(512, 284); s.wait(lambda: active_app(s) == "org.test.Reader", "the second choice"); s.pump(0.5)
         assert "openWith=image/vnd.djvu=org.test.Reader" in open(f"{s.home}/.config/elios/settings.conf").read().replace('"', "")
 
 
