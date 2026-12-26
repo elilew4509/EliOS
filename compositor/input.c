@@ -146,9 +146,13 @@ static void deliver_down(struct server *s, int32_t id, uint32_t t, double x, dou
 		ipc_event(s, "action", "dismiss");
 		return;
 	}
+	if (divider_down(s, id, x, y)) {
+		return;
+	}
 	if (!surface || !wlr_surface_accepts_touch(surface, s->seat)) {
 		return;
 	}
+	app_touched(s, surface);
 	struct touch *touch = calloc(1, sizeof(*touch));
 	if (!touch) {
 		return;
@@ -170,7 +174,7 @@ static struct touch *find_touch(struct server *s, int32_t id) {
 }
 
 static void deliver_motion(struct server *s, int32_t id, uint32_t t, double x, double y) {
-	struct touch *touch = find_touch(s, id);
+	struct touch *touch = divider_motion(s, id, x, y) ? NULL : find_touch(s, id);
 	if (touch) {
 		touch->tap = touch->tap && hypot(x - touch->x0, y - touch->y0) < 12;
 		wlr_seat_touch_notify_motion(s->seat, t, id, x - touch->dx, y - touch->dy);
@@ -178,7 +182,7 @@ static void deliver_motion(struct server *s, int32_t id, uint32_t t, double x, d
 }
 
 static void deliver_up(struct server *s, int32_t id, uint32_t t) {
-	struct touch *touch = find_touch(s, id);
+	struct touch *touch = divider_up(s, id) ? NULL : find_touch(s, id);
 	if (touch) {
 		wlr_seat_touch_notify_up(s->seat, t, id);
 		if (touch->tap && s->typing) {
@@ -305,6 +309,10 @@ static void on_touch_cancel(struct wl_listener *listener, void *data) {
 void input_cancel(struct server *s) {
 	gesture_cancel(&s->gesture);
 	s->swallowing = false;
+	if (s->dividing) { /* back to where it was */
+		s->dividing = false;
+		apps_arrange(s);
+	}
 	struct wlr_touch_point *point, *next;
 	wl_list_for_each_safe(point, next, &s->seat->touch_state.touch_points, link) {
 		if (point->client) {

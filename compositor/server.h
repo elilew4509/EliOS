@@ -47,7 +47,14 @@ struct server {
 
 	struct wlr_box usable; /* what bars and the keyboard leave for apps */
 	struct wl_list apps;   /* struct app.link, most recently used first */
-	struct app *active;    /* the app on screen, NULL on the home screen */
+	struct app *active;    /* the app on screen, NULL on the home screen; of two, the one with the keyboard */
+	struct app *pair[2];   /* two that share the screen: the left and the right one, or the upper and the lower. Both or none */
+	double share;          /* the first one's part of it */
+	struct wlr_scene_tree *divider; /* between them, with its ground and its handle */
+	struct wlr_scene_rect *divider_parts[2];
+	bool dividing;         /* a finger moves it */
+	int32_t dividing_touch;
+	double dividing_share;
 	uint32_t next_id;
 	struct wl_listener new_toplevel, new_popup, new_decoration;
 	struct wl_list layer_surfaces; /* struct layer.link */
@@ -137,7 +144,14 @@ void apps_init(struct server *s);
 void apps_arrange(struct server *s);
 void apps_detail(struct server *s);
 bool shows_video(struct server *s, struct wl_client *client);
-void app_show(struct server *s, struct app *app); /* NULL: the home screen */
+void app_show(struct server *s, struct app *app); /* NULL: the home screen. One of a pair brings the other along */
+bool app_beside(struct server *s, struct app *app); /* on the right of the app on screen, or of the last one used */
+struct app *app_partner(struct app *app); /* the one it shares the screen with, or NULL */
+void app_touched(struct server *s, struct wlr_surface *surface); /* the keyboard goes to the app that is touched */
+bool divider_down(struct server *s, int32_t id, double x, double y); /* true if the finger is on it */
+bool divider_motion(struct server *s, int32_t id, double x, double y);
+bool divider_up(struct server *s, int32_t id);
+void divider_colors(struct server *s, uint32_t ground, uint32_t line);
 struct app *app_by_id(struct server *s, uint32_t id);
 void app_focus(struct server *s);
 void app_picture(struct server *s); /* renew the picture of the app on screen */

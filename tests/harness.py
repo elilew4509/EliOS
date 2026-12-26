@@ -57,7 +57,7 @@ class Session:
                     line, self.buf = self.buf.split(b"\n", 1)
                     e = json.loads(line)
                     if e["event"] == "apps":
-                        self.apps, self.active = e["apps"], e["active"]
+                        self.apps, self.active, self.beside = e["apps"], e["active"], e["beside"]
                     else:
                         self.events.append((e["event"], e.get("value")))
                         self.last = e

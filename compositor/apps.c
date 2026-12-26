@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * Apps: xdg-shell windows, shown one at a time at the full usable size.
+ * Apps: xdg-shell windows, shown one at a time at the full usable size, or two beside each other.
  *
  * An app that leaves the screen is told it is suspended and gets no more frame callbacks, so a
  * well-behaved toolkit stops drawing. A small picture is kept for the overview, and its
@@ -20,6 +20,8 @@
 #define THUMBNAIL_DIVISOR 4
 #define OOM_FOREGROUND 200
 #define OOM_BACKGROUND 800
+#define GAP 14        /* between two apps; also what can be taken hold of, with a little more on both sides */
+#define GAP_REACH 9
 
 struct popup {
 	struct wlr_xdg_popup *popup;
@@ -113,8 +115,13 @@ static void take_thumbnail(struct app *app) {
 }
 
 void app_picture(struct server *s) {
-	if (s->active && s->active->mapped) {
-		take_thumbnail(s->active);
+	struct app *shown[2] = {s->active, app_partner(s->active)};
+	for (int i = 0; i < 2; i++) {
+		if (shown[i] && shown[i]->mapped) {
+			take_thumbnail(shown[i]);
+		}
+	}
+	if (s->active) {
 		ipc_apps(s);
 	}
 }
@@ -129,6 +136,8 @@ struct app *app_dialog(struct app *app) {
 	}
 	return app;
 }
+
+static void set_visible(struct app *app, bool visible);
 
 static struct app *app_root(struct app *app) {
 	while (app->toplevel->parent && app->toplevel->parent->base->data) {
@@ -153,13 +162,179 @@ void app_focus(struct server *s) {
 	}
 }
 
+/* ---- two apps at once ---- */
+
+struct app *app_partner(struct app *app) {
+	struct server *s = app ? app->server : NULL;
+	if (!s || !s->pair[0] || (app != s->pair[0] && app != s->pair[1])) {
+		return NULL;
+	}
+	return s->pair[app == s->pair[0]];
+}
+
+/* By the way the screen is held, not by what the keyboard leaves of it. */
+static bool side_by_side(struct server *s) {
+	int w = 0, h = 0;
+	if (s->output) {
+		wlr_output_effective_resolution(s->output, &w, &h);
+	}
+	return w >= h;
+}
+
+/* Where the divider begins, for this share. */
+static int divide(struct server *s, double share) {
+	return (int)round(((side_by_side(s) ? s->usable.width : s->usable.height) - GAP) * share);
+}
+
+/* What an app has of the screen. */
+static struct wlr_box room(struct app *app) {
+	struct server *s = app->server;
+	struct wlr_box box = s->usable;
+	if (!app_partner(app)) {
+		return box;
+	}
+	bool second = app == s->pair[1], across = side_by_side(s);
+	int *at = across ? &box.x : &box.y, *size = across ? &box.width : &box.height, first = divide(s, s->share);
+	*at += second ? first + GAP : 0;
+	*size = second ? *size - first - GAP : first;
+	return box;
+}
+
+static void divider_place(struct server *s) {
+	struct app *partner = app_partner(s->active);
+	bool there = partner && !s->active->fullscreen && !partner->fullscreen;
+	wlr_scene_node_set_enabled(&s->divider->node, there);
+	if (!there) {
+		s->dividing = false;
+		return;
+	}
+	bool across = side_by_side(s);
+	int at = divide(s, s->dividing ? s->dividing_share : s->share), length = across ? s->usable.height : s->usable.width;
+	int handle = length > 200 ? 64 : length / 3;
+	wlr_scene_node_set_position(&s->divider->node, s->usable.x + (across ? at : 0), s->usable.y + (across ? 0 : at));
+	wlr_scene_rect_set_size(s->divider_parts[0], across ? GAP : length, across ? length : GAP);
+	wlr_scene_rect_set_size(s->divider_parts[1], across ? 4 : handle, across ? handle : 4);
+	wlr_scene_node_set_position(&s->divider_parts[1]->node, across ? (GAP - 4) / 2 : (length - handle) / 2, across ? (length - handle) / 2 : (GAP - 4) / 2);
+	wlr_scene_node_raise_to_top(&s->divider->node);
+}
+
+static void part(struct server *s) {
+	s->pair[0] = s->pair[1] = NULL;
+	s->dividing = false;
+}
+
+void divider_colors(struct server *s, uint32_t ground, uint32_t line) {
+	uint32_t colors[2] = {ground, line};
+	for (int i = 0; i < 2; i++) {
+		uint32_t c = colors[i];
+		wlr_scene_rect_set_color(s->divider_parts[i], (float[]){(c >> 16 & 255) / 255.f, (c >> 8 & 255) / 255.f, (c & 255) / 255.f, 1});
+	}
+}
+
+static double share_at(struct server *s, double x, double y) {
+	bool across = side_by_side(s);
+	int size = (across ? s->usable.width : s->usable.height) - GAP;
+	double share = size > 0 ? ((across ? x - s->usable.x : y - s->usable.y) - GAP / 2.0) / size : 0.5;
+	return share < 0 ? 0 : share > 1 ? 1 : share;
+}
+
+bool divider_down(struct server *s, int32_t id, double x, double y) {
+	if (!s->divider->node.enabled || s->locked || s->layer_focus || s->dividing) {
+		return false;
+	}
+	struct wlr_box box = {s->divider->node.x, s->divider->node.y, s->divider_parts[0]->width, s->divider_parts[0]->height};
+	int dx = side_by_side(s) ? GAP_REACH : 0, dy = GAP_REACH - dx;
+	if (x < box.x - dx || x >= box.x + box.width + dx || y < box.y - dy || y >= box.y + box.height + dy) {
+		return false;
+	}
+	/* Unless something lies over it, such as a notification. */
+	double sx, sy;
+	struct wlr_scene_node *node = wlr_scene_node_at(&s->scene->tree.node, x, y, &sx, &sy);
+	while (node && node != &s->app_tree->node) {
+		node = node->parent ? &node->parent->node : NULL;
+	}
+	if (!node) {
+		return false;
+	}
+	s->dividing = true;
+	s->dividing_touch = id;
+	s->dividing_share = s->share;
+	return true;
+}
+
+/* Only the divider goes along with the finger: the apps would have to draw themselves anew for each step. */
+bool divider_motion(struct server *s, int32_t id, double x, double y) {
+	if (!s->dividing || id != s->dividing_touch) {
+		return false;
+	}
+	s->dividing_share = share_at(s, x, y);
+	divider_place(s);
+	return true;
+}
+
+bool divider_up(struct server *s, int32_t id) {
+	if (!s->dividing || id != s->dividing_touch) {
+		return false;
+	}
+	s->dividing = false;
+	double share = s->dividing_share;
+	if (share < 0.2 || share > 0.8) { /* pushed off the screen: the other one has it all */
+		struct app *stays = s->pair[share < 0.2], *goes = s->pair[share >= 0.2];
+		part(s);
+		set_visible(goes, false);
+		s->active = stays;
+		apps_arrange(s);
+		app_focus(s);
+		ipc_apps(s);
+		return true;
+	}
+	s->share = share < 0.42 ? 0.38 : share > 0.58 ? 0.62 : 0.5;
+	apps_arrange(s);
+	return true;
+}
+
+bool app_beside(struct server *s, struct app *app) {
+	app = app_root(app);
+	struct app *first = s->active != app ? s->active : app_partner(app), *other;
+	wl_list_for_each(other, &s->apps, link) {
+		if (!first && other != app && other->mapped && !other->toplevel->parent) {
+			first = other;
+		}
+	}
+	if (!first || !first->mapped || !app->mapped) {
+		return false;
+	}
+	app_show(s, NULL); /* with a new picture, and whoever was beside it */
+	s->pair[0] = first;
+	s->pair[1] = app;
+	s->share = 0.5;
+	app_show(s, app);
+	return true;
+}
+
+void app_touched(struct server *s, struct wlr_surface *surface) {
+	if (s->locked || s->layer_focus || !app_partner(s->active)) {
+		return;
+	}
+	struct wlr_xdg_surface *xdg = wlr_xdg_surface_try_from_wlr_surface(wlr_surface_get_root_surface(surface));
+	struct wlr_scene_tree *tree = xdg ? xdg->data : NULL; /* a popup's is inside its app's */
+	while (tree && tree->node.parent != s->app_tree) {
+		tree = tree->node.parent;
+	}
+	if (tree && tree->node.data) {
+		app_show(s, tree->node.data);
+	}
+}
+
+/* ---- */
+
 static void place(struct app *app) {
 	struct server *s = app->server;
 	struct wlr_xdg_toplevel *top = app->toplevel;
 	if (!top->base->initialized) {
 		return;
 	}
-	struct wlr_box box = s->usable;
+	struct wlr_box box = room(app_root(app));
 	if (top->parent) { /* a dialog: its own size, centred, never larger than the space */
 		struct wlr_box *g = &top->base->geometry;
 		int w = g->width > box.width ? box.width : g->width;
@@ -179,16 +354,28 @@ static void place(struct app *app) {
 	wlr_scene_node_set_position(&app->tree->node, box.x, box.y);
 }
 
+static bool on_screen(struct app *app) {
+	struct server *s = app->server;
+	return s->active && (app == s->active || app == app_partner(s->active));
+}
+
 void apps_arrange(struct server *s) {
-	struct app *app;
+	struct app *app, *full = NULL;
 	wl_list_for_each(app, &s->apps, link) {
 		/* Hidden apps are resized when they are shown: resizing makes them redraw. */
-		if (app->mapped && s->active && app_root(app) == s->active) {
+		if (app->mapped && on_screen(app_root(app))) {
 			place(app);
+			full = app->fullscreen && !app->toplevel->parent && !(full && full == s->active) ? app : full;
 		}
 	}
+	divider_place(s);
 	/* A full-screen app covers the bars, but not panels and the keyboard above them. */
-	if (s->active && s->active->fullscreen) {
+	if (full) {
+		wl_list_for_each_reverse(app, &s->apps, link) {
+			if (app->mapped && app_root(app) == full) {
+				wlr_scene_node_raise_to_top(&app->tree->node); /* and the one beside it */
+			}
+		}
 		wlr_scene_node_place_above(&s->app_tree->node, &s->layers[2]->node);
 	} else {
 		wlr_scene_node_place_below(&s->app_tree->node, &s->layers[2]->node);
@@ -237,23 +424,44 @@ void app_show(struct server *s, struct app *app) {
 	if (app == s->active) {
 		return;
 	}
-	if (s->active) {
-		if (s->active->mapped) {
-			take_thumbnail(s->active);
-		}
-		set_visible(s->active, false);
-	}
+	struct app *old[2] = {s->active, app_partner(s->active)}, *now[2] = {app, app_partner(app)};
+	bool same = app && app == old[1]; /* only the keyboard goes to the one beside it */
 	s->active = app;
-	if (app) {
-		wl_list_remove(&app->link);
-		wl_list_insert(&s->apps, &app->link);
-		set_visible(app, true);
+	for (int i = 0; i < 2 && !same; i++) {
+		if (old[i] && old[i]->mapped) {
+			take_thumbnail(old[i]);
+		}
+		if (old[i] && old[i] != now[0] && old[i] != now[1]) {
+			set_visible(old[i], false);
+		}
 	}
-	apps_arrange(s);
-	apps_detail(s);
-	wl_event_loop_add_idle(wl_display_get_event_loop(s->display), detail_again, s);
+	for (int i = 1; i >= 0; i--) {
+		if (now[i]) {
+			wl_list_remove(&now[i]->link);
+			wl_list_insert(&s->apps, &now[i]->link);
+			set_visible(now[i], true);
+		}
+	}
+	if (!same) {
+		apps_arrange(s);
+		apps_detail(s);
+		wl_event_loop_add_idle(wl_display_get_event_loop(s->display), detail_again, s);
+	}
 	app_focus(s);
 	ipc_apps(s);
+}
+
+/* It is gone, or has no window any more. */
+static void leave(struct app *app) {
+	struct server *s = app->server;
+	struct app *stays = app_partner(app);
+	if (stays) {
+		part(s);
+	}
+	if (s->active == app || (stays && s->active == stays)) {
+		s->active = stays && stays->mapped ? stays : NULL; /* or back to the home screen */
+		apps_arrange(s);
+	}
 }
 
 static void on_map(struct wl_listener *listener, void *data) {
@@ -262,7 +470,7 @@ static void on_map(struct wl_listener *listener, void *data) {
 	(void)data;
 	app->mapped = true;
 	struct app *root = app_root(app);
-	if (root == s->active) { /* a dialog of the app on screen */
+	if (on_screen(root)) { /* a dialog of an app on screen */
 		set_visible(root, true);
 		apps_arrange(s);
 		app_focus(s);
@@ -276,10 +484,7 @@ static void on_unmap(struct wl_listener *listener, void *data) {
 	struct server *s = app->server;
 	(void)data;
 	app->mapped = false;
-	if (s->active == app) {
-		s->active = NULL; /* back to the home screen */
-		apps_arrange(s);
-	}
+	leave(app);
 	app_focus(s);
 	ipc_apps(s);
 }
@@ -305,9 +510,8 @@ static void on_destroy(struct wl_listener *listener, void *data) {
 	struct app *app = wl_container_of(listener, app, destroy);
 	struct server *s = app->server;
 	(void)data;
-	if (s->active == app) {
-		s->active = NULL;
-	}
+	app->mapped = false;
+	leave(app);
 	drop_thumbnail(app);
 	app->tree->node.data = NULL;
 	wl_list_remove(&app->link);
@@ -340,13 +544,16 @@ static void on_request_fullscreen(struct wl_listener *listener, void *data) {
 	}
 	app->fullscreen = app->toplevel->requested.fullscreen;
 	wlr_xdg_toplevel_set_fullscreen(app->toplevel, app->fullscreen);
+	if (app->fullscreen && app->mapped && app == app_partner(app->server->active)) {
+		app_show(app->server, app); /* it covers the other one, so it gets the keyboard */
+	}
 	apps_arrange(app->server);
 }
 
 static void on_request_minimize(struct wl_listener *listener, void *data) {
 	struct app *app = wl_container_of(listener, app, request_minimize);
 	(void)data;
-	if (app->server->active == app) {
+	if (on_screen(app)) {
 		app_show(app->server, NULL);
 	}
 }
@@ -406,7 +613,7 @@ static void popup_commit(struct wl_listener *listener, void *data) {
 		return;
 	}
 	/* Keep menus on the screen. The box is relative to the popup's toplevel. */
-	struct wlr_box box = s->usable;
+	struct wlr_box box = s->usable; /* over the divider, too */
 	struct wlr_xdg_surface *parent = popup->popup->parent
 		? wlr_xdg_surface_try_from_wlr_surface(popup->popup->parent) : NULL;
 	struct wlr_scene_tree *tree = parent ? parent->data : NULL;
@@ -504,6 +711,12 @@ static void new_decoration(struct wl_listener *listener, void *data) {
 
 void apps_init(struct server *s) {
 	wl_list_init(&s->apps);
+	s->divider = wlr_scene_tree_create(s->app_tree);
+	for (int i = 0; i < 2; i++) {
+		s->divider_parts[i] = wlr_scene_rect_create(s->divider, 0, 0, (float[]){0, 0, 0, 1});
+	}
+	divider_colors(s, 0x020804, 0x1f6b3a); /* until the shell says */
+	wlr_scene_node_set_enabled(&s->divider->node, false);
 	struct wlr_xdg_shell *shell = wlr_xdg_shell_create(s->display, 6);
 	s->new_toplevel.notify = new_toplevel;
 	wl_signal_add(&shell->events.new_toplevel, &s->new_toplevel);

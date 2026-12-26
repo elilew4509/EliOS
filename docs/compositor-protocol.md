@@ -12,6 +12,8 @@ fails is answered with `{"event":"error"}`; success is silent.
 |---|---|
 | `home` | show the home screen |
 | `show ID`, `close ID`, `kill ID` | bring an app to the front; ask it to close; end it |
+| `beside ID` | show an app on the right of the one on screen (or of the last one used); upright, below it. The two come and go together until the divider between them is pushed to an edge, or one is closed |
+| `divider RRGGBB RRGGBB` | the colors of the space between two apps and of the handle in it |
 | `action NAME` | act like a gesture: `home`, `overview`, `back`, `notifications`, `control-center` |
 | `rotate normal\|90\|180\|270` | turn the picture |
 | `blank on\|off` | black screen; the touch that wakes it does nothing else. Ends when the client that asked for it goes away |
@@ -27,7 +29,7 @@ fails is answered with `{"event":"error"}`; success is silent.
 
 | Event | Meaning |
 |---|---|
-| `{"event":"apps","active":ID,"apps":[...]}` | the open apps, most recent first: `id`, `pid`, `app_id`, `title`, `thumbnail` (a PPM file). Active 0 is the home screen. Sent on connecting and on every change |
+| `{"event":"apps","active":ID,"beside":ID,"apps":[...]}` | the open apps, most recent first: `id`, `pid`, `app_id`, `title`, `thumbnail` (a PPM file). Active 0 is the home screen; `beside` is the app that shares the screen with it, or 0. Sent on connecting and on every change |
 | `action`, value NAME | a gesture the shell has to act on. `dismiss`: a touch beside an open panel |
 | `key`, value NAME | a button on the case: `power`, `volume-up`, ... |
 | `typing`, value `on` or `off` | a text field has the focus: show or hide the keyboard. `on` comes again after a tap in the app with that field |

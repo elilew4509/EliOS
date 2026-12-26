@@ -179,7 +179,8 @@ static char *apps_json(struct server *s, size_t *len) {
 	if (!f) {
 		return NULL;
 	}
-	fprintf(f, "{\"event\":\"apps\",\"active\":%u,\"apps\":[", s->active ? s->active->id : 0);
+	fprintf(f, "{\"event\":\"apps\",\"active\":%u,\"beside\":%u,\"apps\":[", s->active ? s->active->id : 0,
+		app_partner(s->active) ? app_partner(s->active)->id : 0);
 	const char *separator = "";
 	struct app *app;
 	wl_list_for_each(app, &s->apps, link) {
@@ -287,6 +288,11 @@ static void run_command(struct client *c, char *line) {
 			ok = true;
 		} else if (strcmp(command, "show") == 0 && app && app->mapped) {
 			app_show(s, app);
+			ok = true;
+		} else if (strcmp(command, "beside") == 0 && app && app->mapped) {
+			ok = app_beside(s, app);
+		} else if (strcmp(command, "divider") == 0 && a && b) {
+			divider_colors(s, strtoul(a, NULL, 16), strtoul(b, NULL, 16));
 			ok = true;
 		} else if (strcmp(command, "close") == 0 && app) {
 			wlr_xdg_toplevel_send_close(app->toplevel);

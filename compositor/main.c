@@ -183,9 +183,13 @@ static bool kept_awake(struct server *s) {
 	if (ipc_awake(s)) {
 		return true;
 	}
-	struct wl_client *on_screen = s->active && s->active->mapped && !s->locked
-		? wl_resource_get_client(s->active->toplevel->resource) : NULL;
-	return on_screen && shows_video(s, on_screen);
+	struct app *shown[2] = {s->active, app_partner(s->active)};
+	for (int i = 0; i < 2 && !s->locked; i++) {
+		if (shown[i] && shown[i]->mapped && shows_video(s, wl_resource_get_client(shown[i]->toplevel->resource))) {
+			return true;
+		}
+	}
+	return false;
 }
 
 static int on_idle(void *data) {

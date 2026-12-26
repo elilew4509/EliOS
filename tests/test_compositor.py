@@ -31,6 +31,43 @@ def test_apps_fill_the_screen_and_switch():
         s.wait(lambda: len(s.apps) == 1, "app to close")
 
 
+def test_two_apps_at_once():
+    with Session() as s:
+        green, yellow = (["-o", f"colors-dark.background={c}"] for c in ("00ff00", "ffff00"))
+        a, b = foot(s, "one", *RED, sh="read x; printf '\\033]11;#0000ff\\007'; sleep 100"), foot(s, "two", *green)
+        beside = lambda: s.beside
+        at = lambda x, y: (lambda p: "red" if p == (255, 0, 0) else "green" if p == (0, 255, 0) else "gap" if p == (1, 2, 3) else "line" if p == (4, 5, 6) else p)(pixel(s.shot(), 2 * x, 2 * y))
+        s.ok("divider 010203 040506"); s.ok(f"show {a['id']}"); s.ok(f"beside {b['id']}"); s.pump(0.6)
+        assert s.active == b["id"] and beside() == a["id"]
+        row = [at(x, 300) for x in (2, 500, 508, 516, 522, 1021)]; assert row == ["red", "red", "gap", "gap", "green", "green"], row
+        assert at(512, 384) == "line"
+        # The keyboard goes to the app that is touched; both stay.
+        s.tap(200, 300); assert s.active == a["id"] and beside() == b["id"]; s.run("wtype", "x", "-k", "Return")
+        s.wait(lambda: at(200, 700) == (0, 0, 255), "what was typed to reach the left one"); assert at(800, 700) == "green"
+        # The divider follows the finger; the apps follow when it lets go.
+        s.send("touch down 1 512 200"); [s.send(f"touch move 1 {x} 200") for x in range(520, 661, 20)]; s.pump(0.3)
+        assert at(660, 300) == "gap" and at(700, 300) == "green" and at(560, 300) == "green", [at(x, 300) for x in (560, 660, 700)]
+        s.send("touch up 1"); s.pump(0.6); assert at(620, 300) == (0, 0, 255) and at(633, 300) == "gap" and at(650, 300) == "green"
+        # Away and back, both together; upright they lie on top of each other.
+        s.ok("home"); s.pump(0.3); assert s.active == 0 and beside() == 0 and at(800, 300) != "green"
+        s.ok(f"show {b['id']}"); s.pump(0.5); assert beside() == a["id"] and at(100, 300) == (0, 0, 255) and at(800, 300) == "green"
+        s.ok("rotate 90"); s.pump(0.8); assert at(384, 300) == (0, 0, 255) and at(384, 900) == "green", (at(384, 300), at(384, 900))
+        s.ok("rotate normal"); s.pump(0.8)
+        # A third one covers both. They are still a pair afterwards.
+        c = foot(s, "three", *yellow); s.pump(0.4)
+        assert beside() == 0 and at(100, 300) == (255, 255, 0) and at(900, 300) == (255, 255, 0)
+        s.ok(f"close {c['id']}"); s.wait(lambda: len(s.apps) == 2, "the third to close"); s.ok(f"show {a['id']}"); s.pump(0.4); assert at(800, 300) == "green"
+        # Pushed off to the right: the left one has it all.
+        s.send("touch down 1 634 200"); [s.send(f"touch move 1 {x} 200") for x in range(640, 1000, 30)]; s.send("touch up 1"); s.pump(0.6)
+        assert s.active == a["id"] and beside() == 0 and at(1000, 300) == (0, 0, 255) and len(s.apps) == 2
+        # One closes: the other fills the screen. In the background, too.
+        s.ok(f"beside {b['id']}"); s.pump(0.4); assert at(800, 300) == "green"
+        os.kill(a["pid"], 9); s.wait(lambda: len(s.apps) == 1, "it to be gone"); s.pump(0.5); assert s.active == b["id"] and beside() == 0 and at(100, 300) == "green"
+        s.fails(f"beside {b['id']}"); s.fails("beside 99")
+        d = foot(s, "four", *RED); s.ok(f"beside {b['id']}"); s.ok("home"); os.kill(d["pid"], 9); s.wait(lambda: len(s.apps) == 1, "it to be gone")
+        s.ok(f"show {b['id']}"); s.pump(0.4); assert at(100, 300) == "green" and at(900, 300) == "green"
+
+
 def test_thumbnails():
     with Session() as s:
         a = foot(s, "one", *RED)
