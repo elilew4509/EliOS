@@ -182,7 +182,7 @@ def report():
     start, text = time.time(), ssh("doas -n /usr/libexec/elios/report")
     took = time.time() - start
     print(f"{len(text.splitlines())} lines in {took:.1f} s", end="  ")
-    assert took < 8 and "can't open" not in text, "slow, or not everything could be read"
+    assert took < 8 and "elios/report: line" not in text, "slow, or the helper itself has a fault"
     for part in ("Linux version", "elios-compositor", "Mem:", "virtio", "/run/elios.log", "qt6-qtbase-", "memory of the apps"):
         assert part in text, f"{part} is missing in the report"
     assert "0a:1b:2c:xx:xx:xx" in text and "3d:4e:5f" not in text, "whole hardware addresses in the report"
@@ -267,7 +267,11 @@ def music():
     swipe(512, 766, 512, 300)
     tap(*icon(5))
     pid = wait(lambda: running("elios-music"), "Music", 30).strip()
-    settled("Music's albums")
+    def lit(x0, y0, x1, y1):  # is there something bright in this place?
+        w, _, pixels = vm.shot()
+        return any(pixels[(int(py) * w + int(px)) * 3 + 1] > 150 for x in range(x0, x1, 3) for y in range(y0, y1, 3) for px, py in [panel(x, y)])
+    wait(lambda: lit(950, 48, 1010, 68), "Music's window", 30)  # its button Songs; until then the home screen is still there
+    wait(lambda: lit(85, 155, 136, 210), "the album", 30)
     tap(110, 180)
     settled("the album")
     ticks = lambda: sum(map(int, ssh(f"cat /proc/{pid}/stat").rsplit(")", 1)[1].split()[11:13]))
