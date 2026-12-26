@@ -23,6 +23,7 @@
 #include "images.h"
 #include "keyboard.h"
 #include "meters.h"
+#include "meanings.h"
 #include "notes.h"
 #include "notifications.h"
 #include "nowplaying.h"
@@ -57,7 +58,7 @@ int main(int argc, char *argv[])
     QString name = QFileInfo(QString::fromLocal8Bit(argv[0])).fileName();
     const QHash<QString, QString> apps{{"elios-settings", "Settings"}, {"elios-monitor", "Monitor"},
         {"elios-calculator", "Calculator"}, {"elios-files", "Files"}, {"elios-text", "Editor"}, {"elios-viewer", "Viewer"},
-        {"elios-store", "Store"}, {"elios-notes", "NotesApp"}, {"elios-clock", "ClockApp"}, {"elios-calendar", "CalendarApp"}, {"elios-sketch", "Sketch"}, {"elios-music", "MusicApp"}, {"elios-reader", "Reader"}};
+        {"elios-store", "Store"}, {"elios-notes", "NotesApp"}, {"elios-clock", "ClockApp"}, {"elios-calendar", "CalendarApp"}, {"elios-sketch", "Sketch"}, {"elios-music", "MusicApp"}, {"elios-reader", "Reader"}, {"elios-dictionary", "Dictionary"}};
     const bool shell = name == "elios-shell";
     if (!shell && !apps.contains(name)) {
         fprintf(stderr, "Start EliOS programs by their own name, such as elios-shell or elios-settings.\n");
@@ -111,6 +112,7 @@ int main(int argc, char *argv[])
         return Calendar::shared();
     });
     singleton<Notes>("Notes");
+    singleton<Meanings>("Meanings");
     qmlRegisterType<Asked>("EliOS.System", 1, 0, "Asked");
     singleton<Paper>("Paper");
     qmlRegisterType<NoteStyle>("EliOS.System", 1, 0, "NoteStyle");

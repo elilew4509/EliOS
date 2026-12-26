@@ -1004,3 +1004,12 @@ Photos of written work reach the iPad over Wi-Fi (D104), and Canvas mostly wants
 
 - Cups, gallons and tons are those of the United States, like the paper sizes there (letter.h).
 - **Fault found and fixed: "1,000 + 500" gave 501.** Every comma was a decimal sign. Now commas before groups of three digits part thousands; "1,5" is still 1.5. ("1,000" as one with three decimals can't be written any more; that is how the interface's language reads it.)
+
+### D115. A dictionary that needs no network
+An app, Dictionary, and a row in the search: a single word that is known, or "define ...", "meaning of ...", "what does ... mean". English only, like the interface. Each meaning has a button that writes "word – meaning" into the note "Words", where it is a study card (D110).
+
+- **WordNet 3.1** (Princeton), because its license allows use, change and distribution with the notice, which lies beside it and is named under each word. Wiktionary has more, but needs its own parser and share-alike. WordNet has no articles, pronouns or prepositions ("the", "with"), and no pronunciation.
+- `tools/meanings` makes one sorted text file of it: 151,550 lines, 22.1 MB, at most 6 meanings for each kind of word. It is kept uncompressed on the root image so that it can be mapped and searched by halving: 0.003 ms a word on the PC with the file in memory (measured); nothing is loaded at the start. With zstd -19 the file is far smaller, which is what counts for an update package.
+- "mice" finds "mouse" through WordNet's list of exceptions, "worries" finds "worry" by its rules. "studied" is a word of its own there and shows only that.
+- In the search the meaning stands after apps, settings, appointments, notes and files. Return waits for the disk before it opens the dictionary, or a note that comes later would lose to it.
+- Tested on the PC: every line of the file is in order and has the right key; every 97th is found by its key; the app by touch and keys. Not on the iPad: how long the first look takes from its flash.

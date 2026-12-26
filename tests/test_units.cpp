@@ -18,6 +18,8 @@
 #include <unistd.h>
 #include "../shell/src/websound.h"
 #include "../shell/src/wifi.h"
+#include "../shell/src/meanings.h"
+#include "../shell/src/notes.h"
 #include "../shell/src/words.h"
 #include <QElapsedTimer>
 #include <QStandardPaths>
@@ -121,6 +123,39 @@ int main(int argc, char **argv)
         CHECK(saved.open(QIODevice::ReadOnly) && saved.readAll() == "blorptag 2\n" && !(saved.permissions() & (QFile::ReadGroup | QFile::ReadOther)));
         { Words other; CHECK(other.learned() == 1); other.setLanguage("en"); CHECK(other.suggest("blorp").contains("blorptag")); Words settings; settings.forget(); other.left(); CHECK(other.learned() == 0); }
         CHECK(!QFile::exists(own));
+        { // What words mean: the whole file is sorted as meanings.cpp looks for it.
+            const Meanings m;
+            const auto word = [&](const char *t) { return m.look(QString::fromUtf8(t)).value("word").toString(); };
+            const auto text = [&](const char *t) { return m.look(QString::fromUtf8(t)).value("meanings").toList().value(0).toMap(); };
+            CHECK(word("osmosis") == "osmosis" && text("osmosis")["kind"] == "noun" && text("osmosis")["text"].toString().contains("semipermeable"));
+            CHECK(word("  Carbon  Dioxide ") == "carbon dioxide" && text("carbon dioxide")["same"].toStringList().contains("CO2") && word("paris") == "Paris" && word("dna") == "DNA");
+            CHECK(word("mice") == "mouse" && word("ran") == "run" && word("studied") == "studied" && word("worries") == "worry" && word("boxes") == "box" && word("beans") == "bean" && word("hoped") == "hope" && word("women") == "woman");
+            CHECK(word("") == "" && word("blorptag") == "" && word("s") != "" && word("\n") == "" && word("a\tb") == "" && word(QByteArray(5000, 'a')) == "" && word("zzzzzz") == "" && word("!") == "");
+            const QStringList b = m.begin("photosyn");
+            CHECK(b.contains("photosynthesis") && b.size() < 30 && m.begin("a").size() == 30 && m.begin("").isEmpty() && m.begin("blorpt").isEmpty() && !m.begin("MICE").contains("mouse") && m.begin("MICE").contains("micelle"));
+            CHECK(Meanings::asked("define osmosis") == "osmosis" && Meanings::asked("What does carbon dioxide mean?") == "carbon dioxide" && Meanings::asked("meaning of life") == "life" && Meanings::asked("defined") == "" && Meanings::asked("osmosis") == "");
+            QFile all(data + "/en.meanings");
+            CHECK(all.open(QIODevice::ReadOnly));
+            QByteArray last;
+            int lines = 0, wrong = 0, lost = 0;
+            while (!all.atEnd()) {
+                const QByteArray l = all.readLine().chopped(1);
+                const QList<QByteArray> p = l.split('\t');
+                const bool form = p.value(1) == ">";
+                wrong += p.size() < 3 || p[0] <= last || (!form && Meanings::key(QString::fromUtf8(p[1])) != p[0]);
+                lost += lines++ % 97 == 0 && Meanings::key(m.look(QString::fromUtf8(p[0])).value("word").toString()) != Meanings::key(QString::fromUtf8(p[form ? 2 : 1]));
+                last = p[0];
+            }
+            CHECK(lines > 150000 && wrong == 0 && lost == 0);
+            if (wrong || lost) printf("     meanings: %d lines, %d wrong, %d lost\n", lines, wrong, lost);
+            QElapsedTimer t; t.start();
+            for (int i = 0; i < 1000; i++) m.look("photosynthesis");
+            printf("meanings: %.3f ms for a word\n", t.nsecsElapsed() / 1e9);
+            CHECK(m.keep("mitosis", "division of a cell").isEmpty() && m.keep("mitosis", "division of a cell").isEmpty() && m.keep("ATP", "what\ncells spend").isEmpty());
+            QFile note(Notes::folder() + "/Words.txt");
+            CHECK(note.open(QIODevice::ReadOnly) && note.readAll() == QString("Words\nmitosis – division of a cell\nATP – what cells spend\n").toUtf8());
+            note.remove();
+        }
         for (const QFileInfo &f : QDir(data).entryInfoList({"*.words"})) { // sorted as words.cpp looks for them, and with its keys
             QFile list(f.filePath());
             CHECK(list.open(QIODevice::ReadOnly));

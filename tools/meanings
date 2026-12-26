@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Make shell/words/en.meanings, for Dictionary and the search, from Princeton's WordNet 3.1.
+
+One line a word: KEY, the word as it is written, and its meanings, parted by tabs. The lines are sorted by the bytes of KEY,
+the word in small letters without accents. A meaning is a letter for the kind of word (n v a r: noun, verb, adjective, adverb),
+the definition, and after "|" each: words that mean the same, by ", "; an example. What is used most comes first.
+"KEY\\t>\\tWORD" is a form that no rule gives: "mice" is "mouse". Compressed with zstd it would be a third, but then nothing could be
+looked up without unpacking it all. The result is in the project, so nobody needs to run this to build EliOS.
+"""
+import hashlib, io, re, sys, tarfile, unicodedata, urllib.request
+from pathlib import Path
+
+TOP = Path(__file__).resolve().parent.parent
+SOURCE, SUM = "https://wordnetcode.princeton.edu/wn3.1.dict.tar.gz", "3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a"
+KINDS = {"noun": "n", "verb": "v", "adj": "a", "adv": "r"}
+SENSES, SAME = 6, 5  # at most, of one kind of word; of words that mean the same
+
+
+def key(word):
+    return "".join(c for c in unicodedata.normalize("NFD", word.lower()) if not unicodedata.combining(c))
+
+
+cache = TOP / ".work/wordnet" / SOURCE.rsplit("/", 1)[1]
+if not cache.exists():
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(SOURCE, timeout=120) as r:
+        cache.write_bytes(r.read())
+packed = cache.read_bytes()
+if hashlib.sha256(packed).hexdigest() != SUM:
+    sys.exit(f"{cache} is not the file this was made for")
+tar = tarfile.open(fileobj=io.BytesIO(packed))  # only read here; nothing of it is written to the disk
+read = lambda name: tar.extractfile(f"dict/{name}").read().decode("latin-1").splitlines()
+
+used = {}  # how often texts that people have looked through use a word in this sense
+for line in read("index.sense"):
+    sense, place, _, count = line.split(" ")
+    kind = {"1": "n", "2": "v", "3": "a", "4": "r", "5": "a"}[sense.split("%")[1][0]]
+    used[sense.split("%")[0], kind] = used.get((sense.split("%")[0], kind), 0) + int(count)
+entries = {}
+for name, kind in KINDS.items():
+    sets = {}
+    for line in read(f"data.{name}"):
+        if line.startswith("  "):
+            continue  # the license
+        facts, gloss = line.split(" | ", 1)
+        f = facts.split(" ")
+        words = [re.sub(r"\((a|p|ip)\)$", "", f[4 + 2 * n]).replace("_", " ") for n in range(int(f[3], 16))]
+        # definition; "example"; "another"
+        definition, _, examples = gloss.strip().partition('; "')
+        example = examples.split('"')[0].strip()
+        sets[f[0]] = words, re.sub(r"[\t|]", " ", definition).strip(), re.sub(r"[\t|]", " ", example)
+    for line in read(f"index.{name}"):
+        if line.startswith("  "):
+            continue
+        f = line.split()
+        lemma, count = f[0], int(f[2])
+        meanings, written = [], lemma.replace("_", " ")
+        for place in f[-count:]:
+            words, definition, example = sets[place]
+            own = next((w for w in words if key(w) == key(written)), written)
+            if not meanings:
+                written = own  # "Paris", "DNA"
+            same = [w for w in words if w != own][:SAME]
+            meanings.append(f"{kind}{definition}" + (f"|{', '.join(same)}|{example}" if example else f"|{', '.join(same)}" if same else ""))
+        entries.setdefault(key(written), []).append((-used.get((lemma, kind), 0), "nvar".index(kind), written, meanings[:SENSES]))
+lines = {}
+for k, kinds in entries.items():
+    kinds.sort()
+    lines[k] = "\t".join([k, kinds[0][2]] + [m for one in kinds for m in one[3]])
+for name in KINDS:
+    for line in read(f"{name}.exc"):
+        form, *words = line.replace("_", " ").split(" ") if "_" not in line else [w.replace("_", " ") for w in line.split(" ")]
+        if key(form) not in lines and words and key(words[0]) in lines:
+            lines[key(form)] = f"{key(form)}\t>\t{words[0]}"
+text = "\n".join(lines[k] for k in sorted(lines, key=lambda k: k.encode())).encode() + b"\n"
+out = TOP / "shell/words"
+(out / "en.meanings").write_bytes(text)
+(out / "WORDNET-LICENSE.txt").write_text("en.meanings is made from WordNet 3.1 by tools/meanings.\n\n" + "\n".join(re.sub(r"^ +\d+ ?", "", l) for l in read("data.adv") if l.startswith("  ")) + "\n")
+print(len(lines), "words,", len(text) // 1024, "KB,", hashlib.sha256(text).hexdigest()[:16])

@@ -63,7 +63,7 @@ Scope {
     }
     // What the search found.
     function openFound(row) {
-        const app = { sum: "elios-calculator", page: "elios-settings", event: "elios-calendar", note: "elios-notes" }[row.kind];
+        const app = { sum: "elios-calculator", page: "elios-settings", event: "elios-calendar", note: "elios-notes", word: "elios-dictionary" }[row.kind];
         if (app) { Finder.ask(app, row.open); openApp(app); return; }
         if (row.kind === "app") { openApp(row.open); return; }
         home.closeSearch();

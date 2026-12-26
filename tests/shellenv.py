@@ -51,7 +51,7 @@ class ShellSession(Session):
         for d in ("Documents", "Music", "Pictures"):
             os.makedirs(f"{self.home}/{d}", exist_ok=True)
         bindir = f"{self.home}/bin"; os.makedirs(bindir)
-        for n in ("shell", "settings", "files", "monitor", "calculator", "text", "viewer", "store", "notes", "clock", "calendar", "sketch", "music", "reader"):
+        for n in ("shell", "settings", "files", "monitor", "calculator", "text", "viewer", "store", "notes", "clock", "calendar", "sketch", "music", "reader", "dictionary"):
             os.symlink(f"{BUILD}/shell/elios", f"{bindir}/elios-{n}")
         os.makedirs(f"{root}/etc/elios"); self.pin = f"{root}/etc/elios/pin"
         for name in ("doas", "bwrap"):

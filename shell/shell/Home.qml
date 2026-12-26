@@ -142,7 +142,7 @@ Window {
                 color: Theme.text; font { family: Theme.face(Theme.body); pixelSize: Theme.snap(Theme.body) }
                 // Return may come before the disk has answered. Then it waits for the answer.
                 property bool waits: false
-                onAccepted: { const row = Finding.chosen(results.model, results.currentIndex, results.picked); waits = !row && Finder.busy; if (row) root.find(row); }
+                onAccepted: { const row = Finding.chosen(results.model, results.currentIndex, results.picked); waits = (!row || row.kind === "word") && Finder.busy; if (row && !waits) root.find(row); }
                 Connections { target: Finder; function onBusyChanged() { if (!Finder.busy && search.waits && root.searching) search.accepted(); } }
                 onTextChanged: { results.currentIndex = 0; results.picked = waits = false; Finder.text = text; }
                 Keys.onUpPressed: { results.picked = true; results.decrementCurrentIndex(); }
@@ -240,12 +240,16 @@ Window {
         property bool picked: false // with the arrows
         readonly property string sum: { const v = Calc.evaluate(Finding.written(search.text)); return v === null ? "" : Calc.format(v); }
         readonly property var measure: { const m = Units.convert(search.text); return m ? { text: Calc.format(m.value) + " " + m.unit, number: Calc.format(m.value) } : null; }
+        readonly property var meaning: { // of one word, or of what "define ..." asks for
+            const t = search.text.trim(), word = Meanings.asked(t) || (t.length > 2 && !/[\s\d]/.test(t) ? t : "");
+            return root.searching && word ? Meanings.look(word) : null;
+        }
         readonly property var events: { // read again when the calendar changes
             const today = new Date();
             return !root.searching || search.length < 2 || Calendar.serial < 0 ? [] : Calendar.find(search.text.trim(), Qt.formatDate(today, "yyyy-MM-dd"))
                 .map(e => Object.assign({ when: new Date(e.day + "T12:00").toLocaleDateString(Qt.locale(), "ddd d MMM yyyy") + (e.time ? ", " + Theme.time(e.time) : "") }, e));
         }
-        model: Finding.rows(search.text, Applications.search(search.text), Pages.settings, sum, events, Finder.found, measure)
+        model: Finding.rows(search.text, Applications.search(search.text), Pages.settings, sum, events, Finder.found, measure, meaning)
         delegate: Row2 {
             required property var modelData
             required property int index

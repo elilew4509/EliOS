@@ -308,6 +308,23 @@ def test_search_finds_more_than_apps():
         assert not qml(s), qml(s)
 
 
+def test_dictionary():
+    """What a word means: typed, by a tap on another word and back, from the search; kept as a study card."""
+    with ShellSession() as s:
+        ready(s); s.start("elios-dictionary"); s.pump(1.0); s.shot("test-dictionary-empty")
+        s.tap(160, 118); s.wait(lambda: ("typing", "on") in s.events, "the field"); type_text(s, "osmos"); s.pump(0.5); s.shot("test-dictionary-list")
+        type_text(s, "is", "-k Return"); s.pump(0.8); s.shot("test-dictionary")
+        s.tap(986, 170); s.pump(0.5); s.shot("test-dictionary-kept")
+        words = open(f"{s.home}/Documents/Notes/Words.txt").read(); assert words.startswith("Words\nosmosis – (biology, chemistry) diffusion of molecules"), words
+        s.tap(160, 118); s.pump(0.3); type_text(s, *["-k BackSpace"] * 7, "car", "-k Return"); s.pump(0.8); car = s.shot("test-dictionary-car")[2]
+        s.tap(463, 240); s.pump(0.6); assert s.shot("test-dictionary-link")[2] != car, "the word that means the same"
+        s.tap(34, 58); s.pump(0.6); back = s.shot("test-dictionary-back"); assert near(pixel(back, 300, 390), ACCENT), "back at car, which is marked in the list"
+        s.send("home"); s.pump(0.8); s.events.clear(); s.tap(860, 180); s.wait(lambda: ("typing", "on") in s.events, "search field"); s.pump(0.3)
+        type_text(s, "define mice"); s.pump(0.9); s.shot("test-dictionary-search"); type_text(s, "-k Return")
+        s.wait(lambda: active_app(s) == "elios-dictionary", "the word"); s.pump(0.8); s.shot("test-dictionary-found")
+        assert not qml(s), qml(s)
+
+
 def test_bluetooth_pairing():
     with ShellSession(headphones=True) as s:
         ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 170); s.pump(0.9); s.shot("test-bluetooth")
@@ -1608,7 +1625,7 @@ def test_apps_paint_no_more_than_needed():
 def test_no_qml_warnings():
     with ShellSession() as s:
         ready(s)
-        for n in ("settings", "files", "monitor", "calculator", "text", "viewer", "store", "notes", "clock", "calendar", "sketch", "music", "reader"):
+        for n in ("settings", "files", "monitor", "calculator", "text", "viewer", "store", "notes", "clock", "calendar", "sketch", "music", "reader", "dictionary"):
             s.start(f"elios-{n}"); s.pump(0.5)
         controls(s); s.tap(100, 600); s.swipe(100, 1, 100, 300); s.pump(0.4)
         bad = [w for w in s.warnings() if ".qml" in w]

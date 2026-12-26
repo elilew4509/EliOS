@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import { plain } from "units.mjs";
 // What the search on the home screen shows, in this order. Each row: kind, name, detail, icon or glyph, and what to open.
-export function rows(text, apps, pages, sum, events, found, measure) {
+export function rows(text, apps, pages, sum, events, found, measure, meaning) {
     const t = text.trim();
     if (!t)
         return [];
@@ -19,6 +19,8 @@ export function rows(text, apps, pages, sum, events, found, measure) {
             out.push({ kind: "event", name: e.title, detail: e.when, icon: "", glyph: "calendar", open: e.day });
         for (const f of found)
             out.push({ kind: f.kind, name: f.title, detail: f.detail, icon: "", glyph: f.kind === "note" ? "check-list" : "file", open: f.path });
+        if (meaning && meaning.word !== undefined)
+            out.push({ kind: "word", name: meaning.word, detail: meaning.meanings[0].text, icon: "", glyph: "dictionary", open: meaning.asked });
         const address = /^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d+)?(\/\S*)?$/i.test(t);
         out.push({ kind: "web", name: address ? "Open " + t : "Search the web for \"" + t + "\"", detail: "", icon: "", glyph: "globe",
             open: !address ? "https://duckduckgo.com/?q=" + encodeURIComponent(t) : /^https?:/i.test(t) ? t : "https://" + t });
