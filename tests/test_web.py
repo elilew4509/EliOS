@@ -144,7 +144,7 @@ def test_looking_up_a_word_of_a_page():
     with Site() as site, Web() as s:
         s.browse(site.address + "/word"); s.hit(site, "/word"); s.pump(1.5); s.shot("web-word")
         s.send("touch down 1 120 200"); s.pump(1.2); s.send("touch up 1"); s.pump(0.8); s.shot("web-word-held")
-        s.tap(174, 126); s.pump(0.8); s.shot("web-word-menu"); s.tap(512, 283); s.pump(1.0); assert pixel(s.shot("web-word-meaning"), 1024, 864) == ACCENT, "its button, Done"  # the engine's own menu, then ours
+        s.tap(174, 126); s.pump(0.8); s.shot("web-word-menu"); s.tap(512, 283); s.pump(1.0); assert pixel(s.shot("web-word-meaning"), 840, 864) == ACCENT, "its button, Done"  # the engine's own menu, then ours
         assert not qml(s), qml(s)
 
 
