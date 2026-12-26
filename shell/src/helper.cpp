@@ -6,8 +6,10 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-bool Helper::hear(void *data, size_t size, int *file)
+bool Helper::hear(void *data, size_t size, int *file, int patience)
 {
+    if (pollfd f{3, POLLIN, 0}; poll(&f, 1, patience) <= 0)
+        return false;
     iovec part{data, size};
     alignas(cmsghdr) char room[CMSG_SPACE(sizeof(int))];
     msghdr m{};

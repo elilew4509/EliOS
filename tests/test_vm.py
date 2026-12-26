@@ -290,7 +290,8 @@ def music():
     wait(lambda: lit(85, 155, 136, 210), "the album", 30)
     tap(110, 180)
     settled("the album")
-    ticks = lambda: sum(map(int, ssh(f"cat /proc/{pid}/stat").rsplit(")", 1)[1].split()[11:13]))
+    every = lambda: [pid, *running("sounds").split(), *running("pictures").split()]  # with its helpers
+    ticks = lambda: sum(sum(map(int, line.rsplit(")", 1)[1].split()[11:13])) for line in ssh(f"cat {' '.join(f'/proc/{p}/stat' for p in every())}").splitlines())
     for i, (kind, hz) in enumerate(kinds.items()):
         tap(600, 118 + 60 * i, 1.5)
         wait(lambda: "pcmC0D0p" in ssh(f"ls -l /proc/{pid}/fd"), f"{kind} to play")
@@ -301,9 +302,11 @@ def music():
         print(f"{kind} {heard:.0f}", end="  ")
         assert abs(heard - hz) < 15 and max(sound) > 1000, f"{kind}: {heard} Hz instead of {hz}, {max(sound)} loud"
     picture("music")
-    print({k: int(v) // 1024 for k, v, *_ in map(str.split, ssh(f"cat /proc/{pid}/smaps_rollup").splitlines()[1:]) if k in ("Pss:", "Private_Dirty:")}, "MB", end="  ")
-    before = ticks()
+    print([{k: int(v) // 1024 for k, v, *_ in map(str.split, ssh(f"cat /proc/{p}/smaps_rollup", root=True).splitlines()[1:]) if k in ("Pss:", "Private_Dirty:")} for p in every()], "MB", end="  ")
+    time.sleep(20)
+    assert len(every()) == 2, f"helpers without work: {every()}"
     swipe(512, 766, 512, 300)  # home; it goes on
+    before = ticks()
     time.sleep(10)
     assert "pcmC0D0p" in ssh(f"ls -l /proc/{pid}/fd")
     print(f"{(ticks() - before) / 10:.0f}% CPU", end="  ")

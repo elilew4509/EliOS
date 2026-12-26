@@ -15,6 +15,8 @@ extern char **environ;
 
 bool Helper::start()
 {
+    if (pollfd f{m_socket, 0, 0}; m_pid && poll(&f, 1, 0) > 0)
+        stop();
     if (m_pid)
         return true;
     int ends[2];

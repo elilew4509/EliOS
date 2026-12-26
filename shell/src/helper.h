@@ -11,13 +11,13 @@ public:
     explicit Helper(const QString &program, const QString &argument = {}) : m_program(program), m_argument(argument) {}
     ~Helper() { stop(); }
     Helper(const Helper &) = delete;
-    bool start(); // true if it runs already
+    bool start(); // true if it runs already; one that has ended for lack of work begins again
     bool running() const { return m_pid > 0; }
     void stop();
     bool ask(const void *data, size_t size, int file = -1); // false, and stopped, if it doesn't listen
     bool take(void *data, size_t size);                     // the same if it says nothing for 20 s
     // On its side:
-    static bool hear(void *data, size_t size, int *file);   // -1 if none came along; false at the end
+    static bool hear(void *data, size_t size, int *file, int patience = -1); // file: -1 if none came along; false at the end, or after so many ms
     static void say(const void *data, size_t size);         // ends the program if nobody listens
     static void limit(size_t bytes);                        // of memory
 private:

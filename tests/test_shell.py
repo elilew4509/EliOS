@@ -672,6 +672,8 @@ def test_songs_are_decoded_elsewhere():
         calls = [l for l in open(f"{s.home}/bwrap.log") if "elios/sounds" in l]
         assert len(calls) == 2 and all("--unshare-net" in l and s.home not in l.split(" -- ")[0] for l in calls), calls  # one for tags, one that plays
         assert not re.search("sndfile|faad|libtag|libmp3", s.read(f"/proc/{pid}/maps")), "a decoder in Music"
+        at_work = lambda: subprocess.run(["pgrep", "-f", "elios/(sounds|pictures)"], stdout=subprocess.PIPE, text=True).stdout.split()
+        s.wait(lambda: len(at_work()) == 1, "those without work to end", 25)
         for tone in (700, 900): subprocess.run(["pkill", "-f", "elios/sounds playing$"], check=True); speaker.plays(tone, 8)
 
 
