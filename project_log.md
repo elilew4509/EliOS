@@ -638,3 +638,15 @@ The listing is made until it comes out the same twice running, and `tools/packag
 - `tools/test release`: everything passed, nothing skipped, with `update` and `update_that_fails` on the installed system, beside Orchard's kernel package. 213 MB of 965 in use at the home screen.
 - PC: 51 + 23 + 5 tests and the units. Sanitizer build: the new screens and the glow's sliders, nothing found.
 - Never on a real iPad.
+
+### D77. The release holds on sound memory
+The user reports the PC's memory as repaired (2026-12-25). It runs on one 16 GB stick in channel A now. `tests/ram.c`, 11 GB for 480 s: 0 errors in 967 rounds; the faulty setup had 187 in 90 s.
+Not run: MemTest86+, which reaches the rest of the memory.
+
+- **`out/release` (eadad684) stays; no new one is needed.** Commit 9acd548 built once more from nothing, in a folder of its own: equal to the released archive in all 12,235 entries, and `elios.apk` the
+  same bit for bit. No compiler crashed. Build root and sysroot are as their packages say.
+- Checksums, `tools/packaged`, `tools/unpacked` and `tools/test installer` passed. `release-classic`: checksums and image passed. `release-phosphor`: checksums only, its archive wasn't kept.
+- The signing key of D71, made while the memory was faulty, is valid (`openssl rsa -check`) and belongs to the public key in the image.
+- 175 source packages against Alpine's security database of that day: no published fix is missing. That says nothing about faults without a fix, nor about Orchard's kernel, which isn't in the image.
+- `tools/test`: two shell tests failed while the installer check compiled beside them; alone, 51 of 51 passed. They wait a fixed 2.5 s for the shell. `tools/test release` was not repeated.
+- The double builds and `tools/ramhold` are no longer necessary. The image checks in `tools/release` cost little and stay.
