@@ -315,8 +315,11 @@ def videos():
     swipe(512, 766, 512, 300)
     tap(*icon(15))
     pid = wait(lambda: running("elios-video"), "Videos", 30).split()[0]
-    settled("the list")
-    picture("videos")
+    def lit(x0, y0, x1, y1):
+        w, _, pixels = vm.shot()
+        return any(pixels[(int(py) * w + int(px)) * 3 + 1] > 150 for x in range(x0, x1, 2) for y in range(y0, y1, 2) for px, py in [panel(x, y)])
+    wait(lambda: lit(32, 110, 80, 123) and not lit(120, 75, 300, 170), "its list", 60)  # the clock of the home screen is gone
+    time.sleep(1); picture("videos")
     tap(400, 126)
     wait(lambda: color() == ["red"], "the film", 30)
     time.sleep(5); tap(512, 384, 0.8); tap(560, 730)  # the middle of the line
@@ -326,6 +329,29 @@ def videos():
     ticks = lambda: sum(map(int, ssh(f"cat /proc/{pid}/stat").rsplit(")", 1)[1].split()[11:13]))
     before = ticks(); time.sleep(8); print(f"{(ticks() - before) / 8:.0f}% CPU", end="  ")
     ssh(f"kill {pid}; rm Downloads/Colors.mp4")
+
+
+def archives():
+    """A zip file by touch: bsdtar unpacks it in a sandbox that has only the file and the new folder."""
+    ssh("""mkdir -p Aaa; python3 - <<'P'
+import zipfile
+with zipfile.ZipFile("/home/tablet/Aaa/Essay.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("Essay/text.txt", "Beans want warm soil.")
+    z.writestr("Essay/big.bin", bytes(300 << 20))
+P""")
+    swipe(512, 766, 512, 300); tap(428, 702)
+    wait(lambda: "elios-files" in ssh("ps -o args"), "Files", 30); time.sleep(3); tap(300, 118); time.sleep(1.5); tap(300, 118)
+    seen = ""
+    def done():
+        nonlocal seen
+        pid = ssh("pidof bsdtar").split()
+        if pid and not seen:
+            seen = ssh(f"nsenter -t {pid[0]} -m -n sh -c 'ls /; ls /home /new; grep -c : /proc/net/dev' 2>&1", root=True)
+        return ssh("ls Aaa/Essay 2>/dev/null")
+    wait(done, "its contents", 90); picture("archives")
+    assert ssh("cat Aaa/Essay/text.txt") == "Beans want warm soil." and ssh("ls -A Aaa").split() == ["Essay", "Essay.zip"], ssh("ls -A Aaa")
+    assert seen and "archive" in seen and "tablet" not in seen and "etc" not in seen.split(), seen
+    ssh("rm -r Aaa; pkill -f '[e]lios-files'")
 
 
 def reader():
@@ -814,7 +840,7 @@ def switch_off_by_touch():
 PARTS = {
     "part1": (services, installed, rights, memory, meters, join_wifi, report, shell_and_compositor_recover, lock_screen_without_a_pin, lock_with_pin, switch_off_by_touch),
     "part2": (clock_rings, browser, get_an_app),
-    "part3": (music, videos, reader, headphones),
+    "part3": (music, videos, archives, reader, headphones),
     "part4": (sound_limits, app_limits, bluetooth_keyboard, console_when_the_session_cannot_start),
     "part5": (update, update_that_fails),
 }

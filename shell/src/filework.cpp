@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "filework.h"
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QRegularExpression>
+#include <QStorageInfo>
+#include <cerrno>
+#include <cstdio>
+#include <fcntl.h>
+#include <linux/fs.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static constexpr qint64 KEEP_FREE = 200 << 20; // a small file can unpack to more than any disk holds
+
+static bool exists(const QString &path) { return QFileInfo::exists(path) || QFileInfo(path).isSymLink(); }
+
+// Never over something that is there, not even if it has just appeared.
+static bool renameTo(const QString &from, const QString &to)
+{
+    const QByteArray a = QFile::encodeName(from), b = QFile::encodeName(to);
+    if (!renameat2(AT_FDCWD, a, AT_FDCWD, b, RENAME_NOREPLACE))
+        return true;
+    return errno == EINVAL && !exists(to) && !::rename(a, b); // FAT and others don't know the flag
+}
+
+static bool removeAll(const QString &path)
+{
+    const QFileInfo i(path);
+    return i.isDir() && !i.isSymLink() ? QDir(path).removeRecursively() : QFile::remove(path);
+}
+
+FileWork::FileWork(QObject *parent) : QObject(parent)
+{
+    m_timer.setInterval(500);
+    connect(&m_timer, &QTimer::timeout, this, &FileWork::look);
+}
+
+FileWork::~FileWork() { drop(); }
+
+// Where the ending begins. ".tar.gz" stays together, and a hidden file's name is no ending.
+static qsizetype stem(const QString &name)
+{
+    static const QRegularExpression ending(R"((\.tar)?\.[^. ]+$)", QRegularExpression::CaseInsensitiveOption);
+    const qsizetype at = name.lastIndexOf(ending);
+    return at > 0 ? at : name.size();
+}
+
+QString FileWork::freeName(const QString &folder, const QString &name, bool isFolder)
+{
+    QString path = folder + '/' + name;
+    const qsizetype dot = isFolder ? name.size() : stem(name);
+    for (int n = 2; exists(path); n++)
+        path = folder + '/' + name.first(dot) + QString(" (%1)").arg(n) + name.sliced(dot);
+    return path;
+}
+
+qint64 FileWork::sizeOf(const QString &path)
+{
+    struct stat s;
+    if (lstat(QFile::encodeName(path), &s))
+        return 0;
+    if (!S_ISDIR(s.st_mode))
+        return s.st_size;
+    qint64 sum = 0;
+    QDirIterator it(path, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+    while (it.hasNext())
+        if (const QFileInfo i = it.nextFileInfo(); !i.isDir() && !i.isSymLink())
+            sum += i.size();
+    return sum;
+}
+
+bool FileWork::isArchive(const QString &path)
+{
+    static const QRegularExpression ending(R"(\.(zip|7z|rar|tar|tgz|tbz2?|txz|tzst|tar\.(gz|bz2|xz|zst|lz|lzma))$)", QRegularExpression::CaseInsensitiveOption);
+    return ending.match(path).hasMatch();
+}
+
+// Returns the hidden name to write to; empty if that can't begin.
+QString FileWork::begin(const QString &text, const QString &folder, const QString &name, bool isFolder)
+{
+    if (busy())
+        return {};
+    m_target = freeName(folder, name, isFolder);
+    m_part = freeName(folder, ".elios-part");
+    m_text = text;
+    m_error.clear();
+    m_remove = m_unpacking = m_cancelled = false;
+    m_total = 0;
+    m_progress = -1;
+    return m_part;
+}
+
+void FileWork::run(const QString &program, const QStringList &arguments)
+{
+    m_process = new QProcess(this);
+    m_process->setProcessChannelMode(QProcess::ForwardedChannels);
+    m_process->setStandardInputFile(QProcess::nullDevice()); // nobody could answer a question about a password
+    connect(m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) { end(status == QProcess::NormalExit && code == 0); });
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) end(false); });
+    m_timer.start();
+    emit changed();
+    emit moved();
+    m_process->start(program, arguments);
+}
+
+void FileWork::copy(const QString &path, const QString &folder)
+{
+    const QFileInfo from(path);
+    if (busy())
+        return;
+    if (from.isDir() && (QDir(folder).canonicalPath() + '/').startsWith(from.canonicalFilePath() + '/')) {
+        emit finished(tr("A folder can't be put into itself."), {});
+        return;
+    }
+    const qint64 size = sizeOf(path);
+    if (size > QStorageInfo(folder).bytesAvailable()) {
+        emit finished(tr("There is not enough room for it."), {});
+        return;
+    }
+    begin(tr("Copying %1").arg(from.fileName()), folder, from.fileName(), from.isDir());
+    m_total = size;
+    m_source = path;
+    run("cp", {"-a", "--", path, m_part});
+}
+
+void FileWork::move(const QString &path, const QString &folder)
+{
+    const QFileInfo from(path);
+    if (busy() || QDir(folder) == from.dir())
+        return;
+    if (from.isDir() && !from.isSymLink() && (QDir(folder).canonicalPath() + '/').startsWith(from.canonicalFilePath() + '/')) {
+        emit finished(tr("A folder can't be put into itself."), {});
+        return;
+    }
+    const QString to = freeName(folder, from.fileName(), from.isDir());
+    if (renameTo(path, to)) {
+        emit finished({}, to);
+        return;
+    }
+    if (errno != EXDEV) {
+        emit finished(tr("It could not be moved."), {});
+        return;
+    }
+    copy(path, folder); // onto another disk
+    if (busy()) {
+        m_remove = true;
+        m_text = tr("Moving %1").arg(from.fileName());
+        emit changed();
+    }
+}
+
+// Archives come from anywhere, and their readers have had many holes: bsdtar sees the archive and the new folder, and nothing else.
+static QStringList confined(const QStringList &binds, const QStringList &command)
+{
+    return QStringList{"--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-net", "--unshare-cgroup-try", "--new-session", "--die-with-parent",
+        "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"} + binds +
+        QStringList{"--clearenv", "--setenv", "PATH", "/usr/bin", "--setenv", "LANG", "C.UTF-8", "--"} + command;
+}
+
+void FileWork::unpack(const QString &path)
+{
+    const QFileInfo from(path);
+    const QString name = from.fileName().first(stem(from.fileName()));
+    if (begin(tr("Unpacking %1").arg(from.fileName()), from.absolutePath(), name, true).isEmpty())
+        return;
+    if (!QDir().mkdir(m_part)) {
+        emit finished(tr("Nothing can be written in this folder."), {});
+        return;
+    }
+    m_unpacking = true;
+    run("bwrap", confined({"--ro-bind", from.absoluteFilePath(), "/archive", "--bind", m_part, "/new", "--chdir", "/new"},
+        {"bsdtar", "-x", "--no-same-owner", "--no-same-permissions", "--no-xattrs", "--no-acls", "--no-fflags", "-f", "/archive"}));
+}
+
+void FileWork::pack(const QString &path)
+{
+    const QFileInfo from(path);
+    if (begin(tr("Packing %1").arg(from.fileName()), from.absolutePath(), (from.isDir() ? from.fileName() : from.fileName().first(stem(from.fileName()))) + ".zip", false).isEmpty())
+        return;
+    // "./": a name that begins with @ or - would mean something else to bsdtar.
+    run("bsdtar", {"-c", "--format", "zip", "-f", m_part, "-C", from.absolutePath(), "./" + from.fileName()});
+}
+
+void FileWork::look()
+{
+    if (m_total > 0) {
+        m_progress = std::min(1.0, double(sizeOf(m_part)) / m_total);
+        emit moved();
+    }
+    if (QStorageInfo(QFileInfo(m_part).absolutePath()).bytesAvailable() < KEEP_FREE && m_total == 0 && m_error.isEmpty()) {
+        m_error = tr("There is not enough room for it.");
+        m_process->kill();
+    }
+}
+
+// Links that lead out of the new folder would show something else under an innocent name.
+static void cutLinks(const QString &folder)
+{
+    const QString inside = QDir(folder).canonicalPath() + '/';
+    QStringList bad;
+    QDirIterator it(folder, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+    while (it.hasNext())
+        if (const QFileInfo i = it.nextFileInfo(); i.isSymLink() && !i.canonicalFilePath().startsWith(inside))
+            bad << i.absoluteFilePath();
+    for (const QString &path : std::as_const(bad))
+        QFile::remove(path);
+}
+
+void FileWork::end(bool good)
+{
+    m_timer.stop();
+    m_process->deleteLater();
+    m_process = nullptr;
+    if (good && m_unpacking) {
+        cutLinks(m_part);
+        // A folder that holds nothing but a folder of the same name is one too many.
+        const QStringList inside = QDir(m_part).entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+        if (inside == QStringList{QFileInfo(m_target).fileName()} && QFileInfo(m_part + '/' + inside[0]).isDir() && renameTo(m_part + '/' + inside[0], m_target)) {
+            QDir().rmdir(m_part);
+            m_part.clear();
+        }
+    }
+    if (good && !m_part.isEmpty())
+        good = renameTo(m_part, m_target);
+    if (good && m_remove && !removeAll(m_source))
+        m_error = tr("It was copied, but the original could not be removed.");
+    if (!good) {
+        removeAll(m_part);
+        if (m_error.isEmpty() && !m_cancelled)
+            m_error = m_unpacking ? tr("This could not be unpacked. It is damaged, or needs a password.") : tr("That did not work. Is there room left?");
+    }
+    m_part.clear();
+    emit changed();
+    emit finished(m_error, good ? m_target : QString());
+}
+
+void FileWork::cancel()
+{
+    m_cancelled = true;
+    if (m_process)
+        m_process->kill();
+}
+
+void FileWork::drop()
+{
+    if (!m_process)
+        return;
+    m_process->disconnect(this);
+    m_process->kill();
+    m_process->waitForFinished(2000);
+    removeAll(m_part);
+}

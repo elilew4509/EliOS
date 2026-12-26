@@ -758,3 +758,15 @@ A screenshot is made with volume and power together, Print or Command+Shift+3, o
 - EliOS removes its panel, banner and volume display first. A test compares the picture with the screen, pixel for pixel.
 - **Found with it: tapping a banner never opened its app.** Its handler closed the banner first, which ended the handler too. Messages opened from the list did work, and the tests had only tried those. Fixed for all banners.
 - Not tested: the real buttons, and how long the A7 needs to pack 3 million pixels (`-l 3`, chosen without a measurement there).
+
+### D87. Files copies, moves, packs and unpacks
+It could only rename and throw away. What a course hands out is often a zip file, and so is what it wants back.
+
+- **`cp` and `bsdtar` do the work** (libarchive-tools, 1.3 MB: zip, 7z, rar, tar with its packings; it writes zip). Files shows the progress and can cancel. Copy, go to the folder, "Copy here".
+- **Never a half under a real name**: the result grows as `.elios-part` beside its place and is renamed at the end; never over something that is there ("name (2).txt"). Moving to another disk removes the original only after that.
+- **Unpacking runs in a sandbox** that has the archive, the new folder, no network and nothing else: archives come from anywhere. An archive with a path that leads out is refused as a whole; links that lead out are removed; no
+  program keeps special rights; below 200 MB of free space it ends. Tests try each but the last.
+- The kind of an archive follows from the name's ending: Qt's own list of types, which it uses where the system has none, takes `.tar.gz` for a single packed file. The first version of the test missed that, because "nothing bad
+  was unpacked" is also true when nothing is unpacked. It now asks for the good files too.
+- The same trap elsewhere: since D85 the unit tests had not compiled, and my filter for the output showed nothing. `tools/test` now prints why. They pass (4 of 4).
+- Not there: choosing several files at once, passwords for archives.

@@ -17,6 +17,7 @@ tzdata ca-certificates-bundle
 wlroots0.20 qt6-qtdeclarative qt6-qtwayland qt6-qtsvg layer-shell-qt   # EliOS itself
 grim                                  # screenshots
 bubblewrap                            # the sandbox of apps that are not part of EliOS
+libarchive-tools                      # Files packs and unpacks with it; 1.3 MB
 foot                                  # terminal
 qt6-qtwebengine                       # the browser, YouTube and Canvas (project_log.md, D80); a third of the image
 libsndfile faad2-libs libtag                # Music's decoders and tags

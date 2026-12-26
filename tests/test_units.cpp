@@ -8,6 +8,7 @@
 #include <xkbcommon/xkbcommon.h>
 #include "../shell/src/config.h"
 #include "../shell/src/device.h"
+#include "../shell/src/filework.h"
 #include "../shell/src/meters.h"
 #include "../shell/src/sketchpad.h"
 #include "../shell/src/storage.h"
@@ -36,6 +37,18 @@ int main(int argc, char **argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     qputenv("TZ", "Europe/Berlin");
     QGuiApplication app(argc, argv);
+    // Names for copies.
+    {
+        QTemporaryDir d;
+        const auto next = [&](const char *name, bool folder = false) {
+            const QString path = d.filePath(name);
+            if (folder) QDir().mkpath(path); else { QFile f(path); (void)f.open(QIODevice::WriteOnly); }
+            return QFileInfo(FileWork::freeName(d.path(), name, folder)).fileName();
+        };
+        CHECK(QFileInfo(FileWork::freeName(d.path(), "a.txt")).fileName() == "a.txt" && next("a.txt") == "a (2).txt" && (next("a (2).txt"), next("a.txt")) == "a (3).txt");
+        CHECK(next("b.tar.gz") == "b (2).tar.gz" && next(".hidden") == ".hidden (2)" && next("plain") == "plain (2)" && next("v1.2", true) == "v1.2 (2)" && next("Dr. Who") == "Dr. Who (2)");
+        CHECK(FileWork::isArchive("a.ZIP") && FileWork::isArchive("/x/b.tar.gz") && FileWork::isArchive("c.tgz") && !FileWork::isArchive("d.gz") && !FileWork::isArchive("zip") && !FileWork::isArchive("e.epub"));
+    }
     // The speakers: nothing the slider does may pass the cap.
     for (double v : {-1.0, 0.0, 0.01, 0.5, 1.0, 7.0, double(NAN), double(INFINITY)})
         CHECK(Audio::levelFor(v, -10200, -600) <= -600 && Audio::levelFor(v, -10200, -600) >= -10200);
@@ -439,7 +452,7 @@ int main(int argc, char **argv)
         CHECK(id == "web-docs-example-com" && second == "web-docs-example-com-2");
         CHECK(apps.find(id)["name"] == "Docs" && apps.find(id)["site"].toBool() && !apps.find(id)["trusted"].toBool());
         CHECK(!apps.removeSite("elios-files") && !apps.removeSite("web-../x") && apps.removeSite(id) && !apps.removeSite(id) && apps.find(id).isEmpty() && apps.removeSite(second));
-        const QStringList box = Applications::sandbox("web", {"elios-web"}, {.web = "green dark 24"}, "/home/x", "/run/x", "/run/d");
+        const QStringList box = Applications::sandbox("web", {"elios-web"}, {.look = "green dark 24", .downloads = true}, "/home/x", "/run/x", "/run/d");
         const QStringList plain = Applications::sandbox("other", {"other"}, {}, "/home/x", "/run/x", "/run/d");
         CHECK(box.contains("/home/x/Downloads") && !box.contains("/home/x/Documents") && box.contains("ELIOS_LOOK") && !plain.contains("/home/x/Downloads"));
     }

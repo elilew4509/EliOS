@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "files.h"
+#include "filework.h"
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
@@ -31,7 +32,7 @@ QVariantMap Files::list(const QString &path, bool hidden) const
         const QString type = i.isDir() ? "folder" : mime.mimeTypeForFile(i, QMimeDatabase::MatchExtension).name();
         out << QVariantMap{{"name", i.fileName()}, {"path", i.absoluteFilePath()}, {"folder", i.isDir()},
             {"size", i.isDir() ? -1 : i.size()}, {"modified", i.lastModified()},
-            {"kind", i.isDir() ? "folder" : type.startsWith("image/") ? "image" : type.startsWith("text/") ? "text" : type.startsWith("audio/") ? "music" : "file"}};
+            {"kind", i.isDir() ? "folder" : type.startsWith("image/") ? "image" : type.startsWith("text/") ? "text" : type.startsWith("audio/") ? "music" : FileWork::isArchive(i.fileName()) ? "archive" : "file"}};
     }
     return {{"error", ""}, {"entries", out}};
 }

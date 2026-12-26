@@ -2,6 +2,15 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Stands in for bwrap in tests/shellenv.py: writes down how it was called and runs the program on the guests' display.
 echo "$@" >> "$ELIOS_HOME/bwrap.log"
+case "$*" in *"--bind "*" /new "*) # Files unpacks: no namespaces here, so the places are put in by hand
+    while [ "$1" != -- ]; do
+        case "$1 $3" in "--ro-bind /archive") from=$2 ;; "--bind /new") to=$2 ;; esac
+        shift
+    done
+    cd "$to" || exit 1; shift
+    for a; do shift; [ "$a" = /archive ] && a=$from; set -- "$@" "$a"; done
+    exec "$@" ;;
+esac
 while [ "$1" != -- ]; do
     case "$1" in *.guests) export WAYLAND_DISPLAY="$1" ;; esac
     shift

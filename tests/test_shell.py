@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The shell and apps, used by touch on a pretend iPad. Positions are for landscape, 1024 x 768."""
-import glob, json
+import glob, io, json
 import os
-import re, signal, struct, subprocess, time
+import re, shutil, signal, struct, subprocess, tarfile, time, zipfile
 from harness import pixel, run_all
 from epub import make_epub
 from pdf import make_pdf
@@ -914,6 +914,56 @@ def test_an_app_that_ends_is_explained():
         open_it(); s.wait(lambda: starts() == 2, "a second start without a wait", 3)
         write(f"{group}/memory.events", "oom_kill 3\n"); write(f"{group}/cgroup.events", "populated 0\n")
         s.pump(0.8); s.shot("test-app-out-of-memory")
+
+
+def test_copy_move_and_archives():
+    """Files by touch: copy, move, pack, unpack; and archives that mean harm."""
+    with ShellSession() as s:
+        home = s.home; os.makedirs(f"{home}/Aaa/Inner"); write(f"{home}/Aaa/Inner/deep.txt", "deep"); write(f"{home}/Aaa/report.v2.txt", "report")
+        ready(s); s.start("elios-files"); s.pump(0.8)
+        row = lambda n: 85 + 60 * n + 30
+        more = lambda n: (s.tap(974, row(n)), s.pump(0.5))
+        listed = lambda f: sorted(os.listdir(f))
+        # Aaa is the first. Copy it beside itself: a name of its own.
+        more(0); s.shot("test-files-menu"); s.tap(406, 258); s.pump(0.4); s.shot("test-files-carry")
+        s.tap(862, 734); s.wait(lambda: os.path.exists(f"{home}/Aaa (2)/Inner/deep.txt"), "the copy"); assert ".elios-part" not in listed(home)
+        # Into itself: refused, and nothing changes.
+        more(0); s.tap(406, 258); s.pump(0.3); s.tap(300, row(0)); s.pump(0.4); s.tap(862, 734); s.pump(0.6); s.shot("test-files-itself")
+        assert listed(f"{home}/Aaa") == ["Inner", "report.v2.txt"], listed(f"{home}/Aaa")
+        # Back at home the copy moves into the first folder.
+        s.tap(984, 56); s.pump(0.4); more(1); s.tap(618, 258); s.pump(0.3); s.tap(300, row(0)); s.pump(0.4); s.tap(862, 734)
+        s.wait(lambda: os.path.exists(f"{home}/Aaa/Aaa (2)/report.v2.txt") and not os.path.exists(f"{home}/Aaa (2)"), "the move")
+        # Pack it, unpack it.
+        s.tap(984, 56); s.pump(0.4); more(0); s.tap(512, 322); s.wait(lambda: os.path.exists(f"{home}/Aaa.zip"), "the zip file")
+        names = subprocess.run(["bsdtar", "-tf", f"{home}/Aaa.zip"], stdout=subprocess.PIPE, text=True, check=True).stdout.split("\n")
+        assert any(n.endswith("Aaa/Inner/deep.txt") for n in names), names
+        os.rename(f"{home}/Aaa", f"{home}/Zzz"); os.makedirs(f"{home}/Aaa"); shutil.move(f"{home}/Aaa.zip", f"{home}/Aaa/Aaa.zip")
+        s.pump(0.3); s.tap(984, 56); s.pump(0.3); s.tap(300, row(0)); s.pump(0.6); s.tap(300, row(0)); s.pump(1.0); s.shot("test-files-unpacking")
+        s.wait(lambda: os.path.exists(f"{home}/Aaa/Aaa/Inner/deep.txt"), "its contents, without a folder too many"); s.pump(0.6); s.shot("test-files-unpacked")
+        assert open(f"{home}/Aaa/Aaa/report.v2.txt").read() == "report"
+    with ShellSession() as s:
+        home = s.home; os.makedirs(f"{home}/Aaa"); victim = f"{home}/notes.txt"; before = open(victim).read()
+        with zipfile.ZipFile(f"{home}/Aaa/a.zip", "w") as z:
+            z.writestr("good.txt", "good"); z.writestr("../../notes.txt", "bad"); z.writestr("../escaped", "bad"); z.writestr(home + "/absolute", "bad")
+        with tarfile.open(f"{home}/Aaa/b.tar.gz", "w:gz") as t:
+            for name, to in (("away", home), ("near", "good.txt")):
+                link = tarfile.TarInfo(name); link.type = tarfile.SYMTYPE; link.linkname = to; t.addfile(link)
+            f = tarfile.TarInfo("good.txt"); f.size = 3; f.mode = 0o4777; t.addfile(f, io.BytesIO(b"bad"))
+        with tarfile.open(f"{home}/Aaa/d.tar", "w") as t:  # a link, and then a file through it
+            link = tarfile.TarInfo("away"); link.type = tarfile.SYMTYPE; link.linkname = home; t.addfile(link)
+            f = tarfile.TarInfo("away/through"); f.size = 3; t.addfile(f, io.BytesIO(b"bad"))
+        write(f"{home}/Aaa/c.zip", "PK\3\4 this is none")
+        ready(s); s.start("elios-files"); s.pump(0.8); row = lambda n: 85 + 60 * n + 30
+        for n in (0, 1, 2, 3):
+            s.tap(984, 56); s.pump(0.4); s.tap(300, row(0)); s.pump(0.5); s.tap(300, row(len([f for f in os.listdir(f"{home}/Aaa") if os.path.isdir(f"{home}/Aaa/{f}")]) + n)); s.pump(1.2)
+            s.shot(f"test-files-harm-{n}")
+        seen = sorted(os.path.relpath(os.path.join(d, f), home) for d, ds, fs in os.walk(f"{home}/Aaa") for f in ds + fs)
+        assert open(victim).read() == before and not any(os.path.lexists(f"{home}/{f}") for f in ("escaped", "through", "Aaa/escaped", "absolute")), seen
+        assert {"Aaa/b/good.txt", "Aaa/b/near"} <= set(seen), seen
+        assert not os.path.lexists(f"{home}/Aaa/b/away") and not any("part" in f for f in seen), seen
+        assert not os.path.exists(f"{home}/Aaa/c"), "a damaged file left something"
+        assert not any(os.stat(f"{home}/{f}").st_mode & 0o4000 for f in seen if os.path.exists(f"{home}/{f}")), "a program with someone else's rights"
+        print(seen)
 
 
 def test_screenshots():

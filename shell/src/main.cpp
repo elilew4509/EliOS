@@ -12,6 +12,7 @@
 #include "device.h"
 #include "document.h"
 #include "files.h"
+#include "filework.h"
 #include "headphones.h"
 #include "images.h"
 #include "keyboard.h"
@@ -86,6 +87,7 @@ int main(int argc, char *argv[])
     singleton<Audio>("Audio");
     singleton<Applications>("Applications");
     singleton<Files>("FileSystem");
+    singleton<FileWork>("FileWork");
     singleton<TextFile>("TextFile");
     singleton<Pin>("Pin");
     singleton<Catalogue>("Catalogue");

@@ -7,7 +7,7 @@ DEV_PKGS="qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtwayland-dev qt6-qtsvg-dev l
  wlroots0.20-dev wayland-dev wayland-protocols libxkbcommon-dev pixman-dev libinput-dev libdrm-dev linux-headers"
 HOST_PKGS="ffmpeg qpdf openssh-keygen cpio kmod qemu-hw-display-virtio-gpu qemu-hw-display-virtio-gpu-pci build-base clang21 lld21 meson cmake samurai pkgconf python3 bash coreutils
  grim foot wvkbd dbus font-dejavu py3-fonttools font-liberation adwaita-icon-theme hicolor-icon-theme mesa-dri-gallium qt6-qtbase-x11
- qemu-aarch64 qemu-system-aarch64 qemu-img e2fsprogs dosfstools mtools fakeroot zstd wtype wl-clipboard py3-dbus py3-gobject3"
+ libarchive-tools qemu-aarch64 qemu-system-aarch64 qemu-img e2fsprogs dosfstools mtools fakeroot zstd wtype wl-clipboard py3-dbus py3-gobject3"
 
 mkdir -p "$WORK/dl"
 fetch() { # arch
