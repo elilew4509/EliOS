@@ -571,6 +571,29 @@ def test_notes():
         s.tap(700, 350); s.pump(0.3); type_text(s, "!"); s.ok(f"close {s.active}"); s.wait(lambda: body().endswith("!"), f"the last letter; {body()!r}")
 
 
+def test_study_cards():
+    """A note with lines like "word – meaning" is a pile of cards: by touch, then with keys."""
+    def lit(name, *places):
+        """Which of these places are in the color of the likeliest choice?"""
+        s.pump(0.4); shot = s.shot(f"test-cards-{name}"); return [near(pixel(shot, 2 * x, 2 * y), ACCENT) for x, y in places]
+    left, right, first = (200, 700), (900, 700), (340, 386)  # turn or answer; the choices at the end
+    with ShellSession() as s:
+        write(f"{s.home}/Documents/Notes/bio.txt", "Biology\nmitosis – division of a cell\nosmosis – water through a membrane\nATP: what cells spend\n")
+        ready(s); s.start("elios-notes"); s.pump(1.0); s.tap(762, 58); assert lit("front", left, right) == [True, True]
+        s.tap(512, 714); assert lit("back", left, right) == [False, True]                      # turned
+        s.tap(260, 714); assert lit("next", left, right) == [True, True]                       # not yet
+        for _ in range(2): s.tap(512, 400); s.pump(0.3); s.tap(760, 714); s.pump(0.3)             # the card itself turns it, too
+        assert lit("last", left, right) == [True, True], "what wasn't known did not come back"
+        type_text(s, "-k space", "-k Right"); assert lit("done", left, first) == [False, True]
+        s.tap(512, 398); assert lit("again", left, right) == [True, True]                      # that one again
+        type_text(s, "-k space", "-k space"); assert lit("all", left, first) == [False, False]
+        s.tap(512, 434)                                                                       # now all three
+        for _ in range(2): type_text(s, "-k space", "-k space")
+        assert lit("third", left, right) == [True, True], "all again was not all"
+        type_text(s, "-k Escape"); s.pump(0.4); assert lit("back-in-note", left, (970, 45)) == [False, True]
+        assert open(f"{s.home}/Documents/Notes/bio.txt").read().endswith("spend\n") and not qml(s), qml(s)
+
+
 def test_a_note_becomes_a_file_to_hand_in():
     essay = ("My *Garden* & I\n\n# Soil\nBeans want **warm** soil; 2 * 3 * 4 stays. \\*So* does this.\n" + "Water comes in the evening, and the wall keeps the day's warmth for the beans. " * 9 + "\n- a spade\n- a *small* fork\n"
              "1. Dig\n2. Sow\nThen wait.\n1. Eat\n## Tools <b>\n☐ Buy seeds\n" + "\n".join(f"Row {n} of the beans." for n in range(1, 60)))

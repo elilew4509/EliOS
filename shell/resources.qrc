@@ -62,10 +62,11 @@
 <file>glyphs/redo.svg</file>
 <file>glyphs/camera.svg</file>
 <file>glyphs/calendar.svg</file>
+<file>glyphs/cards.svg</file>
 <file>glyphs/repeat.svg</file>
 <file>glyphs/wifi-0.svg</file>
 <file>glyphs/wifi-1.svg</file>
 <file>glyphs/wifi-2.svg</file>
 <file>glyphs/wifi-3.svg</file>
 <file>glyphs/wifi-none.svg</file>
-</qresource><qresource prefix="/qt/qml/EliOS/Apps"><file alias="calc.mjs">apps/calc.mjs</file></qresource><qresource prefix="/qt/qml/EliOS/Ui"><file alias="pages.mjs">ui/pages.mjs</file></qresource><qresource prefix="/qt/qml/EliOS/Shell"><file alias="finding.mjs">shell/finding.mjs</file></qresource></RCC>
+</qresource><qresource prefix="/qt/qml/EliOS/Apps"><file alias="calc.mjs">apps/calc.mjs</file><file alias="cards.mjs">apps/cards.mjs</file></qresource><qresource prefix="/qt/qml/EliOS/Ui"><file alias="pages.mjs">ui/pages.mjs</file></qresource><qresource prefix="/qt/qml/EliOS/Shell"><file alias="finding.mjs">shell/finding.mjs</file></qresource></RCC>

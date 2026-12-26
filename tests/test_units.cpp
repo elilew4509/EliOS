@@ -442,6 +442,29 @@ int main(int argc, char **argv)
     int steps = 0;
     while (pad.canUndo()) { pad.undo(); steps++; }
     CHECK(steps > 20 && steps < 200);
+    { // Study cards
+        const QJSValue m = js.importModule(QFileInfo(QString::fromLocal8Bit(argv[1])).path() + "/cards.mjs");
+        CHECK(!m.isError());
+        const auto cards = [&](const char *t) { QStringList out; const QVariantList l = m.property("read").call({QString::fromUtf8(t)}).toVariant().toList(); for (const QVariant &v : l) out << v.toMap()["front"].toString() + '|' + v.toMap()["back"].toString(); return out.join('\n'); };
+        CHECK(cards("Title - not a card\nmitosis – division\n- der Hund = the dog\n1. H2O: water\n**osmosis** — *slow* flow\na\tb") == QString::fromUtf8("mitosis|division\nder Hund|the dog\nH2O|water\nosmosis|slow flow\na|b"));
+        CHECK(cards("T\nwell-known - famous\n# Part: one\njust a line\nhttps://example.com\nat 10:30\n--- - ---\n = x\nx = \n☐ milk") == "well-known|famous");
+        CHECK(cards("T\r\na: b\r\n") == "a|b" && cards("") == "" && cards("a - b") == "");
+        // What isn't known comes back after three others, until it is; it counts as missed once.
+        QJSValue round = m.property("begin").call({5, js.evaluate("() => 0.999")}); // in this order
+        const auto pile = [&] { QString out; for (const QVariant &v : round.property("pile").toVariant().toList()) out += v.toString(); return out; };
+        const auto answer = [&](bool knew) { round = m.property("answer").call({round, knew}); return pile(); };
+        CHECK(pile() == "01234" && answer(false) == "12304" && answer(true) == "2304" && answer(true) == "304" && answer(true) == "04" && answer(false) == "40" && answer(true) == "0" && answer(false) == "0" && answer(true) == "" && answer(true) == "");
+        CHECK(round.property("missed").toVariant().toList().size() == 1 && round.property("count").toInt() == 5);
+        QString all = m.property("begin").call({200}).property("pile").toVariant().toStringList().join(' ');
+        QStringList sorted = all.split(' '); std::sort(sorted.begin(), sorted.end()); sorted.removeDuplicates();
+        CHECK(sorted.size() == 200);
+        // It is read again at every letter typed: a long note must not make that slow.
+        QString many = "T\n";
+        for (int i = 0; i < 1000; i++) many += i % 3 ? "The water comes in the evening, and the wall keeps the warmth of the day.\n" : "word – meaning of it\n";
+        QElapsedTimer t; t.start();
+        CHECK(m.property("read").call({many}).property("length").toInt() == 334);
+        printf("cards: %.1f ms for a note of 1000 lines\n", t.nsecsElapsed() / 1e6);
+    }
     { // The search on the home screen: what is a sum, and what Return opens.
         const QJSValue m = js.importModule(QFileInfo(QString::fromLocal8Bit(argv[1])).path() + "/../shell/finding.mjs");
         CHECK(!m.isError());

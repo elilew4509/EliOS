@@ -2,6 +2,7 @@
 import QtQuick
 import EliOS.Ui
 import EliOS.System
+import "cards.mjs" as Pile
 AppWindow {
     id: root
     readonly property bool wide: width >= 760
@@ -11,19 +12,24 @@ AppWindow {
     property bool filling: false
     property string message: ""
     property var notes: Notes.list()
-    title: wide || !open ? qsTr("Notes") : ""
-    canGoBack: !wide && open
-    onBack: () => { if (removal.visible) { removal.close(); return true; } if (paper.visible) { paper.close(); return true; } if (!canGoBack) return false; leave(); return true; }
+    // Two lines like "mitosis – division of a cell" make a pile of cards to practice with.
+    readonly property var cards: open ? Pile.read(edit.text) : []
+    property var practice: null // the cards on the table
+    title: practice ? qsTr("Cards") : wide || !open ? qsTr("Notes") : ""
+    canGoBack: practice !== null || !wide && open
+    onKey: event => practice !== null && table.item.key(event)
+    onBack: () => { if (practice) { practice = null; return true; } if (removal.visible) { removal.close(); return true; } if (paper.visible) { paper.close(); return true; } if (!canGoBack) return false; leave(); return true; }
     actions: [
-        PushButton { visible: root.open; glyph: "check-list"; onClicked: root.toggleList() },
-        PushButton { visible: root.open; glyph: "file"; onClicked: paper.start() },
-        PushButton { visible: root.open; glyph: "trash"; onClicked: root.dirty || root.file ? removal.open() : root.leave() },
-        PushButton { glyph: "plus"; primary: true; visible: root.wide || !root.open; onClicked: root.begin() }
+        PushButton { visible: root.open && !root.practice && root.cards.length > 1; glyph: "cards"; onClicked: { root.keep(); edit.focus = false; Qt.inputMethod.hide(); root.practice = root.cards; } Accessible.name: qsTr("Cards") },
+        PushButton { visible: root.open && !root.practice; glyph: "check-list"; onClicked: root.toggleList() },
+        PushButton { visible: root.open && !root.practice; glyph: "file"; onClicked: paper.start() },
+        PushButton { visible: root.open && !root.practice; glyph: "trash"; onClicked: root.dirty || root.file ? removal.open() : root.leave() },
+        PushButton { glyph: "plus"; primary: true; visible: !root.practice && (root.wide || !root.open); onClicked: root.begin() }
     ]
     onActiveChanged: active ? refresh() : keep()
     onClosing: event => { keep(); event.accepted = message === ""; message = ""; }
     Component.onCompleted: if (wide && notes.length) show(notes[0].path)
-    Asked { onCame: what => { search.text = ""; root.show(what); } } // from the search
+    Asked { onCame: what => { root.practice = null; search.text = ""; root.show(what); } } // from the search
 
     Shortcut { sequences: [StandardKey.New]; onActivated: root.begin() }
     Shortcut { sequences: [StandardKey.Find]; onActivated: { if (!root.wide && root.open) root.leave(); search.input.forceActiveFocus(); } }
@@ -136,6 +142,11 @@ AppWindow {
             Label { visible: root.open && !edit.text && !edit.preeditText; x: edit.inset; y: 18; text: qsTr("Title"); color: Theme.muted; size: 28; font.weight: Font.Bold }
         }
         Empty { visible: !root.open && root.wide; glyph: "text"; title: qsTr("No note open"); detail: qsTr("Choose one on the left, or tap + to write.") }
+    }
+    Loader {
+        id: table
+        anchors.fill: parent; active: root.practice !== null
+        sourceComponent: Cards { all: root.practice || []; onDone: root.practice = null }
     }
     Dialog {
         id: paper

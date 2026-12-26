@@ -957,9 +957,16 @@ What a page plays went on behind the home screen already, but nothing outside it
 - **Not tested:** headphones' buttons with a website, and how long the battery lasts.
 
 ### D109. The headphones' volume after a crash of the sound server
-`headphones` on the virtual iPad failed now and then, first taken for the PC's load. Repeated on purpose: 4 of 16 runs without extra load, none of 4 under full load. After the sound server is killed, the music's channel comes back,
+`headphones` on the virtual iPad failed now and then, first taken for the PC's load. Repeated on purpose: 2 of 8 failed beside other tests, 2 of 8 with nothing else running, none of 4 under full load. After the sound server is killed, the music's channel comes back,
 but sometimes not the one that carries the volume (BlueZ: "Unable to set volume: Socket not connected"); the slider then moved without effect. EliOS had asked for the music's channel only.
 
 - Now it asks for the other one as well, five seconds later, when both sides have had their chance.
 - **Another failure of the same test is not explained:** in the release's rehearsal the sound server itself made the sound quiet from the beginning, instead of the headphones. That is the harmless side: 40% stays 40% or becomes less.
 - In the test both ends share one Bluetooth service, so real headphones may never have done this.
+
+### D110. Study cards from a note
+Lines like "mitosis – division of a cell" (also with "=", ": " or a tab, as copied from a table) are cards. As soon as a note has two, a button in Notes lays them on the table: think, turn the card, "Not yet" or "I knew it".
+
+- What wasn't known comes back after three others, until it is; at the end those can be repeated alone. Meaning first or word first.
+- **No app of its own, no files of its own, no plan of days:** the note stays the only place, and can be written on a PC or come from Canvas. Whoever wants more has Quizlet in Get Apps.
+- With a keyboard: Space turns the card, then 1 or 2, or the arrows.
