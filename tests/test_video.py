@@ -97,6 +97,19 @@ def test_what_cannot_be_played():
         assert not qml(s), qml(s)
 
 
+def test_beside_another_app():
+    with Videos() as s:
+        path = f"{s.home}/Videos/a.mp4"; film(path, each=8); s.play(path); s.until("red"); s.pump(0.5); video = s.active
+        other = s.start("elios-calculator"); s.pump(1); s.ok(f"show {video}"); s.pump(0.6)
+        s.ok(f"beside {video}"); s.wait(lambda: s.beside == other["id"], "both"); s.pump(0.8); s.shot("video-beside")
+        # The film was paused behind the calculator. It goes on, and does so while the other one is used.
+        s.tap(700, 400); s.pump(0.4); s.tap(560, 730); s.pump(0.6)
+        s.tap(200, 700); s.wait(lambda: s.active == other["id"], "the calculator"); s.until("lime", 12, x=1536); s.until("blue", 12, x=1536); s.shot("video-beside-goes-on")
+        # Nobody sees it on the lock screen.
+        s.ok("cover"); s.pump(1.5); s.ok("open"); s.pump(0.8); a = s.colour(x=1536); s.pump(9); assert s.colour(x=1536) == a == "blue", (a, s.colour(x=1536))
+        assert not qml(s), qml(s)
+
+
 def test_damaged_films_and_a_restless_finger():
     import random
     dice = random.Random(7)

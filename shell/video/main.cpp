@@ -5,6 +5,7 @@
 //   elios-video [FILE]
 #include "../src/config.h"
 #include "../src/images.h"
+#include "../src/shown.h"
 #include "../web/awake.h"
 #include "film.h"
 #include <QGuiApplication>
@@ -28,6 +29,7 @@ int main(int argc, char *argv[])
         QJSEngine::setObjectOwnership(Config::shared(), QJSEngine::CppOwnership);
         return Config::shared();
     });
+    qmlRegisterType<Shown>("EliOS.System", 1, 0, "Shown");
     qmlRegisterType<Awake>("EliOS.System", 1, 0, "Awake");
     qmlRegisterType<Film>("EliOS.System", 1, 0, "Film");
     qmlRegisterSingletonType<Shelf>("EliOS.System", 1, 0, "Shelf", [](QQmlEngine *, QJSEngine *) -> QObject * { return new Shelf; });

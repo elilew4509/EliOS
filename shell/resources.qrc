@@ -1,5 +1,6 @@
 <RCC><qresource prefix="/">
 <file>glyphs/calculator.svg</file>
+<file>glyphs/beside.svg</file>
 <file>glyphs/terminal.svg</file>
 <file>glyphs/monitor.svg</file>
 <file>glyphs/tile-shade.svg</file>

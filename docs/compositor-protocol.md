@@ -12,7 +12,8 @@ fails is answered with `{"event":"error"}`; success is silent.
 |---|---|
 | `home` | show the home screen |
 | `show ID`, `close ID`, `kill ID` | bring an app to the front; ask it to close; end it |
-| `beside ID` | show an app on the right of the one on screen (or of the last one used); upright, below it. The two come and go together until the divider between them is pushed to an edge, or one is closed |
+| `beside ID` | show an app on the right of the one on screen (or of the last one used); upright, below it. The two come and go together, and a full-screen app has only its own part, until the divider between them is pushed to an edge, or one is closed |
+| `alone ID` | show an app without the one that shared the screen with it |
 | `divider RRGGBB RRGGBB` | the colors of the space between two apps and of the handle in it |
 | `action NAME` | act like a gesture: `home`, `overview`, `back`, `notifications`, `control-center` |
 | `rotate normal\|90\|180\|270` | turn the picture |

@@ -31,7 +31,7 @@ backend_sources = [virtual_keyboard, files('src/alarms.cpp', 'src/applications.c
   'src/config.cpp', 'src/device.cpp', 'src/feeds.cpp', 'src/filework.cpp', 'src/document.cpp', 'src/files.cpp', 'src/headphones.cpp', 'src/helperstart.cpp', 'media/remote.cpp', 'src/images.cpp', 'src/keyboard.cpp', 'src/marks.cpp', 'src/meters.cpp',
   'src/notes.cpp', 'src/notifications.cpp', 'src/nowplaying.cpp', 'src/paper.cpp', 'src/pictures.cpp', 'src/pin.cpp', 'src/player.cpp', 'src/pond.cpp', 'src/report.cpp', 'src/screenshot.cpp', 'src/arrivals.cpp', 'src/sketchpad.cpp', 'src/storage.cpp', 'src/textfile.cpp', 'src/wifi.cpp', 'src/words.cpp')]
 backend_moc = qt.compile_moc(headers: files('src/alarms.h', 'src/applications.h', 'src/audio.h', 'src/bluetooth.h', 'src/calendar.h', 'src/catalogue.h', 'src/compositor.h',
-  'src/config.h', 'src/device.h', 'src/document.h', 'src/files.h', 'src/filework.h', 'src/headphones.h', 'src/keyboard.h', 'src/marks.h', 'src/meters.h', 'src/notes.h', 'src/notifications.h', 'src/nowplaying.h', 'src/paper.h', 'src/pin.h', 'src/player.h', 'src/pond.h', 'src/report.h', 'src/screenshot.h', 'src/arrivals.h', 'src/sketchpad.h', 'src/storage.h', 'src/textfile.h', 'src/wifi.h', 'src/words.h'),
+  'src/config.h', 'src/device.h', 'src/document.h', 'src/files.h', 'src/filework.h', 'src/headphones.h', 'src/keyboard.h', 'src/marks.h', 'src/meters.h', 'src/notes.h', 'src/notifications.h', 'src/nowplaying.h', 'src/paper.h', 'src/pin.h', 'src/player.h', 'src/pond.h', 'src/report.h', 'src/screenshot.h', 'src/shown.h', 'src/arrivals.h', 'src/sketchpad.h', 'src/storage.h', 'src/textfile.h', 'src/wifi.h', 'src/words.h'),
   sources: files('src/player.cpp'), dependencies: qt_deps)
 shell_args = ['-DELIOS_VERSION="' + meson.project_version() + '"']
 
@@ -54,7 +54,7 @@ idle_inhibit = [
   custom_target('idle-inhibit-code', input: idle_xml, output: 'idle-inhibit-unstable-v1-protocol.c', command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])]
 # Videos: a program of its own too, so that the decoders run in the sandbox. FFmpeg is there for the browser.
 executable('elios-video', 'video/main.cpp', 'video/film.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp',
-  qt.compile_moc(headers: files('src/config.h', 'web/awake.h', 'video/film.h'), dependencies: qt_deps), ui_module,
+  qt.compile_moc(headers: files('src/config.h', 'src/shown.h', 'web/awake.h', 'video/film.h'), dependencies: qt_deps), ui_module,
   qt.qml_module('EliOS.Video', version: '1.0', qml_sources: files('video/Videos.qml'), dependencies: qt_deps), resources,
   dependencies: [qt_deps, wayland_client, alsa, dependency('libavformat'), dependency('libavcodec'), dependency('libavutil'), dependency('libswscale'), dependency('libswresample')], install: true)
 

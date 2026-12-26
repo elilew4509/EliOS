@@ -21,6 +21,7 @@ bool lock_possible(struct server *s) {
 
 static void set_locked(struct server *s, bool locked) {
 	s->locked = locked;
+	apps_locked(s);
 	if (locked) {
 		input_cancel(s); /* fingers that are down belong to the app behind the lock */
 	}

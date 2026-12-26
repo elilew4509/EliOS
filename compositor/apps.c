@@ -200,11 +200,15 @@ static struct wlr_box room(struct app *app) {
 	return box;
 }
 
+static bool on_screen(struct app *app) {
+	struct server *s = app->server;
+	return s->active && (app == s->active || app == app_partner(s->active));
+}
+
 static void divider_place(struct server *s) {
 	struct app *partner = app_partner(s->active);
-	bool there = partner && !s->active->fullscreen && !partner->fullscreen;
-	wlr_scene_node_set_enabled(&s->divider->node, there);
-	if (!there) {
+	wlr_scene_node_set_enabled(&s->divider->node, partner);
+	if (!partner) {
 		s->dividing = false;
 		return;
 	}
@@ -312,6 +316,27 @@ bool app_beside(struct server *s, struct app *app) {
 	return true;
 }
 
+/* Behind the lock screen nobody sees them. */
+void apps_locked(struct server *s) {
+	struct app *app;
+	wl_list_for_each(app, &s->apps, link) {
+		if (app->mapped && on_screen(app_root(app))) {
+			wlr_xdg_toplevel_set_suspended(app->toplevel, s->locked);
+		}
+	}
+}
+
+void app_alone(struct server *s, struct app *app) {
+	app = app_root(app);
+	if (app_partner(app)) {
+		if (app == s->active) {
+			app_show(s, NULL);
+		}
+		part(s);
+	}
+	app_show(s, app);
+}
+
 void app_touched(struct server *s, struct wlr_surface *surface) {
 	if (s->locked || s->layer_focus || !app_partner(s->active)) {
 		return;
@@ -346,7 +371,7 @@ static void place(struct app *app) {
 			box.x + (box.width - w) / 2, box.y + (box.height - h) / 2);
 		return;
 	}
-	if (app->fullscreen && s->output) {
+	if (app->fullscreen && s->output && !app_partner(app)) { /* of two, each has only its own part */
 		box.x = box.y = 0;
 		wlr_output_effective_resolution(s->output, &box.width, &box.height);
 	}
@@ -354,28 +379,17 @@ static void place(struct app *app) {
 	wlr_scene_node_set_position(&app->tree->node, box.x, box.y);
 }
 
-static bool on_screen(struct app *app) {
-	struct server *s = app->server;
-	return s->active && (app == s->active || app == app_partner(s->active));
-}
-
 void apps_arrange(struct server *s) {
-	struct app *app, *full = NULL;
+	struct app *app;
 	wl_list_for_each(app, &s->apps, link) {
 		/* Hidden apps are resized when they are shown: resizing makes them redraw. */
 		if (app->mapped && on_screen(app_root(app))) {
 			place(app);
-			full = app->fullscreen && !app->toplevel->parent && !(full && full == s->active) ? app : full;
 		}
 	}
 	divider_place(s);
 	/* A full-screen app covers the bars, but not panels and the keyboard above them. */
-	if (full) {
-		wl_list_for_each_reverse(app, &s->apps, link) {
-			if (app->mapped && app_root(app) == full) {
-				wlr_scene_node_raise_to_top(&app->tree->node); /* and the one beside it */
-			}
-		}
+	if (s->active && s->active->fullscreen && !app_partner(s->active)) {
 		wlr_scene_node_place_above(&s->app_tree->node, &s->layers[2]->node);
 	} else {
 		wlr_scene_node_place_below(&s->app_tree->node, &s->layers[2]->node);
@@ -413,7 +427,7 @@ static void set_visible(struct app *app, bool visible) {
 		if (other->mapped && app_root(other) == app) {
 			wlr_scene_node_set_enabled(&other->tree->node, visible);
 			wlr_xdg_toplevel_set_activated(other->toplevel, visible);
-			wlr_xdg_toplevel_set_suspended(other->toplevel, !visible);
+			wlr_xdg_toplevel_set_suspended(other->toplevel, !visible || app->server->locked);
 		}
 	}
 	set_oom_score(app, visible ? OOM_FOREGROUND : OOM_BACKGROUND);
@@ -544,9 +558,6 @@ static void on_request_fullscreen(struct wl_listener *listener, void *data) {
 	}
 	app->fullscreen = app->toplevel->requested.fullscreen;
 	wlr_xdg_toplevel_set_fullscreen(app->toplevel, app->fullscreen);
-	if (app->fullscreen && app->mapped && app == app_partner(app->server->active)) {
-		app_show(app->server, app); /* it covers the other one, so it gets the keyboard */
-	}
 	apps_arrange(app->server);
 }
 

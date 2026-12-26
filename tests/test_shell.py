@@ -193,6 +193,20 @@ def test_overview_closes_and_opens():
         s.pump(0.5); s.tap(300, 420); s.wait(lambda: s.active == a["id"], "calculator")
 
 
+def test_two_apps_beside_each_other():
+    with ShellSession() as s:
+        ready(s); calc = s.start("elios-calculator"); s.pump(0.5); notes = s.start("elios-notes"); s.pump(0.8)
+        overview = lambda name=None: (s.swipe(512, 766, 512, 450, hold=0.45), s.pump(0.9), s.shot(name))
+        # The button of the app in front takes the one used before it along.
+        overview("test-beside-overview"); s.tap(570, 172); s.wait(lambda: (s.active, s.beside) == (notes["id"], calc["id"]), "both on screen"); s.pump(0.8); s.shot("test-beside")
+        s.tap(252, 700); s.wait(lambda: s.active == calc["id"], "the keyboard for the calculator"); assert s.beside == notes["id"]
+        s.ok("home"); s.pump(0.4); assert s.beside == 0
+        s.ok(f"show {notes['id']}"); s.pump(0.6); assert s.beside == calc["id"]
+        # The same button parts them.
+        overview("test-beside-paired"); s.tap(570, 172); s.wait(lambda: s.active and not s.beside, "one alone"); assert s.active == notes["id"]
+        bad = [w for w in s.warnings() if "textinput" not in w]; assert not bad, bad  # Qt says that whenever a window with a field closes
+
+
 def test_search_and_keyboard():
     with ShellSession() as s:
         ready(s); s.tap(860, 180)

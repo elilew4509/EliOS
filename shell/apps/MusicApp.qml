@@ -20,8 +20,9 @@ AppWindow {
         PushButton { visible: root.album && !root.large; glyph: "play"; text: qsTr("Play"); primary: true; onClicked: root.playAll(root.album.songs, 0, false) },
         Segments { visible: !root.canGoBack; options: [["albums", qsTr("Albums")], ["songs", qsTr("Songs")]]; value: root.view; onChosen: v => root.view = v }
     ]
-    onActiveChanged: if (active) Songs.refresh(); else Player.inBackground()
-    Connections { target: Player; function onChanged() { if (!root.active) Player.inBackground(); } }
+    onActiveChanged: if (active) Songs.refresh()
+    Shown { id: shown; window: root; onChanged: if (!on) Player.inBackground() }
+    Connections { target: Player; function onChanged() { if (!shown.on) Player.inBackground(); } }
     Component.onCompleted: if (Arguments[0]) { const all = Songs.beside(Arguments[0]); Player.play(all, all.indexOf(Arguments[0])); large = true; }
 
     function playAll(songs, index, shuffled) { Player.play(songs.map(s => s.path), index, shuffled); }
@@ -167,7 +168,7 @@ AppWindow {
                 property real at: 0
                 property bool held: false
                 width: parent.width; height: 52
-                Timer { running: stage.visible && root.active && !line.held; interval: 500; repeat: true; triggeredOnStart: true; onTriggered: line.at = Player.position() }
+                Timer { running: stage.visible && shown.on && !line.held; interval: 500; repeat: true; triggeredOnStart: true; onTriggered: line.at = Player.position() }
                 Connections { target: Player; function onChanged() { if (!line.held) line.at = Player.position(); } }
                 readonly property real part: Player.duration > 0 ? Math.min(1, at / Player.duration) : 0
                 Bars { y: line.held ? 10 : 14; width: parent.width; height: line.held ? 22 : 14; value: line.part }

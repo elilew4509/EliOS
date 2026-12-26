@@ -291,6 +291,9 @@ static void run_command(struct client *c, char *line) {
 			ok = true;
 		} else if (strcmp(command, "beside") == 0 && app && app->mapped) {
 			ok = app_beside(s, app);
+		} else if (strcmp(command, "alone") == 0 && app && app->mapped) {
+			app_alone(s, app);
+			ok = true;
 		} else if (strcmp(command, "divider") == 0 && a && b) {
 			divider_colors(s, strtoul(a, NULL, 16), strtoul(b, NULL, 16));
 			ok = true;

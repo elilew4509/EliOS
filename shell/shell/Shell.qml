@@ -138,7 +138,10 @@ Scope {
             Compositor.send("gesture " + k + " " + Config[map[k]]);
     }
 
+    readonly property string dividerColors: "divider " + Theme.hex(Theme.background) + " " + Theme.hex(Theme.muted)
+    onDividerColorsChanged: Compositor.send(dividerColors)
     Component.onCompleted: {
+        Compositor.send(dividerColors);
         // A shell that crashed with the screen off must bring it back.
         Device.setScreen(true);
         Device.setBrightness(Config.brightness);

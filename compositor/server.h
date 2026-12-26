@@ -146,6 +146,8 @@ void apps_detail(struct server *s);
 bool shows_video(struct server *s, struct wl_client *client);
 void app_show(struct server *s, struct app *app); /* NULL: the home screen. One of a pair brings the other along */
 bool app_beside(struct server *s, struct app *app); /* on the right of the app on screen, or of the last one used */
+void app_alone(struct server *s, struct app *app); /* without the one beside it */
+void apps_locked(struct server *s); /* or no longer */
 struct app *app_partner(struct app *app); /* the one it shares the screen with, or NULL */
 void app_touched(struct server *s, struct wlr_surface *surface); /* the keyboard goes to the app that is touched */
 bool divider_down(struct server *s, int32_t id, double x, double y); /* true if the finger is on it */

@@ -10,7 +10,8 @@ AppWindow {
     property var victim: null
     onBack: () => { if (!victim) return false; victim = null; return true; }
     readonly property real drawing: { const p = processes.find(p => p.name.startsWith("elios-compos")); return p ? p.cpu : -1; }
-    Binding { target: Meters; property: "running"; value: root.active } // asleep in the background
+    Shown { id: shown; window: root }
+    Binding { target: Meters; property: "running"; value: shown.on } // asleep in the background
     Connections { target: Meters; function onChanged() { root.f = Device.facts(); root.processes = Device.processes(); } }
     Column {
         id: meters

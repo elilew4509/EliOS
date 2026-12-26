@@ -11,7 +11,7 @@ AppWindow {
     title: editing ? (editing.id ? qsTr("Edit alarm") : qsTr("New alarm")) : qsTr("Clock")
     canGoBack: editing !== null
     onBack: () => { if (!editing) return false; editing = null; return true; }
-    onActiveChanged: now = Date.now()
+    Shown { id: shown; window: root; onChanged: root.now = Date.now() }
     onPageChanged: now = Date.now()
     actions: [
         Segments {
@@ -43,9 +43,9 @@ AppWindow {
         return (h ? h + ":" : "") + two(Math.floor(s / 60) % 60) + ":" + two(s % 60) + (tenths ? "." + Math.floor(ms / 100) % 10 : "");
     }
     // In the background nothing here ticks; the shell rings.
-    Timer { running: root.active && root.page === "alarms"; interval: 15000; repeat: true; onTriggered: root.now = Date.now() }
-    Timer { running: root.active && root.page === "timer" && Config.timerEnd > 0; interval: 200; repeat: true; onTriggered: root.now = Date.now() }
-    Timer { running: root.active && root.page === "stopwatch" && Config.stopwatchStart > 0; interval: 100; repeat: true; onTriggered: root.now = Date.now() }
+    Timer { running: shown.on && root.page === "alarms"; interval: 15000; repeat: true; onTriggered: root.now = Date.now() }
+    Timer { running: shown.on && root.page === "timer" && Config.timerEnd > 0; interval: 200; repeat: true; onTriggered: root.now = Date.now() }
+    Timer { running: shown.on && root.page === "stopwatch" && Config.stopwatchStart > 0; interval: 100; repeat: true; onTriggered: root.now = Date.now() }
 
     // ---- alarms
     Item {

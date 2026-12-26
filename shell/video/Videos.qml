@@ -48,8 +48,8 @@ Window {
     function skip(by) { film.seek(film.position() + by); wakeUp(); }
     Component.onCompleted: if (file) begin()
     onClosing: remember()
-    // Another app in front: a film is not music.
-    onActiveChanged: if (!active && showing && film.playing) { film.pause(); remember(); controls = true; }
+    // Another app in front: a film is not music. Beside one it goes on.
+    Shown { window: root; onChanged: if (!on && root.showing && film.playing) { film.pause(); root.remember(); root.controls = true; } }
 
     Item {
         anchors.fill: parent; focus: true

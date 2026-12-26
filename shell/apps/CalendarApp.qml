@@ -44,7 +44,8 @@ AppWindow {
         PushButton { visible: root.editing !== null || root.view === "feed"; text: qsTr("Save"); primary: true; onClicked: root.editing ? root.keep() : root.follow() }
     ]
     QtObject { id: clock; property date now: new Date() }
-    Timer { running: root.active; interval: 60000; repeat: true; onTriggered: clock.now = new Date() }
+    Shown { id: shown; window: root }
+    Timer { running: shown.on; interval: 60000; repeat: true; onTriggered: clock.now = new Date() }
 
     function iso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
     function date(text) { const p = text.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]); }

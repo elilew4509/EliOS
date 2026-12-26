@@ -28,6 +28,7 @@ void Compositor::read()
         if (event == "apps") {
             m_windows = o["apps"].toArray().toVariantList();
             m_active = o["active"].toInt();
+            m_beside = o["beside"].toInt();
             emit windowsChanged();
         } else if (event == "action") {
             emit action(value);

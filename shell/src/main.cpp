@@ -13,6 +13,7 @@
 #include "device.h"
 #include "document.h"
 #include "marks.h"
+#include "shown.h"
 #include "files.h"
 #include "filework.h"
 #include "headphones.h"
@@ -103,6 +104,7 @@ int main(int argc, char *argv[])
     singleton<Notes>("Notes");
     singleton<Paper>("Paper");
     qmlRegisterType<NoteStyle>("EliOS.System", 1, 0, "NoteStyle");
+    qmlRegisterType<Shown>("EliOS.System", 1, 0, "Shown");
     qmlRegisterType<Pond>("EliOS.System", 1, 0, "Pond");
     qmlRegisterType<SketchPad>("EliOS.System", 1, 0, "SketchPad");
     singleton<Player>("Player");

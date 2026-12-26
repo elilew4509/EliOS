@@ -46,7 +46,14 @@ Window {
                 Row {
                     height: 52; spacing: 12
                     AppIcon { size: 36; icon: card.app.icon || ""; name: card.app.name || card.modelData.title || "?"; anchors.verticalCenter: parent.verticalCenter }
-                    Label { width: list.cardWidth - 110; height: parent.height; text: card.app.name || card.modelData.title || card.modelData.app_id; font.weight: Font.Bold }
+                    Label { width: list.cardWidth - 170; height: parent.height; text: card.app.name || card.modelData.title || card.modelData.app_id; font.weight: Font.Bold }
+                }
+                PushButton { // beside the app on screen, or no longer
+                    readonly property bool paired: Compositor.beside > 0 && [Compositor.active, Compositor.beside].includes(card.modelData.id)
+                    anchors { right: parent.right; rightMargin: 60 }
+                    visible: Compositor.windows.length > 1; glyph: "beside"; primary: paired; color: Theme.background
+                    Accessible.name: paired ? qsTr("Alone on the screen") : qsTr("Beside the other app")
+                    onClicked: { Compositor.send((paired ? "alone " : "beside ") + card.modelData.id); root.closed(); }
                 }
                 PushButton { anchors.right: parent.right; glyph: "close"; color: Theme.background; onClicked: Compositor.send("close " + card.modelData.id) }
                 Rectangle {
