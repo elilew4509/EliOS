@@ -2,6 +2,6 @@
 Type=Application
 Name=Reader
 Exec=elios-reader %f
-MimeType=application/pdf;application/epub+zip;
+MimeType=application/pdf;application/epub+zip;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.presentationml.presentation;
 Icon=elios-reader
-Keywords=pdf;epub;ebook;book;document;page;
+Keywords=word;powerpoint;docx;pptx;slides;pdf;epub;ebook;book;document;page;

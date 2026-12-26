@@ -41,7 +41,7 @@ resources = qt.compile_resources(sources: 'resources.qrc') # glyphs and fonts, a
 elios = executable('elios', 'src/main.cpp', backend_sources, backend_moc, ui_module, shell_module, apps_module, resources,
   dependencies: [qt_deps, alsa, wayland_client], cpp_args: shell_args, install: true)
 
-executable('pages', 'pages/pages.cpp', 'pages/book.cpp', dependencies: [dependency('qt6', modules: ['Core', 'Gui'], private_headers: true), dependency('poppler-qt6')],
+executable('pages', 'pages/pages.cpp', 'pages/book.cpp', 'pages/office.cpp', dependencies: [dependency('qt6', modules: ['Core', 'Gui'], private_headers: true), dependency('poppler-qt6')],
   install: true, install_dir: 'libexec/elios')
 # The decoders, loaded by Music alone (media/media.h).
 shared_module('media', 'media/media.cpp', 'media/aac.cpp', name_prefix: '',

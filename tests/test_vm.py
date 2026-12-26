@@ -318,7 +318,7 @@ def videos():
     def lit(x0, y0, x1, y1):
         w, _, pixels = vm.shot()
         return any(pixels[(int(py) * w + int(px)) * 3 + 1] > 150 for x in range(x0, x1, 2) for y in range(y0, y1, 2) for px, py in [panel(x, y)])
-    wait(lambda: lit(32, 110, 80, 123) and not lit(120, 75, 300, 170), "its list", 60)  # the clock of the home screen is gone
+    wait(lambda: lit(32, 110, 80, 123) and not lit(200, 75, 300, 170), "its list", 60)  # the clock of the home screen is gone
     time.sleep(1); picture("videos")
     tap(400, 126)
     wait(lambda: color() == ["red"], "the film", 30)

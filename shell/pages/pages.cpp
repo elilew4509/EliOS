@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Reads a PDF or an EPUB (book.h) for Reader. Documents come from strangers and their formats are large, so this runs in a
+// Reads a PDF, or an EPUB, Word or PowerPoint file (book.h) for Reader. Documents come from strangers and their formats are large, so this runs in a
 // sandbox (shell/src/document.cpp): no network, no files; the document is the open file 3.
 // It answers one command at a time, from its standard input:
 //   password TEXT                     tries it: info or locked

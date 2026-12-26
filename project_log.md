@@ -770,3 +770,16 @@ It could only rename and throw away. What a course hands out is often a zip file
   was unpacked" is also true when nothing is unpacked. It now asks for the good files too.
 - The same trap elsewhere: since D85 the unit tests had not compiled, and my filter for the output showed nothing. `tools/test` now prints why. They pass (4 of 4).
 - Not there: choosing several files at once, passwords for archives.
+
+### D88. Subtitles in Videos
+From the film itself and from files beside it (`Talk.en.srt`, `.vtt`, `.ass`); a button goes through them, and the choice holds for the next film. Text only, not the pictures of DVDs. A film from Videos, Movies, Downloads or Pictures now
+keeps its real place in the sandbox, because the file beside it could not be seen otherwise; those folders were readable there before.
+
+### D89. Reader opens Word and PowerPoint files
+Courses hand them out, and nothing on EliOS opened them.
+
+- **Their text, not their layout**: headings, numbered lists, tables, pictures, footnotes, equations on one line, speaker's notes, the outline. One source file (`shell/pages/office.cpp`) turns them into the HTML that Reader's helper
+  already lays out for books, in the same sandbox. **Not LibreOffice**: hundreds of megabytes, made for a mouse; it can still be had from Get Apps where somebody needs to edit.
+- Checked with 18 files of Apache POI's public test collection, among them a paper of 59 pages (0.4 s on the PC) and slides of a school authority: all opened, and I looked at the pages of eight. A test asks for exact text and order in files made for it,
+  and sends 240 damaged ones through the helper: none ended it.
+- Not there: Windows metafiles (a note stands in their place), charts, cells joined downwards, page headers, `.doc`, `.ppt`, spreadsheets, editing.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "book.h"
+#include "office.h"
 #include <QAbstractTextDocumentLayout>
 #include <QBuffer>
 #include <QImageReader>
@@ -154,6 +155,19 @@ Book::Result Book::open(QIODevice *file)
     for (const QZipReader::FileInfo &i : m_zip->fileInfoList())
         if (i.isFile && m_sizes.size() < 50000)
             m_sizes.insert(i.filePath, i.size);
+    if (m_sizes.contains("[Content_Types].xml"_L1)) {
+        Office office;
+        if (!office.open([this](const QString &path) { return read(path, 4 * MOST_TEXT); }))
+            return Broken;
+        for (const Office::Part &p : std::as_const(office.parts)) {
+            m_byPath.insert(p.path, int(m_chapters.size()));
+            m_chapters.append({p.path, 0, 1, {}});
+            m_made.insert(p.path, p.html);
+        }
+        for (const Office::Entry &e : std::as_const(office.entries))
+            m_entries.append({e.title, e.target.mid(1), e.level});
+        return Good;
+    }
     QString package;
     for (QXmlStreamReader x(read("META-INF/container.xml", 1 << 20)); !x.atEnd() && package.isEmpty();)
         if (x.readNext() == QXmlStreamReader::StartElement && x.name() == "rootfile"_L1)
@@ -267,7 +281,7 @@ std::shared_ptr<Book::Text> Book::lay(int chapter)
     base.setScheme("epub");
     base.setPath('/' + path);
     t->setBaseUrl(base);
-    t->setHtml(prepared(decoded(read(path, MOST_TEXT))));
+    t->setHtml(m_made.contains(path) ? m_made[path] : prepared(decoded(read(path, MOST_TEXT))));
     QList<std::pair<int, QTextImageFormat>> images;
     for (QTextBlock b = t->begin(); b.isValid(); b = b.next())
         for (auto it = b.begin(); !it.atEnd(); ++it)

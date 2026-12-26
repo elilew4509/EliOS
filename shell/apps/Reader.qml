@@ -8,7 +8,7 @@ AppWindow {
     id: root
     readonly property bool reading: Document.state !== ""
     readonly property bool opened: Document.state === "open"
-    readonly property string name: Document.book && Document.title ? Document.title : Document.file.split("/").pop().replace(/\.(pdf|epub)$/i, "")
+    readonly property string name: Document.book && Document.title ? Document.title : Document.file.split("/").pop().replace(/\.(pdf|epub|docx|pptx)$/i, "")
     property var library: Arguments[0] ? [] : Document.library()
     property bool looking: false     // for a text
     property bool night: false // in the screen's own colours

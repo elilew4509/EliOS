@@ -5,6 +5,7 @@ import os
 import re, shutil, signal, struct, subprocess, tarfile, time, zipfile
 from harness import pixel, run_all
 from epub import make_epub
+import office
 from pdf import make_pdf
 from shellenv import ACCENT, GROUND, LINE, SURFACE, mix, ShellSession, write
 
@@ -730,6 +731,48 @@ def test_books():
         s.tap(440, 180); s.pump(1.0); s.shot("test-books-locked"); s.tap(34, 58); s.pump(0.8); s.tap(610, 180); s.pump(1.0); s.shot("test-books-torn")
         assert "bookSize=120" in open(f"{s.home}/.config/elios/settings.conf").read()
         assert not qml(s), qml(s)
+
+
+def test_word_and_powerpoint():
+    """What is in them is there, in its order; and of hundreds of damaged ones none ends the helper."""
+    import random, tempfile
+    o = office; row = lambda *cells: "<w:tr>" + "".join(f"<w:tc>{o.p(c)}</w:tc>" for c in cells) + "</w:tr>"
+    math = "<w:p><m:oMath><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup><m:f><m:num><m:r><m:t>a+b</m:t></m:r></m:num><m:den><m:r><m:t>c</m:t></m:r></m:den></m:f></m:oMath></w:p>"
+    body = (o.p("The Garden", "T") + o.p("Soil &amp; sand", "H1") + o.item("Dig") + o.item("a spade", 1) + o.item("a fork", 1) + o.item("Water") + o.p("Beds", "Mine") + "<w:tbl>" + row("Bed", "Beans") + "</w:tbl>" + math +
+            '<w:p><w:del><w:r><w:delText>gone</w:delText></w:r></w:del><w:ins><w:r><w:t>kept</w:t></w:r></w:ins><w:r><w:rPr><w:vanish/></w:rPr><w:t>hidden</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p>' +
+            '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + o.p("On a new page", "H1") + '<w:p><w:r><w:drawing><a:blip r:embed="r4"/></w:drawing></w:r></w:p>')
+    with tempfile.TemporaryDirectory() as d:
+        word, slides = o.word_parts(body, "a note below"), o.slide_parts([("First & last".replace("&", "&amp;"), [(0, "One"), (1, "Deeper")], "Say hello"), ("", [(0, "No title here")], "")])
+        o.save(f"{d}/a.docx", word); o.save(f"{d}/b.pptx", slides)
+        h = o.Helper(f"{d}/a.docx"); assert h.info, h.first
+        assert [(e["level"], e["title"], e["page"]) for e in h.info["outline"]] == [(0, "Soil & sand", 0), (1, "Beds", 0), (0, "On a new page", 1)], h.info
+        top = lambda text: h.find(text)[0][0][1]
+        order = [top(t) for t in ("The Garden", "Soil & sand", "1.\u00a0\u00a0Dig", "1.a)\u00a0\u00a0a spade", "1.b)\u00a0\u00a0a fork", "2.\u00a0\u00a0Water", "Beds", "Beans", "x2(a+b)/c", "kept[1]")]
+        assert order == sorted(order) and len(set(order)) == len(order), order
+        assert not h.find("gone") and not h.find("hidden") and list(h.find("a note below")) == [1] and list(h.find("[1]")) == [0, 1]
+        w, _, pixels = h.draw(1); assert any(tuple(pixels[i:i + 3]) == (255, 0, 0) for i in range(0, len(pixels), 4)), "no picture"  # blue comes first
+        assert h.end() == 0
+        h = o.Helper(f"{d}/b.pptx"); assert [e["title"] for e in h.info["outline"]] == ["1  First & last", "2"], h.info
+        assert list(h.find("say hello")) == [0] and list(h.find("no title")) == [1] and h.find("Deeper")[0][0][0] > h.find("One")[0][0][0]; assert h.end() == 0
+        dice = random.Random(11); answers = {}
+        for n in range(240):
+            parts = dict((word, slides)[n % 2]); name = dice.choice([k for k in parts if k.endswith((".xml", ".rels"))]); data = bytearray(parts[name].encode() if isinstance(parts[name], str) else parts[name])
+            for _ in range(dice.choice((1, 3, 12))):
+                at = dice.randrange(len(data) + 1); kind = dice.randrange(4)
+                if kind == 0: data[at:at + dice.randrange(1, 60)] = b""
+                elif kind == 1: data[at:at] = data[dice.randrange(len(data) + 1):][:dice.randrange(1, 200)]
+                elif kind == 2: data[at:at + 1] = dice.randbytes(1)
+                else: data[at:at] = dice.choice((b'"-1"', b"99999999999", b"&lt;", b"<w:p>" * 300, b"%9"))
+            parts[name] = bytes(data); o.save(f"{d}/bad", parts)
+            h = o.Helper(f"{d}/bad"); answers[h.first.split(" ")[0]] = answers.get(h.first.split(" ")[0], 0) + 1
+            if h.info:
+                for page in range(min(3, len(h.info["shapes"]))): assert h.draw(page), (n, page)
+                h.ask("links 0"); assert h.line().startswith("links"); h.find("a")
+            assert h.end() == 0, f"file {n} ended the helper"
+        assert set(answers) <= {"info", "broken"} and answers["info"] > 40, answers
+    with ShellSession() as s:
+        docs = f"{s.home}/Documents"; o.save(f"{docs}/Garden.docx", word); o.save(f"{docs}/Talk.pptx", slides)
+        ready(s); s.start("elios-reader"); s.pump(2.5); s.shot("test-office-shelf"); s.tap(100, 180); s.pump(1.0); s.shot("test-office"); assert not qml(s), qml(s)
 
 
 def carry(s, x0, y0, *way):

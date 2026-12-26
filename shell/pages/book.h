@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// An EPUB, laid out on pages of one size, for pages.cpp. Only chapters near the page that was asked
+// An EPUB, or the text of a Word or PowerPoint file (office.h), laid out on pages of one size, for pages.cpp. Only chapters near the page that was asked
 // for are in memory; of the others, just how many pages they have.
 #pragma once
 #include <QHash>
@@ -49,6 +49,7 @@ private:
     int target(const QString &url) const; // the page a link leads to, or -1
     std::unique_ptr<QZipReader> m_zip;
     QHash<QString, qint64> m_sizes;
+    QHash<QString, QString> m_made; // chapters that are not in the file as such
     QList<Chapter> m_chapters;
     QHash<QString, int> m_byPath;
     QList<Entry> m_entries;
