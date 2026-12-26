@@ -358,6 +358,24 @@ def test_look_up_a_word():
         assert not qml(s), qml(s)
 
 
+def test_misspelled_words():
+    """Notes underlines them, not the one that is being written; a held finger offers others."""
+    with ShellSession() as s:
+        note = f"{s.home}/Documents/Notes/a.txt"; write(note, "Essay\nWe recieve teh letter with zorblax inside.\n"); os.utime(note, (1, 1))
+        ready(s); s.start("elios-notes"); s.pump(1.4); s.shot("test-spelling")
+        assert os.stat(note).st_mtime == 1, "looking changed the file"
+        text = lambda: open(note).read()
+        lines = lambda name: [sum(not near(pixel(shot, x, 311), pixel(shot, 1900, 311), 6) for x in range(a, b, 4)) for shot in (s.shot(f"test-spelling-{name}"),) for a, b in ((776, 914), (936, 994), (1256, 1394), (1580, 1674))]
+        assert min(lines("marks")[:3]) > 12, "three words are underlined"
+        s.tap(422, 150, 0.6); s.pump(0.6); s.shot("test-spelling-menu")
+        s.tap(232, 100); s.wait(lambda: "We receive teh letter" in text(), f"the first of the others; {text()!r}")
+        s.tap(662, 150, 0.6); s.pump(0.6); s.shot("test-spelling-unknown"); s.tap(636, 100); s.pump(0.6)
+        assert open(f"{s.home}/.local/share/elios/spelling").read() == "zorblax\n"
+        type_text(s, "-k End", " xqzvt"); s.pump(0.5); now = lines("typing"); assert now[1] > 12 and now[0] == now[2] == now[3] == 0, now
+        type_text(s, " "); s.pump(0.5); now = lines("typed"); assert now[3] > 15, f"the word is finished; {now}"
+        assert not qml(s), qml(s)
+
+
 def test_bluetooth_pairing():
     with ShellSession(headphones=True) as s:
         ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 170); s.pump(0.9); s.shot("test-bluetooth")

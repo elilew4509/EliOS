@@ -1023,3 +1023,14 @@ Reader: hold a word on a PDF, a book, or a Word or PowerPoint file. Notes, Text 
 - **Fault found and fixed (Notes):** a note that lay open in Notes was not read again when another app had written into it, so the next letter typed there would have undone that. A card from Dictionary would have been lost. Now it is read again when Notes comes to the front, and the cursor stays.
 - **Fault found and fixed (D113):** "Make a PDF" was offered for every file whose type begins with "image/", such as DjVu. Now only for those that Pictures opens.
 - Tested on the PC: `test_look_up_a_word`, `test_dictionary`, `test_looking_up_a_word_of_a_page`.
+
+### D117. Notes marks misspelled words
+A line under each English word that is in neither the keyboard's word list (40,000 words with all their forms) nor the dictionary (D115). Hold it: up to three others, "It's right", and "..." for the usual menu. Settings, Keyboard, "Mark misspelled words" turns it off; it is off by itself when the word suggestions are set to another language.
+
+- No new list and no hunspell: the two that are there caught all 13 common mistakes that were tried, and of 14 right words, some from biology, they missed one ("endoplasmic").
+- A rare word's form counts if the dictionary has its base ("catabolized"). A common word's form must stand in the list, so "childs" and "runned" are wrong.
+- Not marked: the word that is being written, names inside a sentence, anything with digits or signs (addresses, file names), capitals such as "DNA". A line of four or more words of which more than half are unknown is taken for another language.
+- "It's right" is kept in `~/.local/share/elios/spelling` and goes into the backup. The words that the keyboard learns by itself don't count, or a mistake made twice would be right.
+- 0.5 ms for 1,100 words on the PC (measured); above 300,000 characters a note isn't checked. The file is never changed by it.
+- It checks words, not sentences: "their" for "there" stays unnoticed.
+- Tested on the PC: unit checks and `test_misspelled_words`.

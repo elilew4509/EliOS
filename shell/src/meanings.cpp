@@ -76,6 +76,17 @@ QVariantMap Meanings::look(const QString &word) const
     return {{"word", QString::fromUtf8(parts[1])}, {"asked", word.simplified()}, {"meanings", meanings}};
 }
 
+bool Meanings::has(const QString &word) const
+{
+    const QByteArray k = key(word);
+    const QByteArrayView l = k.isEmpty() || m_text.isEmpty() ? QByteArrayView() : exact(k);
+    if (l.isEmpty())
+        return false;
+    const qsizetype end = l.indexOf('\t', k.size() + 1);
+    const QString there = QString::fromUtf8(l.sliced(k.size() + 1, (end < 0 ? l.size() : end) - k.size() - 1));
+    return there == ">" || there == word || (word[0].isUpper() && there.sliced(1) == word.sliced(1) && there[0] == word[0].toLower());
+}
+
 QStringList Meanings::begin(const QString &letters, int most) const
 {
     QStringList out;

@@ -29,6 +29,7 @@ const QVariantMap &Config::defaults()
         {"showKeyboard", true},
         {"keyboardLayout", "qwerty"},
         {"suggestions", "en"},          // words.h; "" for none
+        {"spelling", true},             // Notes marks misspelled English words
         {"learnWords", true},
         {"capitals", true},             // at the start of a sentence
         {"hardwareLayout", "us -"},     // of real keyboards: XKB's layout and variant

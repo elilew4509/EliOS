@@ -20,6 +20,7 @@
 #include "../shell/src/wifi.h"
 #include "../shell/src/meanings.h"
 #include "../shell/src/notes.h"
+#include "../shell/src/spelling.h"
 #include "../shell/src/words.h"
 #include <QElapsedTimer>
 #include <QStandardPaths>
@@ -155,6 +156,24 @@ int main(int argc, char **argv)
             QFile note(Notes::folder() + "/Words.txt");
             CHECK(note.open(QIODevice::ReadOnly) && note.readAll() == QString("Words\nmitosis – division of a cell\nATP – what cells spend\n").toUtf8());
             note.remove();
+        }
+        { // Spelling.
+            Spelling p;
+            const auto marks = [&](const char *line) { const QString l = QString::fromUtf8(line); QStringList out; for (const auto &[from, n] : p.check(l)) out << l.mid(from, n); return out.join(' '); };
+            const auto is = [&](const char *line, const char *want) { const QString got = marks(line); if (got != QString::fromUtf8(want)) printf("     \"%s\" marks \"%s\"\n", line, qPrintable(got)); return got == QString::fromUtf8(want); };
+            CHECK(is("I recieve teh letter from my friend, definately.", "recieve teh definately") && is("The childs runned home to their mother", "childs runned") && is("It is alot of work, I beleive.", "alot beleive"));
+            CHECK(is("Photosynthesis happens in chloroplasts; mitochondria don't do it. It's the plant's work.", "") && is("The teacher’s mice weren’t there, \"and\" (so) they’re gone.", ""));
+            CHECK(is("We met Mr. Zorbliq and Annabeth Quux in Paris.", "") && is("DNA and iPads, x2ab, a@exmple.org, www.exmple.org, file_nme.txt, #hashtg", ""));
+            CHECK(is("Das ist ein ganz normaler deutscher Satz", "") && is("", "") && is("'", "") && is("''''s", "") && is("a b c", "") && is("naïve café", ""));
+            CHECK(is("Wierd things. Definately so", "Wierd Definately") && is("the enzyme was catabolized", "") && is("☐ bring glasses", ""));
+            CHECK(p.instead("recieve").contains("receive") && p.instead("definately").contains("definitely") && p.instead("Wierd").contains("Weird") && p.instead("teh").contains("the") && p.instead("Alot") == QStringList{"A lot"});
+            printf("     instead: %s | %s | %s | %s\n", qPrintable(p.instead("alot").join(' ')), qPrintable(p.instead("seperate").join(' ')), qPrintable(p.instead("tommorow").join(' ')), qPrintable(p.instead("beleive").join(' ')));
+            CHECK(p.wrong("zorbliq")); p.allow("zorbliq"); CHECK(!p.wrong("zorbliq") && !p.wrong("Zorbliq"));
+            { Spelling again; CHECK(!again.wrong("zorbliq") && again.wrong("recieve")); }
+            QFile::remove(home.path() + "/.local/share/elios/spelling");
+            const QString text = QString("The quick brown fox jumps over the lazy dog and recieves mitochondria. ").repeated(100);
+            QElapsedTimer t; t.start(); { Spelling fresh; fresh.check(text); } const double first = t.nsecsElapsed() / 1e6; t.restart(); p.check(text);
+            printf("spelling: %.2f ms for the first 1100 words, %.2f ms again\n", first, t.nsecsElapsed() / 1e6);
         }
         for (const QFileInfo &f : QDir(data).entryInfoList({"*.words"})) { // sorted as words.cpp looks for them, and with its keys
             QFile list(f.filePath());

@@ -56,7 +56,7 @@ With a keyboard: Cmd for home, type to search, Cmd+Tab to change apps, Cmd+W to 
 | Browser, YouTube, Canvas | Chromium's engine; any other website becomes an app of its own (Get Apps, where 21 common ones need one tap). A tap on the message opens what was downloaded. Finds words in a page and saves pages as PDFs: More, or hold a finger on an empty place. What is heard goes on behind the home screen, and the control center pauses it. Open pages come back; the address line knows what you visited |
 | Dictionary | 150,000 English words without the internet: meanings, examples, words that mean the same. Any meaning becomes a study card in the note "Words". In Reader hold a word, elsewhere choose it and tap Look up. The search on the home screen knows them, too ("define osmosis") |
 | Reader | PDF, EPUB, and the text of Word, PowerPoint and Excel files. Write on a PDF with your finger or the keyboard, and save it as a new one |
-| Notes | plain text files, lists with boxes; makes Word and PDF files to hand in, and study cards of lines like "word – meaning" |
+| Notes | plain text files, lists with boxes; makes Word and PDF files to hand in, and study cards of lines like "word – meaning". Marks misspelled English words; hold one for others |
 | Files | copy, move, rename, trash; packs zip files, unpacks zip, 7z, rar and tar. Makes one PDF of several pictures (hold one, choose more in the order of the pages, PDF). "Over Wi-Fi" (the two arrows): a phone or computer in the same Wi-Fi takes files or sends some, with its browser. Pictures, Reader and Notes have the same button |
 | Videos, Music, Pictures | films with subtitles and a choice of languages; songs with covers and headphones; photos, WebP, SVG |
 | Calculator | with functions, powers and roots |

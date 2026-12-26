@@ -36,6 +36,7 @@
 #include "storage.h"
 #include "pond.h"
 #include "sketchpad.h"
+#include "spelling.h"
 #include "textfile.h"
 #include "wifi.h"
 #include "words.h"
@@ -113,6 +114,10 @@ int main(int argc, char *argv[])
     });
     singleton<Notes>("Notes");
     singleton<Meanings>("Meanings");
+    qmlRegisterSingletonType<Spelling>("EliOS.System", 1, 0, "Spelling", [](QQmlEngine *, QJSEngine *) -> QObject * {
+        QJSEngine::setObjectOwnership(Spelling::shared(), QJSEngine::CppOwnership);
+        return Spelling::shared();
+    });
     qmlRegisterType<Asked>("EliOS.System", 1, 0, "Asked");
     singleton<Paper>("Paper");
     qmlRegisterType<NoteStyle>("EliOS.System", 1, 0, "NoteStyle");

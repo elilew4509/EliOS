@@ -55,7 +55,7 @@ bool Backup::collect(const QString &folder)
         websites << QJsonObject{{"name", name}, {"address", address}};
     bool good = write(to + "settings.json", QJsonDocument(settings).toJson()) && write(to + "calendars.json", QJsonDocument(calendars).toJson())
         && write(to + "websites.json", QJsonDocument(websites).toJson());
-    for (const char *name : {"reader.json", "words"})
+    for (const char *name : {"reader.json", "words", "spelling"})
         if (QFile::exists(own(name)))
             good = write(to + name, read(own(name))) && good;
     for (const QFileInfo &i : QDir(own("marks")).entryInfoList({"*.json"}, QDir::Files))
@@ -138,6 +138,14 @@ QVariantMap Backup::takeIn(const QString &folder, const QString &home)
 
     takeSettings(QJsonDocument::fromJson(read(from + "settings.json")).object());
     takeWords(read(from + "words"));
+    if (const QByteArray theirs = read(from + "spelling"); !theirs.isEmpty()) { // what the user called right, there and here
+        QByteArray mine = read(own("spelling"));
+        const QList<QByteArray> known = mine.split('\n');
+        for (const QByteArray &word : theirs.split('\n'))
+            if (!word.isEmpty() && word.size() < 200 && !known.contains(word))
+                mine += word + '\n';
+        write(own("spelling"), mine);
+    }
 
     QJsonObject places = QJsonDocument::fromJson(read(own("reader.json"))).object();
     const QJsonObject theirs = QJsonDocument::fromJson(read(from + "reader.json")).object();

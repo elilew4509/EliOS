@@ -265,6 +265,23 @@ QStringList Words::suggest(const QString &start)
     return out;
 }
 
+// Is it in the list? "Garden" is, though only "garden" stands there; "paris" isn't, but for any case.
+bool Words::listed(const QString &word, bool anyCase) const
+{
+    const QByteArray k = key(word);
+    for (qsizetype at = m_data && !k.isEmpty() ? find(k) : m_size; at < m_size;) {
+        const char *end = static_cast<const char *>(memchr(m_data + at, '\n', size_t(m_size - at)));
+        const Line line = parse(m_data + at, end ? end : m_data + m_size);
+        if (line.key.compare(k) != 0)
+            break;
+        const QString there = QString::fromUtf8(line.word);
+        if (there == word || (there.compare(word, Qt::CaseInsensitive) == 0 && (anyCase || (word[0].isUpper() && there.sliced(1) == word.sliced(1)))))
+            return true;
+        at = end ? end + 1 - m_data : m_size;
+    }
+    return false;
+}
+
 void Words::left()
 {
     m_before.clear();
@@ -287,16 +304,8 @@ void Words::typed(const QString &before)
     const QByteArray k = key(word);
     if (k.size() < 3)
         return;
-    // Known already?
-    for (qsizetype at = m_data ? find(k) : 0; at < m_size;) {
-        const char *end = static_cast<const char *>(memchr(m_data + at, '\n', size_t(m_size - at)));
-        const Line line = parse(m_data + at, end ? end : m_data + m_size);
-        if (line.key.compare(k) != 0)
-            break;
-        if (QString::fromUtf8(line.word).compare(word, Qt::CaseInsensitive) == 0)
-            return;
-        at = end ? end + 1 - m_data : m_size;
-    }
+    if (listed(word, true)) // known already
+        return;
     if (m_own.size() >= MOST_OWN && !m_own.contains(k)) // the ones used only once make room
         m_own.removeIf([](const auto &own) { return own->used < KNOWN_AFTER; });
     if (m_own.size() >= MOST_OWN && !m_own.contains(k))

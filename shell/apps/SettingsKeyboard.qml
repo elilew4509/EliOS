@@ -21,6 +21,7 @@ Column {
         PushButton { visible: Words.learned > 0; text: qsTr("Forget %1").arg(Words.learned); onClicked: Words.forget() }
         Toggle { anchors.verticalCenter: parent.verticalCenter; checked: Config.learnWords; onToggled: on => Config.learnWords = on }
     }
+    Row2 { title: qsTr("Mark misspelled words"); detail: qsTr("In Notes, for English. Hold a marked word for others."); Toggle { checked: Config.spelling; onToggled: on => Config.spelling = on } }
     Row2 { title: qsTr("Capital at the start of a sentence"); Toggle { checked: Config.capitals; onToggled: on => Config.capitals = on } }
 
     Heading { text: qsTr("Bluetooth and other real keyboards") }

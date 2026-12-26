@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "notes.h"
 #include "paper.h"
+#include "spelling.h"
 #include <QDateTime>
 #include <QDir>
 #include <QTextDocument>
@@ -37,6 +38,7 @@ QString Notes::create() const
 NoteStyle::NoteStyle(QObject *parent) : QSyntaxHighlighter(parent)
 {
     connect(this, &NoteStyle::changed, this, &QSyntaxHighlighter::rehighlight);
+    connect(Spelling::shared(), &Spelling::changed, this, &QSyntaxHighlighter::rehighlight);
 }
 
 void NoteStyle::setTarget(QQuickTextDocument *document)
@@ -44,6 +46,20 @@ void NoteStyle::setTarget(QQuickTextDocument *document)
     m_target = document;
     setDocument(document ? document->textDocument() : nullptr);
     emit changed();
+}
+
+void NoteStyle::setCursor(int position)
+{
+    if (position == m_cursor)
+        return;
+    m_cursor = position;
+    emit moved();
+    if (m_waits < 0 || !document())
+        return;
+    const QTextBlock b = document()->findBlock(m_waits); // the cursor may have left the word
+    m_waits = -1;
+    if (b.isValid())
+        rehighlightBlock(b);
 }
 
 void NoteStyle::highlightBlock(const QString &text)
@@ -86,4 +102,17 @@ void NoteStyle::highlightBlock(const QString &text)
         box.setProperty(QTextFormat::FontPixelSize, 24);
         setFormat(0, 1, box);
     }
+    if (m_spelling && document()->characterCount() < 300000)
+        for (const auto &[from, length] : Spelling::shared()->check(text)) {
+            const int cursor = m_cursor - currentBlock().position();
+            if (m_cursor >= 0 && cursor >= from && cursor <= from + length) {
+                m_waits = currentBlock().position() + from;
+                continue;
+            }
+            for (int i = from; i < from + length; i++) {
+                QTextCharFormat f = format(i);
+                f.setFontUnderline(true);
+                setFormat(i, 1, f);
+            }
+        }
 }

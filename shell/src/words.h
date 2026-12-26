@@ -29,6 +29,7 @@ public:
     Q_INVOKABLE void typed(const QString &before);
     Q_INVOKABLE void left(); // that field: what comes next is another text
     Q_INVOKABLE void forget();
+    bool listed(const QString &word, bool anyCase = false) const;
     // Should the next letter be a capital?
     Q_INVOKABLE static bool startsSentence(const QString &before);
 

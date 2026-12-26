@@ -132,7 +132,7 @@ AppWindow {
                     const r = cursorRectangle;
                     if (r.y < flick.contentY) flick.contentY = r.y; else if (r.y + r.height + 24 > flick.contentY + flick.height) flick.contentY = r.y + r.height + 24 - flick.height;
                 }
-                TextTools { flick: flick }
+                TextTools { id: tools; flick: flick; spells: Config.spelling && ["", "en"].includes(Config.suggestions) }
                 // Return goes on with a list; on an empty line of it, it ends the list.
                 Keys.onReturnPressed: event => {
                     const at = root.lineStart(cursorPosition), line = text.slice(at, cursorPosition);
@@ -148,7 +148,7 @@ AppWindow {
                     onClicked: root.replaceBox(start, box ? "☐" : "☑")
                 }
             }
-            NoteStyle { document: edit.textDocument; muted: Theme.muted; accent: Theme.accent }
+            NoteStyle { document: edit.textDocument; muted: Theme.muted; accent: Theme.accent; spelling: tools.spells; cursor: edit.activeFocus ? edit.cursorPosition : -1 }
             Label { visible: root.open && !edit.text && !edit.preeditText; x: edit.inset; y: 18; text: qsTr("Title"); color: Theme.muted; size: 28; font.weight: Font.Bold }
         }
         Empty { visible: !root.open && root.wide; glyph: "text"; title: qsTr("No note open"); detail: qsTr("Choose one on the left, or tap + to write.") }

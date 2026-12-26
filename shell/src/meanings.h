@@ -19,6 +19,7 @@ public:
     Q_INVOKABLE static QString asked(const QString &text);
     // Puts "word – meaning" into the note "Words", where it is a study card. An error, or "".
     Q_INVOKABLE QString keep(const QString &word, const QString &meaning) const;
+    bool has(const QString &word) const; // written like this, or with a capital at the start of a sentence
     static QByteArray key(const QString &word);
 
 private:

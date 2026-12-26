@@ -17,6 +17,12 @@ Item {
         const w = open && some && !secret && edit.selectionEnd - edit.selectionStart < 60 ? edit.selectedText.trim() : "";
         return w && !/[\n\d]/.test(w) && Meanings.look(w).word !== undefined ? w : "";
     }
+    // A misspelled word gets a menu of its own; "..." shows the usual one.
+    property bool spells: false
+    property bool usual: false
+    readonly property string bad: spells && !usual && open && some && edit.selectionEnd - edit.selectionStart < 60 && Spelling.wrong(edit.selectedText) ? edit.selectedText : ""
+    function correct(word) { const at = edit.selectionStart; root.close(); edit.remove(at, edit.selectionEnd); edit.insert(at, word); }
+    onOpenChanged: if (!open) usual = false
     Loader { id: meaning; active: false; parent: root.over; anchors.fill: parent; z: 22; sourceComponent: LookUp { cards: Meanings.notes } }
     anchors.fill: parent
 
@@ -122,10 +128,16 @@ Item {
         Row {
             id: row
             x: 6; y: 6; spacing: 6
-            PushButton { visible: root.some && !root.secret && !root.edit.readOnly; text: qsTr("Cut"); activeFocusOnTab: false; onClicked: { root.edit.cut(); root.close(); } }
-            PushButton { visible: root.some && !root.secret; text: qsTr("Copy"); activeFocusOnTab: false; onClicked: { root.edit.copy(); root.edit.deselect(); root.close(); } }
-            PushButton { visible: root.edit.canPaste && !root.edit.readOnly; text: qsTr("Paste"); activeFocusOnTab: false; onClicked: { root.edit.paste(); root.close(); } }
-            PushButton { visible: root.edit.length > 0 && !root.secret && root.edit.selectionEnd - root.edit.selectionStart < root.edit.length; text: qsTr("Select all"); activeFocusOnTab: false; onClicked: { root.edit.selectAll(); root.byTouch = true; } }
+            Repeater {
+                model: root.bad ? Spelling.instead(root.bad) : []
+                PushButton { required property string modelData; text: modelData; activeFocusOnTab: false; onClicked: root.correct(modelData) }
+            }
+            PushButton { visible: root.bad !== ""; text: qsTr("It's right"); activeFocusOnTab: false; onClicked: { const w = root.bad; root.close(); Spelling.allow(w); } }
+            PushButton { visible: root.bad !== ""; glyph: "more"; activeFocusOnTab: false; onClicked: root.usual = true; Accessible.name: qsTr("More") }
+            PushButton { visible: root.bad === "" && root.some && !root.secret && !root.edit.readOnly; text: qsTr("Cut"); activeFocusOnTab: false; onClicked: { root.edit.cut(); root.close(); } }
+            PushButton { visible: root.bad === "" && root.some && !root.secret; text: qsTr("Copy"); activeFocusOnTab: false; onClicked: { root.edit.copy(); root.edit.deselect(); root.close(); } }
+            PushButton { visible: root.bad === "" && root.edit.canPaste && !root.edit.readOnly; text: qsTr("Paste"); activeFocusOnTab: false; onClicked: { root.edit.paste(); root.close(); } }
+            PushButton { visible: root.bad === "" && root.edit.length > 0 && !root.secret && root.edit.selectionEnd - root.edit.selectionStart < root.edit.length; text: qsTr("Select all"); activeFocusOnTab: false; onClicked: { root.edit.selectAll(); root.byTouch = true; } }
             PushButton { visible: root.known !== ""; text: qsTr("Look up"); activeFocusOnTab: false; onClicked: { const w = root.known; root.close(); meaning.active = true; meaning.item.ask([w]); } }
         }
     }
