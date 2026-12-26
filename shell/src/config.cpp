@@ -43,6 +43,7 @@ const QVariantMap &Config::defaults()
         {"homeToday", true},            // appointments and alarms on the home screen
         {"homeOrder", QStringList{}},   // apps on the home screen, in the user's order; new ones come after them
         {"homeHidden", QStringList{"foot"}},  // apps that only the search shows; the terminal is in the dock
+        {"doubleSpaced", false},        // Word and PDF files made of notes
         {"gestureBottom", "home"},
         {"gestureBottomHold", "overview"},
         {"gestureLeft", "back"},

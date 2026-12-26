@@ -783,3 +783,11 @@ Courses hand them out, and nothing on EliOS opened them.
 - Checked with 18 files of Apache POI's public test collection, among them a paper of 59 pages (0.4 s on the PC) and slides of a school authority: all opened, and I looked at the pages of eight. A test asks for exact text and order in files made for it,
   and sends 240 damaged ones through the helper: none ended it.
 - Not there: Windows metafiles (a note stands in their place), charts, cells joined downwards, page headers, `.doc`, `.ppt`, spreadsheets, editing.
+
+### D90. Notes makes Word and PDF files, to hand in
+One could write on EliOS, but nothing made a file that a course accepts.
+
+- **A button in Notes**: the first line becomes the title, `#` begins a heading, `-` and `1.` a list, `**bold**` and `*italic*` show in the note itself. It counts the words, can space the lines double, and saves in Downloads, where the
+  browser's file picker looks first. Letter paper where the time zone's country uses it, otherwise A4.
+- **Why not an editor for Word files**: opening somebody's file, changing it and saving it without losing what we don't understand is a different size of work. This only ever makes new files.
+- Checked with LibreOffice and poppler on the PC, and by looking at the pages. The first PDF had every margin 12 times too large while the test, which only looked for the text, passed; it now measures places on the page. Not opened with Microsoft Word itself.

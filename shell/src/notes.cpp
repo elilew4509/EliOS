@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "notes.h"
+#include "paper.h"
 #include <QDateTime>
 #include <QDir>
 #include <QTextDocument>
@@ -55,10 +56,30 @@ void NoteStyle::highlightBlock(const QString &text)
         f.setFontFamilies({"EliOS Phosphor 28"});
         f.setFontWeight(QFont::Bold);
         setFormat(0, int(text.size()), f);
+    } else if (text.startsWith("# ") || text.startsWith("## ") || text.startsWith("### ")) {
+        f.setFontWeight(QFont::Bold);
+        f.setForeground(m_accent);
+        setFormat(0, int(text.size()), f);
     } else if (text.startsWith(u'☑')) {
         f.setForeground(m_muted);
         f.setFontStrikeOut(true);
         setFormat(2, int(text.size()) - 2, f);
+    }
+    if (currentBlock().blockNumber() > 0 && text.contains('*')) { // **bold** and *italic*, as Paper reads them; the signs stay, but quietly
+        QList<int> signs;
+        for (const Paper::Run &r : Paper::runs(text, &signs)) {
+            for (int i = r.from; (r.bold || r.italic) && i < r.to; i++) {
+                f = format(i);
+                f.setFontWeight(r.bold ? QFont::Bold : QFont::Normal);
+                f.setFontItalic(r.italic);
+                setFormat(i, 1, f);
+            }
+        }
+        for (const int i : signs) {
+            f = format(i);
+            f.setForeground(m_muted);
+            setFormat(i, 1, f);
+        }
     }
     if (text.startsWith(u'☐') || text.startsWith(u'☑')) {
         QTextCharFormat box;

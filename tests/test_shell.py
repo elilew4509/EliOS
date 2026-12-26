@@ -445,7 +445,7 @@ def test_notes():
         files = lambda: sorted(os.listdir(folder)) if os.path.isdir(folder) else []
         ready(s); s.start("elios-notes"); s.pump(0.6); s.tap(986, 58)  # +
         s.wait(lambda: ("typing", "on") in s.events, "the new note"); assert files() == []
-        type_text(s, "Shopping", "-k Return"); s.tap(850, 58); s.pump(0.2)  # a list
+        type_text(s, "Shopping", "-k Return"); s.tap(818, 58); s.pump(0.2)  # a list
         type_text(s, "Milk", "-k Return", "Bread", "-k Return", "-k Return", "Before six")
         body = lambda: open(f"{folder}/{files()[0]}").read() if files() else ""
         s.wait(lambda: body() == "Shopping\n☐ Milk\n☐ Bread\nBefore six", f"the file; {files()} {body()!r}")
@@ -455,6 +455,28 @@ def test_notes():
         # A second one, left at once: no empty file. Closing keeps the last letters.
         s.tap(986, 58); s.pump(0.3); s.tap(150, 190); s.pump(1.2); assert len(files()) == 1, files()
         s.tap(700, 350); s.pump(0.3); type_text(s, "!"); s.ok(f"close {s.active}"); s.wait(lambda: body().endswith("!"), f"the last letter; {body()!r}")
+
+
+def test_a_note_becomes_a_file_to_hand_in():
+    essay = ("My *Garden* & I\n\n# Soil\nBeans want **warm** soil; 2 * 3 * 4 stays. \\*So* does this.\n" + "Water comes in the evening, and the wall keeps the day's warmth for the beans. " * 9 + "\n- a spade\n- a *small* fork\n"
+             "1. Dig\n2. Sow\nThen wait.\n1. Eat\n## Tools <b>\n☐ Buy seeds\n" + "\n".join(f"Row {n} of the beans." for n in range(1, 60)))
+    with ShellSession(config="timeZone=America/Chicago\n") as s:
+        down = f"{s.home}/Downloads"; os.makedirs(f"{s.home}/Documents/Notes"); write(f"{s.home}/Documents/Notes/a.txt", essay)
+        ready(s); s.start("elios-notes"); s.pump(1.0); s.shot("test-paper-note")
+        listed = lambda: sorted(os.listdir(down)) if os.path.isdir(down) else []
+        s.tap(874, 58); s.pump(0.6); s.shot("test-paper"); s.tap(404, 422); s.wait(lambda: listed() == ["My Garden & I.docx"], f"the Word file; {listed()}"); s.pump(0.5); s.shot("test-paper-made")
+        s.tap(512, 402); s.pump(0.4); s.tap(874, 58); s.pump(0.6); s.tap(666, 353); s.pump(0.3); s.tap(620, 422); s.wait(lambda: len(listed()) == 2, "the PDF"); assert setting(s, "doubleSpaced") == "true"
+        for name in listed(): shutil.copy(f"{down}/{name}", "/work/shots/")
+        word, pdf = office.Helper(f"{down}/My Garden & I.docx"), office.Helper(f"{down}/My Garden & I.pdf")
+        assert [(e["level"], e["title"]) for e in word.info["outline"]] == [(0, "Soil"), (1, "Tools <b>")], word.info
+        for text in ("My Garden & I", "warm soil; 2 * 3 * 4 stays. *So* does this.", "Row 59 of the beans."):
+            assert word.find(text) and pdf.find(text), text
+        assert word.find("2.\u00a0\u00a0Sow") and len(word.find("1.\u00a0\u00a0Eat")) == 1, "the second list goes on counting"
+        # An inch of margin; a list is moved in by less than half an inch; the heading stands close below the title.
+        place = lambda text: next(iter(pdf.find(text).values()))[0]
+        assert abs(place("Then wait")[0] - 1 / 8.5) < 0.002 and 0.02 < place("a spade")[0] - 1 / 8.5 < 0.06 and place("Soil")[1] < 0.17, (place("a spade"), place("Soil"))
+        assert abs(pdf.info["shapes"][0] - 11 / 8.5) < 0.01 and len(pdf.info["shapes"]) in (3, 4), pdf.info["shapes"]  # Letter; double spaced
+        assert not qml(s), qml(s)
 
 
 def test_clock_alarm_rings():

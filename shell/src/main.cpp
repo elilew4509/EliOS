@@ -20,6 +20,7 @@
 #include "notes.h"
 #include "notifications.h"
 #include "nowplaying.h"
+#include "paper.h"
 #include "pin.h"
 #include "player.h"
 #include "report.h"
@@ -97,6 +98,7 @@ int main(int argc, char *argv[])
         return Calendar::shared();
     });
     singleton<Notes>("Notes");
+    singleton<Paper>("Paper");
     qmlRegisterType<NoteStyle>("EliOS.System", 1, 0, "NoteStyle");
     qmlRegisterType<Pond>("EliOS.System", 1, 0, "Pond");
     qmlRegisterType<SketchPad>("EliOS.System", 1, 0, "SketchPad");

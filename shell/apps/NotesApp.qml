@@ -13,9 +13,10 @@ AppWindow {
     property var notes: Notes.list()
     title: wide || !open ? qsTr("Notes") : ""
     canGoBack: !wide && open
-    onBack: () => { if (removal.visible) { removal.close(); return true; } if (!canGoBack) return false; leave(); return true; }
+    onBack: () => { if (removal.visible) { removal.close(); return true; } if (paper.visible) { paper.close(); return true; } if (!canGoBack) return false; leave(); return true; }
     actions: [
         PushButton { visible: root.open; glyph: "check-list"; onClicked: root.toggleList() },
+        PushButton { visible: root.open; glyph: "file"; onClicked: paper.start() },
         PushButton { visible: root.open; glyph: "trash"; onClicked: root.dirty || root.file ? removal.open() : root.leave() },
         PushButton { glyph: "plus"; primary: true; visible: root.wide || !root.open; onClicked: root.begin() }
     ]
@@ -133,6 +134,26 @@ AppWindow {
             Label { visible: root.open && !edit.text && !edit.preeditText; x: edit.inset; y: 18; text: qsTr("Title"); color: Theme.muted; size: 28; font.weight: Font.Bold }
         }
         Empty { visible: !root.open && root.wide; glyph: "text"; title: qsTr("No note open"); detail: qsTr("Choose one on the left, or tap + to write.") }
+    }
+    Dialog {
+        id: paper
+        property string made: ""
+        property string problem: ""
+        property int words: 0
+        function start() { root.keep(); edit.focus = false; made = problem = ""; words = Paper.words(edit.text); open(); }
+        function make(word) { const r = Paper.make(edit.text, word, Config.doubleSpaced); made = r.path; problem = r.error; }
+        title: made ? qsTr("Saved in Downloads") : qsTr("Make a file of this note")
+        Label { width: parent.width; wrapMode: Text.Wrap; text: paper.made ? paper.made.split("/").pop() : qsTr("%n words", "", paper.words) }
+        Label { visible: !paper.made; width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; size: Theme.small; text: qsTr("# begins a heading, - or 1. a list; **bold** and *italic*. The first line is the title.") }
+        Label { visible: text; width: parent.width; wrapMode: Text.Wrap; color: Theme.danger; text: paper.problem }
+        Row2 { visible: !paper.made; title: qsTr("Double spaced"); Toggle { checked: Config.doubleSpaced; onToggled: on => Config.doubleSpaced = on } }
+        Row {
+            visible: !paper.made; width: parent.width; spacing: 12
+            PushButton { width: (parent.width - 12) / 2; primary: true; text: qsTr("Word file"); onClicked: paper.make(true) }
+            PushButton { width: (parent.width - 12) / 2; primary: true; text: "PDF"; onClicked: paper.make(false) }
+        }
+        PushButton { visible: paper.made; width: parent.width; primary: true; text: qsTr("Look at it"); onClicked: { const f = paper.made; paper.close(); Applications.launch("elios-reader", f); } }
+        PushButton { width: parent.width; text: paper.made ? qsTr("Done") : qsTr("Cancel"); onClicked: paper.close() }
     }
     Dialog {
         id: removal
