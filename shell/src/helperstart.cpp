@@ -15,7 +15,11 @@ extern char **environ;
 
 bool Helper::start()
 {
-    if (pollfd f{m_socket, 0, 0}; m_pid && poll(&f, 1, 0) > 0)
+    // Not one that may end between this look and the question: well before its own time it is replaced.
+    const auto now = std::chrono::steady_clock::now();
+    const bool old = m_argument.isEmpty() && now - m_used > std::chrono::milliseconds(IDLE - 5000);
+    m_used = now;
+    if (pollfd f{m_socket, 0, 0}; m_pid && (old || poll(&f, 1, 0) > 0))
         stop();
     if (m_pid)
         return true;

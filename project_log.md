@@ -823,3 +823,9 @@ Hold a file, or "Choose several" in its menu; taps add others. A bar offers copy
 
 The virtual iPads found nothing wrong with D85 to D92 (25 tests; the two new ones look at Pictures' helper in its real sandbox, and make a Word file of a note by touch and open it in Reader). One test of the Bluetooth keyboard tapped before Settings was
 drawn, on a PC that was busy with other tests; it now waits for the window itself.
+
+### D95. Helpers without work end after 20 seconds
+The helpers of D92 stayed for as long as their app did. On 1 GB that is memory for nothing: the ones for pictures and tags are needed for moments. Without a question for 20 seconds they now end, and begin again with the next. The one that plays stays.
+Music's side replaces a helper that has been idle for 15 seconds, so that no question goes to one that is just ending (found by reading, not seen). The virtual iPad test of Music now counts the helpers in its memory and processor figures; the figures in D92 were those of Music alone.
+
+`test_music` failed a second time, waiting for its 900 Hz song, again right after a build. It then passed 33 of 33 times: alone, eight at once, and after fresh builds. The cause is not known. The test now prints what it heard and keeps a picture when it fails.

@@ -125,7 +125,7 @@ int main(int argc, char *[])
         Helper::say(data, size);
     };
     Sounds::Question q;
-    for (int file; Helper::hear(&q, sizeof q, &file, argc > 1 ? -1 : 20000);) {
+    for (int file; Helper::hear(&q, sizeof q, &file, argc > 1 ? -1 : Helper::IDLE);) {
         // The libraries want a name, some of them with the right ending.
         QString path;
         if (file >= 0) {

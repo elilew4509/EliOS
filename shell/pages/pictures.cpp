@@ -40,7 +40,7 @@ int main(int argc, char *argv[])
     qputenv("QT_QPA_PLATFORM", "offscreen"); // drawings may have text
     QGuiApplication app(argc, argv);
     Pictures::Request r;
-    for (int file; Helper::hear(&r, sizeof r, &file, 20000);) { // memory is short: without work it ends
+    for (int file; Helper::hear(&r, sizeof r, &file, Helper::IDLE);) { // memory is short: without work it ends
         const QImage out = decode(file, r);
         close(file);
         const Pictures::Answer a{out.width(), out.height()};

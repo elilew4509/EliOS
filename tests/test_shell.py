@@ -623,7 +623,11 @@ class Speaker:
 
     def plays(self, hz, timeout=6):  # the tone says which song it is
         new = len(self.tones())
-        self.s.wait(lambda: len(self.tones()) > new + 2 and all(abs(t - hz) <= 20 for t in self.tones()[-2:]), f"{hz} Hz", timeout)
+        try:
+            self.s.wait(lambda: len(self.tones()) > new + 2 and all(abs(t - hz) <= 20 for t in self.tones()[-2:]), f"{hz} Hz", timeout)
+        except AssertionError:
+            self.s.shot(f"failed-{hz}-hz"); print(f"now {time.time():.2f}, heard:", open(self.log).read().splitlines()[-60:])
+            raise
 
     def silent(self):
         self.s.pump(2.2); n = len(self.tones()); self.s.pump(0.6)  # the pipe holds over a second
