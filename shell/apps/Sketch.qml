@@ -41,56 +41,11 @@ AppWindow {
         visible: root.drawing
         SketchPad {
             id: pad
-            property color ink: "#1c2026"
             anchors { top: parent.top; left: parent.left; right: parent.right; bottom: bar.top }
-            fillColor: Theme.background; colour: ink; thickness: 5
+            fillColor: Theme.background; tool: bar.tool; colour: bar.ink; thickness: bar.thickness
         }
         Label { x: 22; y: 8; visible: text; text: root.message; color: "#b93a2c" }
-        Rectangle {
-            id: bar
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: 68; color: Theme.background
-            readonly property bool tight: width < 900
-            Row {
-                anchors.centerIn: parent; spacing: bar.tight ? 14 : 28
-                Row {
-                    spacing: 6
-                    Repeater {
-                        model: ["pen", "marker", "eraser"]
-                        PushButton { required property string modelData; glyph: modelData; primary: pad.tool === modelData; onClicked: pad.tool = modelData }
-                    }
-                }
-                Row {
-                    spacing: 2
-                    Repeater {
-                        model: ["#1c2026", "#c8412f", "#e08a4f", "#d4a72c", "#3f8f5b", "#2f77b5", "#7a5cc0"]
-                        Item {
-                            id: swatch
-                            required property string modelData
-                            readonly property bool chosen: Qt.colorEqual(pad.ink, modelData) && pad.tool !== "eraser"
-                            width: bar.tight ? 40 : 48; height: 48
-                            Rectangle { anchors.centerIn: parent; width: swatch.chosen ? 38 : 30; height: width; color: swatch.modelData; border { width: swatch.chosen ? 3 : 1; color: swatch.chosen ? Theme.text : Theme.muted } }
-                            TapHandler { onTapped: { pad.ink = swatch.modelData; if (pad.tool === "eraser") pad.tool = "pen"; } }
-                            Accessible.role: Accessible.Button
-                            Accessible.name: modelData
-                        }
-                    }
-                }
-                Row {
-                    spacing: 6
-                    Repeater {
-                        model: [2.5, 5, 10]
-                        Rectangle {
-                            id: size
-                            required property real modelData
-                            width: 48; height: 48; color: Theme.background; border { width: pad.thickness === modelData ? 2 : 0; color: Theme.accent }
-                            Rectangle { anchors.centerIn: parent; width: 4 + size.modelData * 1.8; height: width; color: Theme.text }
-                            TapHandler { onTapped: pad.thickness = size.modelData }
-                        }
-                    }
-                }
-            }
-        }
+        InkBar { id: bar; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } }
     }
     Dialog {
         id: ask

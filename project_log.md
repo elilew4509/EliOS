@@ -829,3 +829,15 @@ The helpers of D92 stayed for as long as their app did. On 1 GB that is memory f
 Music's side replaces a helper that has been idle for 15 seconds, so that no question goes to one that is just ending (found by reading, not seen). The virtual iPad test of Music now counts the helpers in its memory and processor figures; the figures in D92 were those of Music alone.
 
 `test_music` failed a second time, waiting for its 900 Hz song, again right after a build. It then passed 33 of 33 times: alone, eight at once, and after fresh builds. The cause is not known. The test now prints what it heard and keeps a picture when it fails.
+
+### D96. Writing on a PDF
+Reader has a pen: with a finger one writes, marks, types and erases on the pages of a PDF, and two fingers move them. It is for worksheets: from Canvas into Downloads, filled in, and handed in as a PDF.
+
+- **The original is never changed.** The writing is kept in `~/.local/share/elios/marks`, under a hash of the PDF's size, first and last 256 KB. So it is found again when the file is moved or renamed, and can still be changed after a PDF was made. If the PDF itself changes, its writing no longer belongs to it (it stays on the disk, unseen).
+- **"Save as PDF" makes a new file beside it**, "NAME (written).pdf", with the writing in the contents of the pages. Annotations, PDF's own way for this, were rejected: some viewers don't show or don't print them, and what a school's website does is not known to us.
+- A new helper, `stamp`, does it with libqpdf in the same sandbox as the others: document as open file 3, writing through its input, result through its output. libqpdf keeps everything else in the file as it is. Poppler can only add annotations; printing the pages anew would lose their text.
+- `qpdf --overlay` does nearly the same, but a page that saves states and never restores them would move the writing. `stamp` counts and restores them. The fields of forms are made part of the page first, or they would hide what is written over them; they can't be filled in after that.
+- Not for books, Word files and the like, whose pages change with the size of the text, nor for PDFs that need a password.
+
+**Tested on the PC:** by touch: line, undo, redo, eraser, text, moving with two fingers, the new PDF, the renamed original. `stamp` alone: pages that are turned by 90, 180 and 270 degrees, cropped off the center, covered by a field, and left with open states; each has the writing within a hundredth of its place. 200 damaged files end no other way than with an error or a PDF.
+**Not tested:** how fast the line follows a finger on the iPad; other PDF viewers than poppler.

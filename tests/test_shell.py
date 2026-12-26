@@ -2,8 +2,8 @@
 """The shell and apps, used by touch on a pretend iPad. Positions are for landscape, 1024 x 768."""
 import concurrent.futures, glob, io, json
 import os
-import re, shutil, signal, struct, subprocess, tarfile, time, zipfile
-from harness import pixel, run_all
+import random, re, shutil, signal, struct, subprocess, tarfile, tempfile, time, zipfile
+from harness import BUILD, pixel, run_all
 from epub import make_epub
 import office
 from pdf import make_pdf
@@ -772,6 +772,84 @@ def test_reader():
         type_text(s, "open sesame", "-k Return"); page(BLUE, "the locked document"); s.shot("test-reader-unlocked")
         s.tap(34, 58); s.pump(0.8); s.tap(440, 180); s.pump(1.0); s.shot("test-reader-broken")
         assert not [w for w in s.warnings() if ".qml" in w], s.warnings()
+
+
+def test_writing_on_a_pdf():
+    """A worksheet: written on by touch, kept beside it, and handed in as a new PDF with the writing in its pages."""
+    with ShellSession() as s:
+        docs = f"{s.home}/Documents"; sheet = f"{docs}/Worksheet.pdf"; kept = f"{s.home}/.local/share/elios/marks"
+        make_pdf(sheet, [(f"Question {n + 1}", ["Why do beans climb?"], c) for n, c in enumerate((RED, GREEN, BLUE))]); before = open(sheet, "rb").read()
+        ready(s); s.start("elios-reader", sheet); s.pump(2.0); s.shot("test-write-before")
+        s.tap(818, 58); s.pump(0.6); s.shot("test-write-tools")
+        at = lambda x, y: pixel(s.shot(), 2 * x, 2 * y)
+        def draw(*points):
+            s.send(f"touch down 1 {points[0][0]} {points[0][1]}")
+            for x, y in points[1:]: s.send(f"touch move 1 {x} {y}"); s.pump(0.02)
+            s.send("touch up 1"); s.pump(0.2)
+        draw(*[(300 + 4 * i, 400) for i in range(100)]); s.pump(0.5); assert max(at(500, 400)) < 90, f"no line {s.warnings()}"
+        draw(*[(300 + 4 * i, 500) for i in range(100)]); s.shot("test-write-lines")
+        s.tap(798, 58); s.pump(0.3); assert min(at(500, 500)) > 240, "undo"
+        s.tap(854, 58); s.pump(0.3); assert max(at(500, 500)) < 90, "redo"
+        s.tap(363, 734); draw((500, 470), (500, 485), (500, 500), (500, 520)); assert min(at(400, 500)) > 240, "the eraser"; assert max(at(500, 400)) < 90
+        s.tap(309, 734); s.pump(0.2); s.tap(300, 600); s.wait(lambda: ("typing", "on") in s.events, "the place for text"); type_text(s, "They want light", "-k Return"); s.pump(0.6); s.shot("test-write-text")
+        # Two fingers move the pages, and write nothing.
+        marks = lambda: json.load(open(f"{kept}/{os.listdir(kept)[0]}"))["marks"]
+        s.pump(1.3); assert [m["kind"] for m in marks()] == ["pen", "text"], marks()
+        s.send("touch down 1 400 600"); s.send("touch down 2 600 600")
+        for i in range(1, 21): s.send(f"touch move 1 400 {600 - 10 * i}"); s.send(f"touch move 2 600 {600 - 10 * i}"); s.pump(0.02)
+        s.send("touch up 1"); s.send("touch up 2"); s.pump(1.5); s.shot("test-write-moved"); assert max(at(500, 200)) < 90, "the line went along"
+        assert len(marks()) == 2, "two fingers wrote"
+        s.tap(948, 58); made = f"{docs}/Worksheet (written).pdf"; s.pump(2); s.shot("test-write-saving"); s.wait(lambda: os.path.exists(made), "the new PDF", 4); s.pump(0.5); s.shot("test-write-saved")
+        assert open(sheet, "rb").read() == before, "the original has changed"
+        calls = [l for l in open(f"{s.home}/bwrap.log") if "elios/stamp" in l]; assert calls and "--unshare-net" in calls[0] and s.home not in calls[0].split(" -- ")[0], calls
+        pdf = office.Helper(made); assert list(pdf.find("They want light")) == [0] and list(pdf.find("Question 3")) == [2], pdf.first
+        # The line stands where it was drawn: the paper is 900 wide, at 62, 88.
+        w, h, page = pdf.draw(0, 900); dark = lambda x, y: max(page[(y * w + x) * 4:][:3]) < 90; assert dark(500 - 62, 400 - 88) and not dark(500 - 62, 400 - 88 - 8) and not dark(200 - 62, 400 - 88), "the line's place"
+        s.tap(512, 360); s.pump(0.3); s.tap(34, 58); s.pump(1.2); s.shot("test-write-read")
+        assert max(at(500, 200)) < 90, "it is not shown while reading"
+        # The file moves, and the writing is found again.
+        s.ok(f"close {s.active}"); s.pump(0.8); os.makedirs(f"{s.home}/Downloads", exist_ok=True); os.rename(sheet, f"{s.home}/Downloads/Other name.pdf"); s.start("elios-reader", f"{s.home}/Downloads/Other name.pdf"); s.pump(2.0); s.shot("test-write-again"); assert max(at(500, 400)) < 90, "it is lost with the name"
+        assert not [w for w in s.warnings() if ".qml" in w], s.warnings()
+
+
+def test_writing_on_difficult_pages():
+    """Turned, cropped, with a field over the place, with contents that never tidy up; and 200 damaged files."""
+    def pdf(pages):
+        parts = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Count %d/Resources<<>>/MediaBox[0 0 600 800]/Kids[%s]>>" % (len(pages), " ".join(f"{3 + 2 * i} 0 R" for i in range(len(pages))))]
+        for i, (keys, body) in enumerate(pages): parts += [f"<</Type/Page/Parent 2 0 R/Contents {4 + 2 * i} 0 R{keys}>>", f"<</Length {len(body)}>>stream\n{body}\nendstream"]
+        return parts
+    def join(parts):
+        out, at = b"%PDF-1.7\n", []
+        for i, o in enumerate(parts, 1): at.append(len(out)); out += f"{i} 0 obj\n{o}\nendobj\n".encode()
+        return out + f"xref\n0 {len(parts) + 1}\n0000000000 65535 f \n".encode() + b"".join(b"%010d 00000 n \n" % a for a in at) + f"trailer<</Size {len(parts) + 1}/Root 1 0 R>>\nstartxref\n{len(out)}\n%%EOF\n".encode()
+    pages = [("", ""), ("/Rotate 90", ""), ("/Rotate 180/CropBox[100 200 400 700]", ""), ("/Rotate 270/MediaBox[-50 -70 550 730]", ""), ("", "0.1 0 0 0.1 300 300 cm q q 1 0 0 RG"), ("/CropBox[-100 -100 900 900]/Annots[15 0 R]", "")]
+    whole = pdf(pages)
+    # The field covers the whole page in white.
+    whole += ["<</Type/Annot/Subtype/Widget/FT/Tx/T(a)/F 4/P 13 0 R/Rect[0 0 600 800]/AP<</N 16 0 R>>>>", "<</Type/XObject/Subtype/Form/BBox[0 0 600 800]/Length 26>>stream\n1 1 1 rg 0 0 600 800 re f\nendstream"]
+    whole[0] = "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[15 0 R]>>>>"
+    shapes = [800 / 600, 600 / 800, 500 / 300, 600 / 800, 800 / 600, 800 / 600]
+    # The writing: a black square in the upper left corner of each page, 100 to 200 thousandths of its width.
+    def sheet(shape): w, h = 600, 600 * shape; return (f"/MediaBox[0 0 {w} {h:.3f}]", f"0 g {w * .1:.2f} {h - w * .2:.2f} {w * .1:.2f} {w * .1:.2f} re f")
+    over = join(pdf([sheet(x) for x in shapes]))
+    folder = tempfile.mkdtemp(); path = f"{folder}/a.pdf"
+    def stamp(data, numbers):
+        with open(path, "wb") as f: f.write(data)
+        with open(path, "rb") as f:
+            return subprocess.run([f"{BUILD}/shell/stamp", numbers], input=over, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20, close_fds=False, preexec_fn=lambda: (os.dup2(f.fileno(), 3), os.set_inheritable(3, True)))
+    good = join(whole); r = stamp(good, "0,1,2,3,4,5"); assert r.returncode == 0 and r.stdout.startswith(b"%PDF-"), (r.returncode, r.stderr)
+    with open(f"{folder}/out.pdf", "wb") as f: f.write(r.stdout)
+    pdf_ = office.Helper(f"{folder}/out.pdf")
+    for i, shape in enumerate(shapes):
+        w, h, data = pdf_.draw(i, 400); assert abs(h / w - shape) < 0.01, (i, w, h)
+        black = lambda x, y: data[(int(y * 400) * w + int(x * 400)) * 4 + 1] < 60
+        assert black(.15, .15) and black(.11, .11) and black(.19, .19) and not any(black(*p) for p in ((.08, .15), (.22, .15), (.15, .08), (.15, .22), (.6, .6))), f"page {i + 1}"
+    chance = random.Random(5); codes = {}
+    for _ in range(200):
+        data = bytearray(good)
+        for _ in range(chance.choice((1, 5, 40))): data[chance.randrange(len(data))] = chance.randrange(256)
+        code = stamp(bytes(data[:chance.choice((len(data), chance.randrange(len(data))))]), "0,1,2,3,4,5").returncode; codes[code] = codes.get(code, 0) + 1
+    assert all(c >= 0 for c in codes), codes; print(codes)
+    shutil.rmtree(folder)
 
 
 def test_books():

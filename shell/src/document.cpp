@@ -50,13 +50,13 @@ Document::~Document()
     m_process.waitForFinished(1000);
 }
 
-bool Document::start(QProcess *process, const QString &file, const QStringList &arguments)
+bool Document::start(QProcess *process, const QString &file, const QStringList &arguments, const QString &program)
 {
     const int fd = ::open(QFile::encodeName(file).constData(), O_RDONLY | O_CLOEXEC);
     if (fd < 0)
         return false;
     process->setProgram("bwrap");
-    process->setArguments(confined("pages") + arguments);
+    process->setArguments(confined(program) + arguments);
     process->setChildProcessModifier([fd] { fd == 3 ? fcntl(3, F_SETFD, 0) : dup2(fd, 3); });
     process->start();
     const bool started = process->waitForStarted(5000);

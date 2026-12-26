@@ -11,6 +11,10 @@ AppWindow {
     readonly property string name: Document.book && Document.title ? Document.title : Document.file.split("/").pop().replace(/\.(pdf|epub|docx|pptx|xlsx)$/i, "")
     property var library: Arguments[0] ? [] : Document.library()
     property bool looking: false     // for a text
+    property bool writing: false     // on the pages: marks.h
+    property bool settling: false    // the pictures of the writing are not there yet
+    onWritingChanged: { if (writing) stopLooking(); else { settling = true; settle.restart(); Marks.keep(); } }
+    Timer { id: settle; interval: 700; onTriggered: root.settling = false }
     property bool night: false // in the screen's own colours
     readonly property string phosphor: Theme.hex(Theme.background) + "-" + Theme.hex(Theme.text)
     readonly property string colours: night ? phosphor : "0"
@@ -23,11 +27,14 @@ AppWindow {
         Config.bookSize = size; match = -1;
         Document.resize(size, view.page);
     }
-    title: !reading ? qsTr("Reader") : looking ? "" : name
-    canGoBack: looking || (reading && !Arguments[0])
+    title: !reading ? qsTr("Reader") : looking ? "" : writing && Marks.problem ? Marks.problem : name
+    canGoBack: looking || writing || (reading && !Arguments[0])
     onBack: () => {
         if (side.visible) { side.visible = false; return true; }
+        if (letters.visible) { letters.close(); return true; }
+        if (handed.visible) { handed.close(); return true; }
         if (looking) { stopLooking(); return true; }
+        if (writing) { writing = false; return true; }
         if (!canGoBack) return false;
         leave(); return true;
     }
@@ -42,7 +49,7 @@ AppWindow {
         else return false;
         return true;
     }
-    Shortcut { sequences: [StandardKey.Find]; enabled: root.opened; onActivated: { root.looking = true; words.input.forceActiveFocus(); } }
+    Shortcut { sequences: [StandardKey.Find]; enabled: root.opened && !root.writing; onActivated: { root.looking = true; words.input.forceActiveFocus(); } }
     actions: [
         Field {
             id: words
@@ -53,14 +60,18 @@ AppWindow {
         PushButton { visible: root.looking; enabled: Document.found.length > 0; glyph: "back"; onClicked: root.go(root.match - 1) },
         PushButton { visible: root.looking; enabled: Document.found.length > 0; glyph: "chevron-right"; onClicked: root.go(root.match + 1) },
         Label { visible: root.opened && !root.looking; height: Theme.touch; color: Theme.muted; text: qsTr("%1 of %2").arg(view.page + 1).arg(view.count) },
+        PushButton { visible: root.writing; glyph: "undo"; enabled: Marks.canUndo; onClicked: Marks.undo() },
+        PushButton { visible: root.writing; glyph: "redo"; enabled: Marks.canRedo; onClicked: Marks.redo() },
+        PushButton { visible: root.writing; text: Marks.busy ? qsTr("Saving") : qsTr("Save as PDF"); enabled: !Marks.busy && Marks.pages.length > 0; onClicked: Marks.make(Document.shapes) },
+        PushButton { visible: root.opened && !root.looking && !root.writing && Document.writable; glyph: "pen"; onClicked: { side.visible = false; root.writing = true; } Accessible.name: qsTr("Write on it") },
         PushButton { visible: root.opened && !root.looking && Document.book; text: "A-"; enabled: Config.bookSize > root.sizes[0]; onClicked: root.resize(-1); Accessible.name: qsTr("Smaller text") },
         PushButton { visible: root.opened && !root.looking && Document.book; text: "A+"; enabled: Config.bookSize < root.sizes[root.sizes.length - 1]; onClicked: root.resize(1); Accessible.name: qsTr("Larger text") },
-        PushButton { visible: root.opened && !root.looking; glyph: "search"; onClicked: { root.looking = true; words.input.forceActiveFocus(); } },
-        PushButton { visible: root.opened && !root.looking; glyph: root.night ? "sun" : "moon"; onClicked: root.night = !root.night },
-        PushButton { visible: root.opened && !root.looking; glyph: "contents"; onClicked: side.visible = !side.visible }
+        PushButton { visible: root.opened && !root.looking && !root.writing; glyph: "search"; onClicked: { root.looking = true; words.input.forceActiveFocus(); } },
+        PushButton { visible: root.opened && !root.looking && !root.writing; glyph: root.night ? "sun" : "moon"; onClicked: root.night = !root.night },
+        PushButton { visible: root.opened && !root.looking && !root.writing; glyph: "contents"; onClicked: side.visible = !side.visible }
     ]
-    function keep() { if (opened) Document.remember(view.page); }
-    function leave() { keep(); side.visible = false; Document.close(); library = Document.library(); }
+    function keep() { if (opened) Document.remember(view.page); Marks.keep(); }
+    function leave() { keep(); side.visible = false; writing = false; Marks.close(); Document.close(); library = Document.library(); }
     function stopLooking() { looking = false; words.text = ""; match = -1; Document.search(""); }
     function go(index) {
         const n = Document.found.length;
@@ -70,7 +81,7 @@ AppWindow {
     }
     Connections {
         target: Document
-        function onChanged() { if (root.opened && !view.count) view.arrange(); else if (!root.reading) view.clear(); }
+        function onChanged() { if (Document.writable) Marks.open(Document.file); if (root.opened && !view.count) view.arrange(); else if (!root.reading) view.clear(); }
         function onResized(page) { view.clear(); view.arrange(); view.show(page, 0); root.keep(); }
         function onSearched() { // to the first one from here on
             if (root.match < 0 && Document.found.length) {
@@ -142,9 +153,9 @@ AppWindow {
         readonly property int page: count ? at(contentY + height * 0.4) : 0
         property point touched
         property int touchedPage: -1
-        anchors.fill: parent
+        anchors { fill: parent; bottomMargin: root.writing ? tools.height : 0 }
         visible: root.opened
-        clip: true; boundsBehavior: Flickable.StopAtBounds; interactive: !pinch.active
+        clip: true; boundsBehavior: Flickable.StopAtBounds; interactive: !pinch.active && !root.writing
         contentWidth: Math.max(width, sheet); contentHeight: count ? tops[count] * sheet + count * gap : 0
         function topOf(p) { return tops[p] * sheet + p * gap; }
         function at(y) { // the page there
@@ -214,6 +225,21 @@ AppWindow {
                     cache: false; asynchronous: true
                     source: part ? ["image://page", leaf.page, part.full, root.colours, part.x, part.y, part.w, part.h].join("/") : ""
                 }
+                // What is written on it: the same again.
+                Image {
+                    anchors.fill: parent; cache: false; asynchronous: true; visible: !root.writing && !sharpMarks.shown
+                    source: leaf.near && !root.writing && Marks.pages.includes(leaf.page) ? ["image://marks", leaf.page, Math.round(view.paper * Screen.devicePixelRatio), Math.round(leaf.height / view.zoom * Screen.devicePixelRatio), root.colours, Marks.version].join("/") : ""
+                }
+                Image {
+                    id: sharpMarks
+                    readonly property var part: leaf.sharp
+                    readonly property bool shown: part !== undefined && status === Image.Ready
+                    visible: shown && !root.writing
+                    x: part ? part.x / Screen.devicePixelRatio : 0; y: part ? part.y / Screen.devicePixelRatio : 0
+                    width: part ? part.w / Screen.devicePixelRatio : 0; height: part ? part.h / Screen.devicePixelRatio : 0
+                    cache: false; asynchronous: true
+                    source: part && !root.writing && Marks.pages.includes(leaf.page) ? ["image://marks", leaf.page, part.full, 1, root.colours, Marks.version, part.x, part.y, part.w, part.h].join("/") : ""
+                }
                 Label { anchors.centerIn: parent; visible: whole.status === Image.Ready && whole.implicitWidth <= 1; text: qsTr("This page can't be shown."); color: "#777777" }
                 Repeater {
                     model: root.looking && leaf.near ? Document.found.map((f, i) => ({ f: f, i: i })).filter(o => o.f.page === leaf.page) : []
@@ -237,11 +263,61 @@ AppWindow {
     }
     PinchHandler {
         id: pinch
-        parent: view.parent; enabled: root.opened; target: null
+        parent: view.parent; enabled: root.opened && !root.writing; target: null
         property real from: 1
         onActiveChanged: if (active) from = view.zoom
         onActiveScaleChanged: if (active) view.zoomTo(from * activeScale, centroid.position.x, centroid.position.y)
     }
+
+    // Writing. The pages stand still under one finger; two move them.
+    MarkPad {
+        id: pad
+        anchors.fill: view
+        visible: root.opened && (root.writing || root.settling); enabled: root.writing
+        tool: tools.tool; colour: tools.ink; thickness: tools.thickness
+        ink: root.night ? Theme.text : "transparent"
+        tops: view.tops; sheet: view.sheet; gap: view.gap
+        origin: Qt.point(Math.max(0, Math.round((view.width - view.sheet) / 2)) - view.contentX, -view.contentY)
+        onDragged: (dx, dy, factor, x, y) => {
+            if (Math.abs(factor - 1) > 0.002) view.zoomTo(view.zoom * factor, x, y);
+            view.contentX = Math.max(0, Math.min(view.contentWidth - view.width, view.contentX - dx));
+            view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, view.contentY - dy));
+        }
+        onTouched: (page, x, y) => letters.start(page, x, y)
+    }
+    InkBar {
+        id: tools
+        visible: root.writing
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        tools: ["pen", "marker", "text", "eraser"]
+        colours: ["#1c2026", "#1f4fa8", "#c8412f", "#3f8f5b", "#e0b52c"]
+        sizes: [1.8, 3, 5.5]
+        Rectangle { width: parent.width; height: 1; color: Theme.line }
+    }
+    Dialog {
+        id: letters
+        property int page: 0
+        property point place
+        property var old: ({})
+        function start(p, x, y) { old = Marks.textAt(p, x, y); page = p; place = old.text ? Qt.point(old.x, old.y) : Qt.point(x, y + 7); line.text = old.text || ""; open(); line.input.forceActiveFocus(); }
+        function done() {
+            Marks.write(page, place.x, place.y, line.text, old.text ? old.size : [18, 22, 30][tools.sizes.indexOf(tools.thickness)], old.text ? old.colour : tools.ink, old.text ? old.at : -1);
+            close();
+        }
+        title: old.text ? qsTr("Change this text") : qsTr("Text for this place")
+        Field { id: line; width: parent.width; placeholder: qsTr("Text"); onAccepted: letters.done() }
+        PushButton { width: parent.width; primary: true; text: letters.old.text && !line.text ? qsTr("Remove") : qsTr("Done"); onClicked: letters.done() }
+        PushButton { width: parent.width; text: qsTr("Cancel"); onClicked: letters.close() }
+    }
+    Dialog {
+        id: handed
+        property string path: ""
+        property string error: ""
+        title: error ? qsTr("This did not work") : qsTr("Saved as a new PDF")
+        Label { width: parent.width; wrapMode: Text.Wrap; text: handed.error || qsTr("%1, in %2. The original is unchanged.").arg(handed.path.split("/").pop()).arg(handed.path.split("/").slice(-2)[0]) }
+        PushButton { width: parent.width; primary: true; text: qsTr("Done"); onClicked: handed.close() }
+    }
+    Connections { target: Marks; function onMade(path, error) { handed.path = path; handed.error = error; handed.open(); } }
 
     // Contents, and any page by its number.
     Rectangle {

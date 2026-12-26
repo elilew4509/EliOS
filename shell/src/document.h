@@ -47,6 +47,7 @@ class Document : public QObject {
     Q_PROPERTY(bool wrong READ wrong NOTIFY changed)             // the password
     Q_PROPERTY(QVariantList found READ found NOTIFY searched)    // page, x, y, w, h
     Q_PROPERTY(bool book READ book NOTIFY changed) // its text can have any size
+    Q_PROPERTY(bool writable READ writable NOTIFY changed) // a PDF that anyone may read: marks.h
     Q_PROPERTY(bool searching READ searching NOTIFY searched)
 public:
     explicit Document(QObject *parent = nullptr);
@@ -60,6 +61,7 @@ public:
     bool wrong() const { return m_wrong; }
     QVariantList found() const { return m_found; }
     bool book() const { return m_book; }
+    bool writable() const { return m_state == "open" && !m_book && m_password.isEmpty(); }
     bool searching() const { return m_next >= 0; }
     Q_INVOKABLE void open(const QString &file);
     Q_INVOKABLE void close();
@@ -73,7 +75,7 @@ public:
     Q_INVOKABLE void remember(int page);
     void enqueue(PageResponse *response);
     static QStringList confined(const QString &program); // for bwrap: one of the helpers, with nothing of the user's and no network
-    static bool start(QProcess *process, const QString &file, const QStringList &arguments);
+    static bool start(QProcess *process, const QString &file, const QStringList &arguments, const QString &program = "pages");
 
 signals:
     void changed();

@@ -12,6 +12,7 @@
 #include "config.h"
 #include "device.h"
 #include "document.h"
+#include "marks.h"
 #include "files.h"
 #include "filework.h"
 #include "headphones.h"
@@ -105,6 +106,11 @@ int main(int argc, char *argv[])
     qmlRegisterType<Pond>("EliOS.System", 1, 0, "Pond");
     qmlRegisterType<SketchPad>("EliOS.System", 1, 0, "SketchPad");
     singleton<Player>("Player");
+    qmlRegisterType<MarkPad>("EliOS.System", 1, 0, "MarkPad");
+    qmlRegisterSingletonType<Marks>("EliOS.System", 1, 0, "Marks", [](QQmlEngine *, QJSEngine *) -> QObject * {
+        QJSEngine::setObjectOwnership(Marks::shared(), QJSEngine::CppOwnership);
+        return Marks::shared();
+    });
     qmlRegisterSingletonType<Document>("EliOS.System", 1, 0, "Document", [](QQmlEngine *, QJSEngine *) -> QObject * {
         QJSEngine::setObjectOwnership(Document::shared(), QJSEngine::CppOwnership);
         return Document::shared();
@@ -131,7 +137,7 @@ int main(int argc, char *argv[])
     if (name == "elios-viewer" || name == "elios-sketch")
         engine.addImageProvider("picture", new PictureProvider);
     if (name == "elios-reader")
-        engine.addImageProvider("page", new PageProvider);
+        engine.addImageProvider("page", new PageProvider), engine.addImageProvider("marks", new MarksProvider);
     engine.rootContext()->setContextProperty("Arguments", app.arguments().mid(1));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule(shell ? "EliOS.Shell" : "EliOS.Apps", shell ? "Shell" : apps[name]);

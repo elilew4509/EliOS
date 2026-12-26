@@ -58,7 +58,7 @@ class ShellSession(Session):
             os.symlink(f"{HERE}/fake_{name}", f"{bindir}/{name}")
         os.symlink(f"{HERE}/fake_sound", f"{bindir}/wpctl")
         os.makedirs(f"{root}/usr/libexec/elios"); os.symlink(f"{HERE}/fake_sound", f"{root}/usr/libexec/elios/headphones")
-        os.symlink(f"{BUILD}/shell/pages", f"{root}/usr/libexec/elios/pages"); [os.symlink(f"{BUILD}/shell/{h}", f"{root}/usr/libexec/elios/{h}") for h in ("pictures", "sounds")]
+        os.symlink(f"{BUILD}/shell/pages", f"{root}/usr/libexec/elios/pages"); [os.symlink(f"{BUILD}/shell/{h}", f"{root}/usr/libexec/elios/{h}") for h in ("pictures", "sounds", "stamp")]
         os.makedirs(f"{root}/sys/fs/cgroup/elios/apps")
         os.makedirs(f"{root}/etc/apk"); write(f"{root}/etc/apk/world", "foot\nmpv\n")
         os.makedirs(f"{root}/usr/share/elios"); shutil.copy("/src/system/overlay/usr/share/elios/catalogue", f"{root}/usr/share/elios/")
