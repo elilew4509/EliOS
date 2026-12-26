@@ -4,8 +4,8 @@ In order. Stop at the first step that fails and note exactly what happened in `p
 Steps marked **asks first** change the iPad and need the owner's explicit go-ahead.
 
 
-**First of all: the PC.** Its memory was faulty on 2026-12-24. Repair it, or build on another PC. `tools/ramtest` must
-show 0 errors before anything built here goes onto the iPad. Then `tools/twice` and `tools/release --as-is`.
+**First of all: the PC.** Its memory was faulty until 2026-12-25 and is repaired (project_log.md, D77). After any change to it, `tools/ramtest` must
+show 0 errors before anything built here goes onto the iPad.
 
 **The signing key** is in `~/.config/elios-signing` on the PC that builds. Use the same key on every PC, and keep a copy in a safe place: an installed EliOS
 takes updates signed with it only.
@@ -53,11 +53,14 @@ hold, the old one comes back by itself (log: `/run/elios.log`); `tools/update ba
 
 What only the iPad can answer, most important first:
 
-- [ ] **Speed.** With Files open and scrolling, upright and in landscape, send `stats` to the control socket
+**First save a report**: Settings, About, Developer, or `tools/report` on the computer. Again after anything that goes wrong.
+
+- [ ] **Speed.** Settings, About, Developer, Measure, upright and in landscape. Then with Files open and scrolling, upright and in landscape, send `stats` to the control socket
       ([compositor-protocol.md](compositor-protocol.md)). Landscape is the slow case.
 - [ ] The picture has the right orientation, and rotation follows the iPad in all four directions. If two
       directions are swapped, correct `Device::transformFor` in `shell/src/device.cpp`.
 - [ ] Right after a start, tap an app at once. Does the first tap count? How long is the screen empty before the home screen appears? On the lock screen: do the fish swim smoothly, and how much of the processor do they take (System monitor over SSH: `top`)?
+- [ ] Settings, About, Developer, Touch: wipe over the whole screen. Does every field light up, also at the edges? How many fingers at once?
 - [ ] Touch: taps, scrolling, all five edge gestures, ten minutes without a stall.
 - [ ] Hold an app on the home screen and carry it: does it keep up with the finger? To the next page and into the dock.
 - [ ] `tools/update` once, while something plays and Wi-Fi is on. How long is the screen away?

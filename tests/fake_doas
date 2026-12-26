@@ -11,5 +11,6 @@ case "$2" in
     sed '/^gnome-mines$/d' "$root/etc/apk/world" > "$root/w"
     [ "$3" = install ] && echo gnome-mines >> "$root/w"
     mv "$root/w" "$root/etc/apk/world" ;;
+/usr/libexec/elios/report) echo "EliOS report"; echo "==== kernel messages" ;;
 *) echo "$@" >> "$ELIOS_HOME/doas.log" ;;
 esac

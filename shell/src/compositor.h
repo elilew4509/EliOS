@@ -33,6 +33,7 @@ signals:
     void text(const QString &text); // typed on the home screen
     // What stands before the cursor, if "words on" was sent: open, before, inside, cut, hint (docs/compositor-protocol.md).
     void words(const QVariantMap &field);
+    void stats(int frames, double ms, double longest); // answer to "stats": drawn since the last one
     void idle();
     void wake();
 

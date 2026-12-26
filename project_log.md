@@ -650,3 +650,17 @@ Not run: MemTest86+, which reaches the rest of the memory.
 - 175 source packages against Alpine's security database of that day: no published fix is missing. That says nothing about faults without a fix, nor about Orchard's kernel, which isn't in the image.
 - `tools/test`: two shell tests failed while the installer check compiled beside them; alone, 51 of 51 passed. They wait a fixed 2.5 s for the shell. `tools/test release` was not repeated.
 - The double builds and `tools/ramhold` are no longer necessary. The image checks in `tools/release` cost little and stay.
+
+### D78. Settings: Storage and Developer
+PROJECT.md section 6 lists storage management and developer settings. Both were missing.
+
+- **Storage**: free space, what EliOS, the four folders, the trash and each app from elsewhere take, and the eight largest files; a tap opens the place in Files. It looks through the folders on a thread
+  of its own, only while the page is opened, counts like `du` and never follows links.
+- **The trash can be emptied.** Until now "Move to trash" gave no storage back, and nothing in EliOS could. What an app kept can be deleted, also after the app is gone, but not while it runs.
+  Both need a second tap on the same button, between 0.7 and 4 seconds after the first: a double tap deletes nothing. Links in what is deleted go, what they lead to stays (unit test).
+- **Developer**, behind About: pictures per second and time for each of them, for step 4 of device-day.md without a computer; a field that shows where the screen feels fingers; and **a report** of hardware,
+  drivers, services and logs, saved in Documents or fetched with `tools/report`.
+- The report is made by one more root helper without arguments, since the logs are root's. It leaves out passwords, serial numbers and the second half of hardware addresses; names of Wi-Fi networks and
+  Bluetooth devices may be in it, and the page says so. The test on the virtual iPad looks for the Wi-Fi password, the password's hash and the key. That test found the screen's identification
+  block in the first draft, and 15 seconds of waiting because apk asked the internet before listing its own packages.
+- The rows of the menu in Settings are 50 high instead of 54, so that all 13 are visible in landscape.

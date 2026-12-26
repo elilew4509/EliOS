@@ -26,6 +26,7 @@ everything stays in this folder, under `.work/` and `out/`.
     tools/packaged       # are the files from Alpine as Alpine packed them? tools/release asks this too
     tools/release        # out/release, for Orchard's installer; builds everything first. Needs Podman
     tools/update         # bring this project onto an iPad that runs EliOS, over USB; tools/update back returns
+    tools/report         # fetch logs and hardware data from that iPad into .work/reports
     tools/test release   # rehearse the installation on a virtual disk, about 3 minutes
     tools/test installer # let Orchard's own installer code read the release
     . tools/env.sh; in_devroot python3 tests/soak.py 30   # endurance: does anything grow?

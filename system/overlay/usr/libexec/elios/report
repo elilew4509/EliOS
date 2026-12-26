@@ -1,0 +1,39 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# All that helps to find out what this iPad does, as text: for Settings (Developer) and tools/report. As root, since the
+# kernel's messages and the logs are root's (/etc/doas.d/elios.conf). It takes nothing and changes nothing. Serial numbers
+# and the second half of hardware addresses are left out. No passwords: it reads none of the files that have some.
+export PATH=/usr/sbin:/usr/bin LANG=C.UTF-8
+[ $# = 0 ] || exit 2
+# Whatever hangs in a driver must not hang the report: what there is after a minute has to do. (doas passes no variables on.)
+[ -n "$ELIOS_REPORT" ] || { ELIOS_REPORT=1 timeout 60 "$0"; exit 0; }
+head_() { printf '\n==== %s\n' "$1"; }
+run() { head_ "$*"; timeout 5 "$@" 2>&1; }
+values() { # the readable files of a folder in /sys, one per line
+    for f in "$1"/*; do
+        [ -f "$f" ] && [ -r "$f" ] || continue
+        case "$f" in *serial*|*uevent|*edid) continue ;; esac # who made the screen, and its number
+        v=; read -r v 2> /dev/null < "$f"; [ -z "$v" ] || printf '%s: %.200s\n' "$f" "$v"
+    done
+}
+collect() {
+    echo "EliOS $(cat /usr/share/elios/version)   $(date '+%Y-%m-%d %H:%M:%S %Z')   up $(cut -d' ' -f1 /proc/uptime) s"
+    tr '\0' '\n' < /proc/device-tree/model 2> /dev/null; tr '\0' ' ' < /proc/device-tree/compatible 2> /dev/null
+    run uname -a; run cat /proc/cmdline; run free -m; run cat /proc/swaps; run df -h; run cat /proc/mounts
+    run rc-status -a
+    run ps -o pid,ppid,user,rss,time,args
+    head_ "processor"; values /sys/devices/system/cpu/cpu0/cpufreq; cat /proc/loadavg; grep -E '^cpu|^ctxt|^procs' /proc/stat
+    head_ "battery and light"; for d in /sys/class/power_supply/* /sys/class/backlight/*; do values "$d"; done
+    head_ "temperatures"; for d in /sys/class/thermal/thermal_zone*; do values "$d"; done
+    head_ "screen"; for d in /sys/class/drm/card*; do values "$d"; done
+    head_ "sensors"; for d in /sys/bus/iio/devices/*; do values "$d"; done
+    run cat /proc/bus/input/devices; run cat /proc/asound/cards; run amixer
+    head_ "network"; ip address; ip route; for d in /sys/class/ieee80211/* /sys/class/bluetooth/*; do [ -e "$d" ] && echo "$d"; done
+    run lsmod; run cat /proc/interrupts
+    head_ "memory of the apps"; for d in /sys/fs/cgroup/elios/*/ /sys/fs/cgroup/elios/apps/*/; do [ -e "$d/memory.current" ] && echo "$d $(cat "$d/memory.current") peak $(cat "$d/memory.peak" 2> /dev/null)"; done
+    head_ "kernel messages"; dmesg | tail -n 800
+    for log in /run/elios*.log /var/log/messages; do [ -f "$log" ] && { head_ "$log"; tail -n 400 "$log"; }; done
+    head_ "packages"; apk info --no-network -v 2> /dev/null | sort
+}
+serial=$(cat /proc/device-tree/serial-number 2> /dev/null | tr -cd 'A-Za-z0-9')
+collect | tr -cd '\11\12\40-\176\200-\377' | sed -E "s/(([0-9A-Fa-f]{2}:){3})([0-9A-Fa-f]{2}:){2}[0-9A-Fa-f]{2}/\\1xx:xx:xx/g${serial:+; s/$serial/SERIAL/g}" | iconv -c -f UTF-8 -t UTF-8 2> /dev/null | head -c 4000000

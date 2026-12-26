@@ -1,0 +1,9 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Fetch a report (hardware, drivers, services, logs) from an iPad that runs EliOS, over the USB cable, into .work/reports.
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+mkdir -p "$WORK/reports"
+out=$WORK/reports/$(date +%Y-%m-%d-%H%M%S).txt
+${ELIOS_SSH:-ssh -o ConnectTimeout=5 tablet@172.16.42.1} "doas -n /usr/libexec/elios/report" > "$out.part"
+mv "$out.part" "$out"; echo "$out: $(wc -l < "$out") lines"

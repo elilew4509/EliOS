@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
 Name=Files
-Exec=elios-files
+Exec=elios-files %f
 Icon=elios-files
 Keywords=folder;documents;

@@ -4,7 +4,7 @@ import EliOS.Ui
 import EliOS.System
 AppWindow {
     id: root
-    property string path: FileSystem.home
+    property string path: Arguments[0] || FileSystem.home
     property bool hidden: false
     property int serial: 0
     readonly property var listing: { serial; return FileSystem.list(path, hidden); }

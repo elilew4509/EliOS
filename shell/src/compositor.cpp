@@ -53,6 +53,8 @@ void Compositor::read()
             emit text(value);
         } else if (event == "words") {
             emit words(o.toVariantMap());
+        } else if (event == "stats") {
+            emit stats(o["frames"].toInt(), o["ms"].toDouble(), o["max_ms"].toDouble());
         } else if (event == "idle") {
             emit idle();
         } else if (event == "wake") {

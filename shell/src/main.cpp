@@ -21,6 +21,8 @@
 #include "nowplaying.h"
 #include "pin.h"
 #include "player.h"
+#include "report.h"
+#include "storage.h"
 #include "pond.h"
 #include "sketchpad.h"
 #include "textfile.h"
@@ -95,9 +97,12 @@ int main(int argc, char *argv[])
     });
     singleton<Songs>("Songs");
     singleton<Words>("Words");
+    singleton<Storage>("Storage");
+    singleton<Report>("Report");
+    if (shell || name == "elios-settings")
+        singleton<Compositor>("Compositor"); // Settings only measures with it
     if (shell) {
         singleton<NowPlaying>("NowPlaying");
-        singleton<Compositor>("Compositor");
         singleton<Notifications>("Notifications");
         singleton<Keyboard>("Keyboard");
         singleton<Headphones>("Headphones");

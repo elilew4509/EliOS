@@ -10,6 +10,8 @@
 #include "../shell/src/device.h"
 #include "../shell/src/meters.h"
 #include "../shell/src/sketchpad.h"
+#include "../shell/src/storage.h"
+#include <unistd.h>
 #include "../shell/src/wifi.h"
 #include "../shell/src/words.h"
 #include <QElapsedTimer>
@@ -325,6 +327,35 @@ int main(int argc, char **argv)
     int steps = 0;
     while (pad.canUndo()) { pad.undo(); steps++; }
     CHECK(steps > 20 && steps < 200);
+    { // Storage: what is counted where, and that deleting stops at links
+        QTemporaryDir root;
+        const QString h = root.path() + "/home", outside = root.path() + "/outside";
+        const auto put = [](const QString &path, int kilobytes) {
+            QDir().mkpath(QFileInfo(path).path());
+            QFile f(path);
+            CHECK(f.open(QIODevice::WriteOnly) && f.write(QByteArray(kilobytes * 1024, 'x')) > 0);
+        };
+        put(outside + "/precious.txt", 3000);
+        put(h + "/Documents/big.bin", 2048); put(h + "/Documents/small.txt", 4); put(h + "/Music/song.mp3", 5000); put(h + "/loose.bin", 1100);
+        put(h + "/.config/hidden.bin", 3000);
+        put(h + "/.local/share/elios/apps/org.test.Game/saves/1", 512); put(h + "/.local/share/elios/apps/org.old.App/x", 64);
+        put(h + "/.local/share/Trash/files/old.txt", 700); put(h + "/.local/share/Trash/files/folder/inner.txt", 8); put(h + "/.local/share/Trash/info/old.txt.trashinfo", 1);
+        const auto link = [](const QString &to, const QString &at) { CHECK(symlink(qPrintable(to), qPrintable(at)) == 0); };
+        link(outside, h + "/Pictures"); link(outside, h + "/.local/share/Trash/files/link"); link(outside, h + "/.local/share/elios/apps/org.test.Game/link");
+        std::atomic<bool> stop = false;
+        const auto s = Storage::measure(h, stop);
+        const auto folder = [&](const QString &name) { for (const auto &[n, b] : s.folders) if (n == name) return b / 1024; return qint64(-1); };
+        CHECK(s.folders.size() == 5 && folder("Documents") >= 2052 && folder("Documents") < 2100 && folder("Music") >= 5000 && folder("Music") < 5100);
+        CHECK(folder("Pictures") < 100); // a link, not what it leads to
+        CHECK(folder("") >= 4100 && folder("") < 4200);
+        CHECK(s.apps.size() == 2 && s.apps[0].first == "org.test.Game" && s.apps[0].second / 1024 >= 512 && s.apps[0].second / 1024 < 600);
+        CHECK(s.trash / 1024 >= 708 && s.trash / 1024 < 800);
+        CHECK(s.largest.size() == 3 && s.largest[0].first == h + "/Music/song.mp3" && s.largest[2].first == h + "/loose.bin");
+        CHECK(Storage::emptyFolder(h + "/.local/share/Trash/files") && QDir(h + "/.local/share/Trash/files").isEmpty(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot));
+        CHECK(!Storage::emptyFolder(h + "/Pictures")); // itself a link
+        CHECK(Storage::emptyFolder(h + "/not/there"));
+        CHECK(QFileInfo(outside + "/precious.txt").size() == 3000 * 1024 && QFile::exists(h + "/Documents/small.txt"));
+    }
     printf("units: %d checks, %d failed\n", checks, failed);
     return failed != 0;
 }

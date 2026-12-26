@@ -369,7 +369,7 @@ def test_fish_shy_away_from_a_finger():
 def test_setting_a_pin():
     with ShellSession() as s:
         ready(s); s.start("elios-settings"); s.pump(0.8)
-        s.tap(120, 28 + 60 + 8 * 56 + 27); s.pump(0.8); s.shot("test-pin-page")
+        s.tap(120, 28 + 60 + 8 * 52 + 25); s.pump(0.8); s.shot("test-pin-page")
         s.events.clear(); s.tap(940, 118); s.pump(0.5); s.shot("test-pin-new"); assert ("typing", "on") not in s.events
         for text in ("2468", "2469", "2468", "2468"):  # new, not the same, new, the same
             subprocess.run(["wtype", text], env=s.env, check=True); s.pump(0.1)
@@ -404,7 +404,7 @@ def test_other_apps_run_in_the_sandbox():
         total = int(open("/proc/meminfo").readline().split()[1]) * 1024
         assert s.read(f"{group}/cgroup.procs").isdigit() and int(s.read(f"{group}/memory.max")) == total // 2 and s.read(f"{group}/pids.max") == "256"
         s.ok(f"close {s.active}"); s.start("elios-settings"); s.pump(0.8)
-        s.tap(120, 28 + 60 + 9 * 56 + 27); s.pump(0.8); s.tap(600, 146); s.pump(0.5); s.shot("test-settings-apps")
+        s.tap(120, 28 + 60 + 9 * 52 + 25); s.pump(0.8); s.tap(600, 146); s.pump(0.5); s.shot("test-settings-apps")
         s.tap(964, 208); s.pump(0.4); s.tap(964, 270); s.pump(0.6)  # no network, but the files
         s.ok(f"close {s.active}"); s.pump(0.5); os.remove(f"{s.home}/bwrap.log")
         s.tap(860, 180); s.pump(0.5); subprocess.run(["wtype", "zguest"], env=s.env); s.pump(0.4)
@@ -757,9 +757,42 @@ def test_settings_reach_the_shell():
         s.wait(lambda: s.shot()[:2] == (1536, 2048), "portrait", 3); s.wait(lambda: s.read(f"{s.light}/bl_power") == "4", "the screen to go off after two seconds", 6)
 
 
+def test_storage():
+    """What takes the room, emptying the trash and an app's data, each only at the second tap."""
+    gone = lambda path: not os.path.exists(path)
+    with ShellSession() as s:
+        share = f"{s.home}/.local/share"; keep = f"{s.home}/Documents/keep.bin"
+        for path, size in ((keep, 3 << 20), (f"{share}/Trash/files/old.bin", 2 << 20), (f"{share}/Trash/info/old.bin.trashinfo", 100), (f"{share}/elios/apps/org.old.Game/save", 1 << 20)):
+            os.makedirs(os.path.dirname(path), exist_ok=True); open(path, "wb").write(b"x" * size)
+        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 11 * 52 + 25); s.pump(1.2); s.shot("test-storage")
+        trash = f"{share}/Trash/files/old.bin"
+        s.tap(960, 636); s.pump(0.1); s.tap(960, 636); s.pump(0.8); assert not gone(trash), "a double tap was enough"
+        s.shot("test-storage-ask"); s.pump(4.2); s.tap(960, 636); s.pump(0.6); assert not gone(trash), "the question did not end"
+        s.pump(0.4); s.tap(960, 636); s.wait(lambda: gone(trash), "the trash to be empty"); s.pump(0.6); assert gone(f"{share}/Trash/info/old.bin.trashinfo")
+        s.swipe(650, 600, 650, 200, seconds=0.4); s.pump(1.0); s.shot("test-storage-more")
+        assert os.path.getsize(keep) == 3 << 20 and not gone(f"{share}/elios/apps/org.old.Game/save")
+
+
+def test_developer():
+    """Measure, feel fingers, save a report."""
+    import glob
+    with ShellSession() as s:
+        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 12 * 52 + 25); s.pump(0.6); s.shot("test-about")
+        s.tap(600, 570); s.pump(0.6); s.shot("test-developer")
+        s.tap(940, 130); s.pump(3.8); s.shot("test-measured")
+        s.tap(600, 340); s.pump(0.5)
+        for n, (x, y) in enumerate(((300, 300), (500, 400), (700, 300)), 1): s.send(f"touch down {n} {x} {y}"); s.pump(0.05)
+        for i in range(20): s.send(f"touch move 1 {300 + i * 10} {300 + i * 15}"); s.pump(0.02)
+        s.shot("test-touch")
+        for n in (1, 2, 3): s.send(f"touch up {n}")
+        s.pump(0.3); s.tap(512, 704); s.pump(0.5)
+        s.tap(360, 510); s.wait(lambda: glob.glob(f"{s.home}/Documents/EliOS report *.txt"), "the report"); s.pump(0.4); s.shot("test-report")
+        assert "kernel messages" in open(glob.glob(f"{s.home}/Documents/EliOS report *.txt")[0]).read()
+
+
 def test_time_zone():
     with ShellSession(config="clock24h=true\n") as s:
-        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 5 * 56 + 27); s.pump(0.8)
+        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 5 * 52 + 25); s.pump(0.8)
         before = s.shot(); s.tap(600, 247); s.wait(lambda: ("typing", "on") in s.events, "the search"); type_text(s, "tokyo"); s.pump(0.6); s.shot("test-time-zone")
         s.tap(600, 310); s.wait(lambda: setting(s, "timeZone") == "Asia/Tokyo", "Tokyo"); s.pump(1.0); after = s.shot("test-time-zone-set")
         clock = lambda shot: [pixel(shot, x, y) for x in range(30, 130) for y in range(14, 44)]
@@ -953,7 +986,8 @@ def test_the_layout_of_a_real_keyboard():
 def test_word_suggestions():
     with ShellSession() as s:
         ready(s); s.start("elios-notes"); s.pump(0.8); s.tap(970, 58); s.wait(lambda: keyboard_up(s), "the keyboard"); s.pump(0.3)
-        letters(s, "i like tomor"); s.pump(0.4); s.shot("test-words"); first = 170, 768 - 280 - 23
+        letters(s, "i like tomor"); s.pump(0.4); strip = s.shot("test-words"); first = 170, 768 - 280 - 23
+        assert not any(near(pixel(strip, x, 2 * first[1]), SURFACE, 3) for x in range(1300, 1900, 100)), "the check below would not see a strip"
         s.tap(*first); s.pump(0.3); letters(s, "."); letters(s, " and teh"); s.pump(0.3); s.tap(*first); s.pump(0.2); letters(s, "end")
         s.wait(lambda: note(s) == "I like tomorrow. And the end", f"the words; {note(s)!r}", 4)
         # A word of the user's own is there after the second time.
@@ -963,7 +997,8 @@ def test_word_suggestions():
         # Nothing of a password.
         s.start("elios-settings"); s.pump(1.2); s.tap(500, 321); s.wait(lambda: keyboard_up(s), "the password's keyboard"); s.pump(0.4)
         letters(s, "blo"); s.pump(0.3); shot = s.shot("test-words-password")
-        assert not any(near(pixel(shot, x, 2 * first[1] + dy), ACCENT, 30) for x in range(200, 500, 2) for dy in range(-16, 16, 4)), "a suggestion for a password"
+        # The strip of suggestions would lie over the row of a network, whose ground is lighter than its own.
+        assert all(near(pixel(shot, x, 2 * first[1]), SURFACE, 3) for x in range(1300, 1900, 100)), "a suggestion for a password"
         assert not qml(s), qml(s)
 
 

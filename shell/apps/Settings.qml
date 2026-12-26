@@ -14,21 +14,27 @@ AppWindow {
         { id: "keyboard", name: qsTr("Keyboard"), glyph: "keyboard" },
         { id: "lock", name: qsTr("Screen lock"), glyph: "lock" },
         { id: "apps", name: qsTr("Apps"), glyph: "grid" }, { id: "battery", name: qsTr("Battery"), glyph: "power" },
-        { id: "about", name: qsTr("About"), glyph: "info" }]
+        { id: "storage", name: qsTr("Storage"), glyph: "folder" },
+        { id: "about", name: qsTr("About"), glyph: "info" }, { id: "developer", name: qsTr("Developer"), glyph: "terminal", hidden: true }] // through About
     title: wide || !showingPage ? qsTr("Settings") : pages.find(p => p.id === page).name
     canGoBack: !wide && showingPage
-    onBack: () => { if (!canGoBack) return false; showingPage = false; return true; }
+    onBack: () => {
+        if (touch.active) { touch.active = false; return true; }
+        if (page === "developer") { page = "about"; return true; }
+        if (!canGoBack) return false;
+        showingPage = false; return true;
+    }
     ListView {
         id: menu
         visible: root.wide || !root.showingPage
         width: root.wide ? 260 : parent.width; height: parent.height
         leftMargin: 12; rightMargin: 12; spacing: 2; clip: true
-        model: root.pages
+        model: root.pages.filter(p => !p.hidden)
         delegate: Row2 {
             required property var modelData
-            width: menu.width - 24; implicitHeight: 54
+            width: menu.width - 24; implicitHeight: 50
             title: modelData.name; glyph: modelData.glyph; pressable: true
-            chosen: root.wide && root.page === modelData.id; color: chosen ? Theme.accent : Theme.background
+            chosen: root.wide && (root.page === modelData.id || root.page === "developer" && modelData.id === "about"); color: chosen ? Theme.accent : Theme.background
             onClicked: { root.page = modelData.id; root.showingPage = true; }
         }
     }
@@ -39,5 +45,8 @@ AppWindow {
         x: root.wide ? 272 : 12; width: parent.width - x - 16; height: parent.height
         contentHeight: loader.height + 32; clip: true; boundsBehavior: Flickable.StopAtBounds
         Loader { id: loader; width: parent.width; source: "Settings" + root.page.charAt(0).toUpperCase() + root.page.slice(1) + ".qml" }
+        Connections { target: loader.item; ignoreUnknownSignals: true; function onDeveloper() { root.page = "developer"; sheet.contentY = 0; } function onTouchTest() { touch.active = true; } }
     }
+    Loader { id: touch; parent: root.contentItem; anchors.fill: parent; z: 5; // over the title, too
+        active: false; sourceComponent: TouchTest { onDone: touch.active = false } }
 }

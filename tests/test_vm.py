@@ -176,6 +176,21 @@ def join_wifi():
     assert pixels[(y * width + x) * 3:][:3] == bytes(GROUND), "the keyboard should go with the password field"
 
 
+def report():
+    """What Settings and tools/report collect as root: enough to find a fault, and nothing that is secret."""
+    ssh("logger 'a device 0a:1b:2c:3d:4e:5f was seen'")
+    start, text = time.time(), ssh("doas -n /usr/libexec/elios/report")
+    took = time.time() - start
+    print(f"{len(text.splitlines())} lines in {took:.1f} s", end="  ")
+    assert took < 8 and "can't open" not in text, "slow, or not everything could be read"
+    for part in ("Linux version", "elios-compositor", "Mem:", "virtio", "/run/elios.log", "qt6-qtbase-", "memory of the apps"):
+        assert part in text, f"{part} is missing in the report"
+    assert "0a:1b:2c:xx:xx:xx" in text and "3d:4e:5f" not in text, "whole hardware addresses in the report"
+    for secret in "qwertyuiop", "$6$", "PRIVATE KEY", ssh("cut -d' ' -f2 ~/.ssh/authorized_keys | head -1")[:60]:
+        assert secret and secret not in text, "a secret in the report"
+    assert "required" in ssh("doas -n /usr/libexec/elios/report /etc/shadow"), "the helper takes arguments"
+
+
 def shell_and_compositor_recover():
     first = running("elios-shell")
     ssh("kill -9 " + first)
@@ -719,7 +734,7 @@ def switch_off_by_touch():
 
 # Parts that don't depend on each other: tools/test runs each on a machine of its own, at the same time.
 PARTS = {
-    "part1": (services, installed, rights, memory, meters, join_wifi, shell_and_compositor_recover, lock_screen_without_a_pin, lock_with_pin, switch_off_by_touch),
+    "part1": (services, installed, rights, memory, meters, join_wifi, report, shell_and_compositor_recover, lock_screen_without_a_pin, lock_with_pin, switch_off_by_touch),
     "part2": (clock_rings, get_an_app),
     "part3": (music, reader, headphones),
     "part4": (sound_limits, app_limits, bluetooth_keyboard, console_when_the_session_cannot_start),
