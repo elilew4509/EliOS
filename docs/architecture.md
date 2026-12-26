@@ -135,6 +135,8 @@ and any address added under Get Apps. Each has its own icon, window, home folder
 - A site that can't be reached is asked again every 4 seconds while it is in front, and opens by itself.
 - Fonts for emoji and for Asia's scripts are in the image for web pages.
 - Pages that are not in front are frozen, unless they are heard.
+- **Sound goes on behind the home screen and with a dark screen**, and the control center, the lock screen and the headphones' button steer it. A browser has no way to the session bus, so the shell asks
+  at the browser's own socket in its folder (`src/websound.cpp`), without following links; what it gets back is only a title to show. Whoever begins to play silences the others.
 - The engine is Alpine's package. Its security corrections come with Alpine's, so the image needs renewing for them.
 
 ## Memory

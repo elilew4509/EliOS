@@ -35,9 +35,9 @@ apps_module = qt.qml_module('EliOS.Apps', version: '1.0',
 
 backend_sources = [virtual_keyboard, idle_inhibit, files('web/awake.cpp', 'src/alarms.cpp', 'src/applications.cpp', 'src/audio.cpp', 'src/bluetooth.cpp', 'src/calendar.cpp', 'src/catalogue.cpp', 'src/chime.cpp', 'src/compositor.cpp',
   'src/config.cpp', 'src/device.cpp', 'src/exchange.cpp', 'src/feeds.cpp', 'src/filework.cpp', 'src/finder.cpp', 'src/document.cpp', 'src/files.cpp', 'src/headphones.cpp', 'src/helperstart.cpp', 'media/remote.cpp', 'src/images.cpp', 'src/keyboard.cpp', 'src/marks.cpp', 'src/meters.cpp',
-  'src/notes.cpp', 'src/notifications.cpp', 'src/nowplaying.cpp', 'src/paper.cpp', 'src/pictures.cpp', 'src/pin.cpp', 'src/player.cpp', 'src/pond.cpp', 'src/report.cpp', 'src/screenshot.cpp', 'src/arrivals.cpp', 'src/sketchpad.cpp', 'src/storage.cpp', 'src/textfile.cpp', 'src/wifi.cpp', 'src/words.cpp')]
+  'src/notes.cpp', 'src/notifications.cpp', 'src/nowplaying.cpp', 'src/websound.cpp', 'src/paper.cpp', 'src/pictures.cpp', 'src/pin.cpp', 'src/player.cpp', 'src/pond.cpp', 'src/report.cpp', 'src/screenshot.cpp', 'src/arrivals.cpp', 'src/sketchpad.cpp', 'src/storage.cpp', 'src/textfile.cpp', 'src/wifi.cpp', 'src/words.cpp')]
 backend_moc = qt.compile_moc(headers: files('src/alarms.h', 'src/applications.h', 'src/audio.h', 'src/bluetooth.h', 'src/calendar.h', 'src/catalogue.h', 'src/compositor.h',
-  'src/config.h', 'src/device.h', 'src/document.h', 'src/exchange.h', 'web/awake.h', 'src/files.h', 'src/filework.h', 'src/finder.h', 'src/headphones.h', 'src/keyboard.h', 'src/marks.h', 'src/meters.h', 'src/notes.h', 'src/notifications.h', 'src/nowplaying.h', 'src/paper.h', 'src/pin.h', 'src/player.h', 'src/pond.h', 'src/report.h', 'src/screenshot.h', 'src/shown.h', 'src/arrivals.h', 'src/sketchpad.h', 'src/storage.h', 'src/textfile.h', 'src/wifi.h', 'src/words.h'),
+  'src/config.h', 'src/device.h', 'src/document.h', 'src/exchange.h', 'web/awake.h', 'src/files.h', 'src/filework.h', 'src/finder.h', 'src/headphones.h', 'src/keyboard.h', 'src/marks.h', 'src/meters.h', 'src/notes.h', 'src/notifications.h', 'src/nowplaying.h', 'src/websound.h', 'src/paper.h', 'src/pin.h', 'src/player.h', 'src/pond.h', 'src/report.h', 'src/screenshot.h', 'src/shown.h', 'src/arrivals.h', 'src/sketchpad.h', 'src/storage.h', 'src/textfile.h', 'src/wifi.h', 'src/words.h'),
   sources: files('src/player.cpp'), dependencies: qt_deps)
 shell_args = ['-DELIOS_VERSION="' + meson.project_version() + '"']
 
@@ -65,7 +65,7 @@ executable('elios-video', 'video/main.cpp', 'video/film.cpp', 'web/awake.cpp', i
 # learn that there are fingers and no mouse (2 is coarse, 1 is none), or they make things small and hide them until something hovers.
 if get_option('web')
   web_engine = dependency('qt6', modules: ['Core', 'Gui', 'Qml', 'Quick', 'WebEngineQuick'])
-  executable('elios-web', 'web/main.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp', qt.compile_moc(headers: files('src/config.h', 'web/awake.h', 'web/doorbell.h', 'web/shelf.h'), dependencies: qt_deps), ui_module,
+  executable('elios-web', 'web/main.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp', qt.compile_moc(headers: files('src/config.h', 'src/shown.h', 'web/awake.h', 'web/doorbell.h', 'web/shelf.h'), dependencies: qt_deps), ui_module,
     qt.qml_module('EliOS.Web', version: '1.0', qml_sources: files('web/Page.qml', 'web/Picker.qml', 'web/Web.qml'), dependencies: qt_deps),
     resources, qt.compile_resources(name: 'web', sources: 'web/web.qrc'),
     dependencies: [qt_deps, web_engine, wayland_client], cpp_args: ['-DELIOS_WEB_FLAGS="--enable-low-end-device-mode --blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"'],

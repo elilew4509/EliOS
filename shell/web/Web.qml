@@ -92,6 +92,21 @@ Window {
     onClosing: if (site) { soon.stop(); remembers = false; store.open = ""; store.sync(); }
     readonly property var seen: JSON.parse(store.visited || "[]")
 
+    // What is heard here, for the shell (doorbell.h): a page counts once it was heard for three seconds, so no chime does.
+    // Paused, it is remembered for ten minutes.
+    property Page heard: null
+    readonly property Page sounding: pages.find(p => p.recentlyAudible) || null
+    Timer { running: root.sounding !== null && root.sounding !== root.heard; interval: 3000; onTriggered: root.heard = root.sounding }
+    Timer { running: root.heard !== null && root.sounding === null; interval: 600000; onTriggered: root.heard = null }
+    readonly property string sound: !heard ? "{}" : JSON.stringify({ state: sounding === heard ? "Playing" : "Paused", title: heard.name.slice(0, 200), from: site ? site.title : Sites.hostOf(heard.address) })
+    onSoundChanged: { Doorbell.tell(sound); rank.restart(); }
+    Shown { id: shown; window: root; onChanged: rank.restart() }
+    Timer { id: rank; interval: 400; onTriggered: Doorbell.spare(shown.on, root.heard !== null && root.sounding === root.heard) } // after the compositor
+    Connections {
+        target: Doorbell
+        function onAsked(command) { if (root.heard) root.heard.steer(command === "Play" || command === "PlayPause" && root.sounding !== root.heard); }
+    }
+
     // The screen stays on for a video. The compositor then also asks for half the resolution (compositor/apps.c, apps_detail).
     Awake { on: root.page !== null && root.page.showing }
     Component { id: maker; Page { } }

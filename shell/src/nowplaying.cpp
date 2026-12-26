@@ -26,6 +26,36 @@ NowPlaying::NowPlaying(QObject *parent) : QObject(parent)
         for (const QString &name : bus.interface()->registeredServiceNames().value())
             if (name.startsWith(PREFIX))
                 follow(name);
+    connect(&m_web, &WebSound::told, this, [this](const QString &id, const QString &state, const QString &title, const QString &from) {
+        set(id, {state, title, from, id});
+    });
+}
+
+void NowPlaying::setBrowsers(const QStringList &ids)
+{
+    if (ids == m_browsers)
+        return;
+    m_browsers = ids;
+    m_web.watch(ids);
+    emit changed();
+}
+
+void NowPlaying::set(const QString &id, const Source &s)
+{
+    const bool begins = s.state == "Playing" && m_sources.value(id).state != "Playing";
+    if (s.state.isEmpty())
+        m_sources.remove(id);
+    else
+        m_sources[id] = s;
+    if (begins) {
+        m_now = id;
+        for (auto i = m_sources.cbegin(); i != m_sources.cend(); ++i)
+            if (i.key() != id && i->state == "Playing")
+                send(i.key(), "Pause");
+    } else if (!m_sources.contains(m_now)) {
+        m_now = m_sources.isEmpty() ? QString() : m_sources.firstKey();
+    }
+    emit changed();
 }
 
 void NowPlaying::follow(const QString &service)
@@ -34,11 +64,8 @@ void NowPlaying::follow(const QString &service)
     if (!m_service.isEmpty())
         bus.disconnect(m_service, OBJECT, PROPERTIES, "PropertiesChanged", this, SLOT(propertiesChanged(QString, QVariantMap, QStringList)));
     m_service = service;
-    m_state.clear();
-    m_title.clear();
-    m_artist.clear();
-    m_app.clear();
-    emit changed();
+    m_bus = {};
+    set({}, {});
     if (service.isEmpty())
         return;
     bus.connect(service, OBJECT, PROPERTIES, "PropertiesChanged", this, SLOT(propertiesChanged(QString, QVariantMap, QStringList)));
@@ -64,19 +91,26 @@ void NowPlaying::propertiesChanged(const QString &interface, const QVariantMap &
 void NowPlaying::take(const QVariantMap &values)
 {
     if (values.contains("PlaybackStatus"))
-        m_state = values["PlaybackStatus"].toString();
+        m_bus.state = values["PlaybackStatus"].toString();
     if (values.contains("DesktopEntry"))
-        m_app = values["DesktopEntry"].toString().left(200);
+        m_bus.app = values["DesktopEntry"].toString().left(200);
     if (values.contains("Metadata")) {
         const QVariantMap m = qdbus_cast<QVariantMap>(values["Metadata"]);
-        m_title = m["xesam:title"].toString().left(200);
-        m_artist = qdbus_cast<QStringList>(m["xesam:artist"]).join(", ").left(200);
+        m_bus.title = m["xesam:title"].toString().left(200);
+        m_bus.artist = qdbus_cast<QStringList>(m["xesam:artist"]).join(", ").left(200);
     }
-    emit changed();
+    Source s = m_bus;
+    if (s.state != "Playing" && s.state != "Paused")
+        s.state.clear();
+    set({}, s);
 }
 
-void NowPlaying::send(const QString &command)
+void NowPlaying::send(const QString &command) { send(m_now, command); }
+
+void NowPlaying::send(const QString &id, const QString &command)
 {
-    if (!m_service.isEmpty())
+    if (!id.isEmpty())
+        m_web.send(id, command);
+    else if (!m_service.isEmpty())
         QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(m_service, OBJECT, PLAYER, command));
 }

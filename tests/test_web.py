@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The browser with its real engine, driven by touch. The pages come from a small server here: no internet is needed."""
-import http.server, os, socket, subprocess, tempfile, threading
+import base64, http.server, os, socket, subprocess, tempfile, threading
 import office
 from harness import BUILD, pixel, run_all
 from shellenv import ACCENT, ShellSession, write
-from test_shell import active_app as active, qml, ready
+from test_shell import Speaker, active_app as active, controls, make_song, qml, ready
 
 LARGE = "<!doctype html><meta name=viewport content='width=device-width'><style>body{margin:0;font:20px sans-serif}a,button,input{display:block;width:90%;height:90px;margin:10px;font-size:24px}</style>"
 PAGES = {
@@ -226,6 +226,28 @@ def test_the_keyboard_comes_for_fields_only():
         s.tap(512, 600); s.pump(1); assert not up(), "it came for a tap on nothing"
         s.tap(512, place(2)[1] - 60); s.wait(up, "the keyboard for a field")
         s.tap(512, 28 + 55); s.wait(lambda: not up() or "/second" in site.hits, "it to go")
+        assert not qml(s), qml(s)
+
+
+def test_sound_of_a_page_is_steered_from_outside():
+    """A lecture that is heard while something else is done: the control center pauses it, and Music and it don't play at once."""
+    tune = f"{tempfile.mkdtemp()}/tune.wav"; subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=600:d=60", tune], check=True)
+    PAGES["/lecture"] = LARGE + "<title>The Lecture</title><iframe src=/tune width=600 height=200 allow=autoplay></iframe><script>document.addEventListener('visibilitychange', () => 0)</script>"
+    PAGES["/tune"] = f"<audio autoplay loop controls src='data:audio/wav;base64,{base64.b64encode(open(tune, 'rb').read()).decode()}'></audio>"
+    with Site() as site, Web() as s:
+        speaker = Speaker(s); make_song(f"{s.home}/Music/a.mp3", 900, 60, title="Song", artist="Ada", album="One", track=1)
+        own = f"{s.home}/.local/share/elios/apps/web/.local/share"; os.makedirs(own)
+        s.run("elios-web", site.address + "/lecture", XDG_DATA_HOME=own, DBUS_SESSION_BUS_ADDRESS="disabled:")  # as in the sandbox: no bus
+        s.wait(lambda: s.apps, "browser window", 20)
+        speaker.plays(600, 15); s.pump(4); s.send("home"); s.pump(1.0); speaker.plays(600)
+        rank = lambda: s.read(f"/proc/{next(a['pid'] for a in s.apps if a['app_id'] == 'web')}/oom_score_adj").strip(); assert rank() == "300", f"the first to go when memory is short: {rank()}"
+        controls(s); s.pump(0.5); s.shot("web-sound-control")
+        s.tap(978, 256); speaker.silent(); s.pump(3); assert rank() == "800", rank(); s.shot("web-sound-paused"); s.tap(978, 256); speaker.plays(600)
+        s.tap(200, 700); s.pump(0.6); s.start("elios-music"); s.pump(1.5); s.tap(110, 180); s.pump(0.6); s.tap(600, 118); speaker.plays(900)  # Music begins: the page is silent
+        s.pump(1); controls(s); s.pump(0.5); s.shot("web-sound-music"); s.tap(200, 700); s.pump(0.5)
+        lecture = next(a["id"] for a in s.apps if a["app_id"] == "web")
+        s.ok(f"show {lecture}"); s.pump(1.5); s.shot("web-sound-page"); s.tap(60, 150); speaker.plays(600, 10)  # and the other way round
+        s.ok(f"close {next(a['id'] for a in s.apps if a['app_id'] == 'elios-music')}"); s.pump(1.5); s.shot("web-sound-left"); speaker.plays(600)
         assert not qml(s), qml(s)
 
 

@@ -17,8 +17,8 @@ Rectangle {
     Row {
         id: keys
         anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-        PushButton { glyph: "previous"; onClicked: NowPlaying.send("Previous") }
+        PushButton { visible: NowPlaying.list; glyph: "previous"; onClicked: NowPlaying.send("Previous") }
         PushButton { glyph: NowPlaying.playing ? "pause" : "play"; onClicked: NowPlaying.send("PlayPause") }
-        PushButton { glyph: "next"; onClicked: NowPlaying.send("Next") }
+        PushButton { visible: NowPlaying.list; glyph: "next"; onClicked: NowPlaying.send("Next") }
     }
 }

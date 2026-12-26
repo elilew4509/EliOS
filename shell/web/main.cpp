@@ -8,6 +8,7 @@
 #include "shelf.h"
 #include "../src/config.h"
 #include "../src/images.h"
+#include "../src/shown.h"
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
@@ -50,6 +51,7 @@ int main(int argc, char *argv[])
         return Config::shared();
     });
     qmlRegisterType<Awake>("EliOS.System", 1, 0, "Awake");
+    qmlRegisterType<Shown>("EliOS.System", 1, 0, "Shown");
     // Only addresses of the web: a file or a script is not what somebody meant to open here.
     QString address = options.positionalArguments().value(0);
     if (const QString scheme = QUrl(address).scheme(); scheme != "https" && scheme != "http")

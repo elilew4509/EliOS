@@ -212,7 +212,7 @@ Scope {
 
     Connections {
         target: Compositor
-        function onWindowsChanged() { shell.launching = ""; if (Compositor.active) home.closeSearch(); }
+        function onWindowsChanged() { NowPlaying.browsers = Compositor.windows.map(w => w.app_id).filter((id, i, all) => /^web(-|$)/.test(id) && all.indexOf(id) === i); shell.launching = ""; if (Compositor.active) home.closeSearch(); }
         function onAction(name) {
             if (name === "control-center" || name === "notifications" || name === "overview") {
                 shell.panel = shell.panel === name ? "" : name;

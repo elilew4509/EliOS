@@ -942,3 +942,15 @@ On the home screen it now shows, below the apps: a sum (`12*7`), pages of Settin
 - **An app that is open is told what to show**, instead of being started twice: the shell leaves the word in a file in the runtime folder, and the app takes it when it comes to the front. Apps in the sandbox don't see that folder. After a minute it no longer counts.
 - The names of the pages of Settings are in one table now, for Settings and the search.
 - Checked by touch and keys on the PC (`test_search_finds_more_than_apps`) and in the unit tests. **Not measured on the iPad:** how long a search takes there.
+
+### D108. A video's sound goes on, and can be paused from outside
+What a page plays went on behind the home screen already, but nothing outside its app could stop it, and with the screen off the iPad would have gone to sleep in the middle of a lecture: only Music counted as playing.
+
+- **Browser, YouTube, Canvas and all websites as apps now count, too**: title and Pause/Play in the control center and on the lock screen, the headphones' button, silence during an alarm, and no sleep while something is heard.
+- **One at a time.** Whoever begins to play pauses the others, as on phones: YouTube silences Music, and the other way round.
+- **How:** the sandbox gives a browser no session bus, and that stays so. It already listens in its own folder for addresses; there the shell asks what is heard. The folder belongs to the app, so the shell follows no links on the way,
+  takes titles of 200 characters at most, and never gives it more than the words Play and Pause.
+- A page counts after three seconds of sound, so that no chime of a website stops the music. Paused, it stays in the control center for ten minutes.
+- Heard in the background, a browser is no longer the first to be ended when memory is short (300 instead of 800, as Music).
+- Tried with the real YouTube on the PC: its sound goes on behind the home screen, stops and goes on again. Test: `test_sound_of_a_page_is_steered_from_outside`, with sound in a page within the page, as courses have it.
+- **Not tested:** headphones' buttons with a website, and how long the battery lasts.

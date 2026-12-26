@@ -14,9 +14,11 @@
 #include "../shell/src/sketchpad.h"
 #include "../shell/src/storage.h"
 #include <unistd.h>
+#include "../shell/src/websound.h"
 #include "../shell/src/wifi.h"
 #include "../shell/src/words.h"
 #include <QElapsedTimer>
+#include <QLocalServer>
 #include <QGuiApplication>
 #include <QPainter>
 #include <QTemporaryDir>
@@ -452,6 +454,21 @@ int main(int argc, char **argv)
         CHECK(rows("  ").property("length").toInt() == 0 && rows("a").property("length").toInt() == 0);
         const QJSValue only = rows("beans");
         CHECK(m.property("chosen").call({only, 0, false}).isNull() && m.property("chosen").call({only, 0, true}).property("kind").toString() == "web" && m.property("chosen").call({js.newArray(), 0, true}).toVariant().isNull());
+    }
+    { // The way to a browser's socket: no links, which the app could have planted.
+        QTemporaryDir there;
+        const QString own = there.path() + "/.local/share/elios/apps/web-a/.local/share/elios";
+        QDir().mkpath(own + "/elios-web");
+        QLocalServer server;
+        CHECK(WebSound::reach(there.path(), "web-a") == -1 && server.listen(own + "/elios-web/web-a.sock"));
+        const int good = WebSound::reach(there.path(), "web-a");
+        CHECK(good >= 0 && WebSound::reach(there.path(), "../web-a") == -1 && WebSound::reach(there.path(), "") == -1 && WebSound::reach(there.path(), "web-b") == -1);
+        close(good);
+        QFile::rename(own + "/elios-web/web-a.sock", own + "/elios-web/other");
+        CHECK(QFile::link(own + "/elios-web/other", own + "/elios-web/web-a.sock") && WebSound::reach(there.path(), "web-a") == -1);
+        QFile::remove(own + "/elios-web/web-a.sock");
+        QFile::rename(own + "/elios-web/other", own + "/elios-web/web-a.sock");
+        CHECK(QDir().rename(own + "/elios-web", own + "/moved") && QFile::link(own + "/moved", own + "/elios-web") && WebSound::reach(there.path(), "web-a") == -1);
     }
     { // What it finds on the disk.
         QTemporaryDir there;

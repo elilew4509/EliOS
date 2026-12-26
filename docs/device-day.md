@@ -92,7 +92,7 @@ What only the iPad can answer, most important first:
 - [ ] The glow warming up at the start: smooth, or does it only cost time?
 - [ ] **Screenshot** with volume and power: does the screen stay on, and how long until the message?
 - [ ] **Videos**: films of 480, 720 and 1080 lines from Downloads. Which play without a jerk? Is the sound with the picture, also in Bluetooth headphones? How warm?
-- [ ] **YouTube**: a video for five minutes. How many pictures per second (Settings, About, Developer)? Does the sound stay with the picture? How warm, how much battery?
+- [ ] **YouTube**: a video for five minutes. How many pictures per second (Settings, About, Developer)? Does the sound stay with the picture? How warm, how much battery? Then with the screen off for ten minutes: does the sound go on?
       Full screen, pause, captions. A login at Google: some logins are refused in browsers that Google doesn't know.
 - [ ] **Canvas**: find the school, log in, open a course, a file, a quiz, an embedded video; hand in a file. How long until the first page? `free -m` meanwhile.
 - [ ] Reader: a whole novel as EPUB. How long until it opens (PC: 0.4 s for Moby Dick), and after A+? `free -m` meanwhile (about 90 MB for the helper on the PC).

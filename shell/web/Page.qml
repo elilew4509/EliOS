@@ -39,6 +39,21 @@ WebEngineView {
             if (depth < 4) for (const inner of frame.children) look(inner, depth + 1);
         }
     }
+    // Pause and Play from outside: the control center, the headphones' button, an alarm. "Play" goes on with what was paused.
+    function steer(play) {
+        steering.restart(); // a page that rests would do nothing
+        const all = "const all = [...document.querySelectorAll('video, audio')]; ";
+        const script = play ? all + "const last = window.eliosPaused || []; window.eliosPaused = null; const which = all.filter(m => last.includes(m)); "
+                                  + "for (const m of which.length ? which : all.filter(m => m.paused && m.currentTime > 0).slice(0, 1)) m.play().catch(() => {});"
+                            : all + "const on = all.filter(m => !m.paused && !m.muted && !m.ended); if (on.length) window.eliosPaused = on; on.forEach(m => m.pause());";
+        const each = (frame, depth) => {
+            if (!frame.isValid) return;
+            frame.runJavaScript("{ " + script + " }", WebEngineScript.ApplicationWorld);
+            if (depth < 4) for (const inner of frame.children) each(inner, depth + 1);
+        };
+        each(mainFrame, 0);
+    }
+    Timer { id: steering; interval: 8000 }
     signal opens(var request)
     signal asksFile(var request)
     signal asks(var request)
@@ -73,7 +88,7 @@ WebEngineView {
         preferCSSMarginsForPrinting: true     // the browser sets some (Web.qml, keepPage)
     }
     // What is not seen rests: its timers stop and its memory can go to the compressed swap. What plays goes on.
-    lifecycleState: visible || recentlyAudible || loading ? WebEngineView.LifecycleState.Active : WebEngineView.LifecycleState.Frozen
+    lifecycleState: visible || recentlyAudible || loading || steering.running ? WebEngineView.LifecycleState.Active : WebEngineView.LifecycleState.Frozen
 
     onNewWindowRequested: request => { if (request.userInitiated) opens(request); }
     onFullScreenRequested: request => { request.accept(); fills(request.toggleOn); }
