@@ -5,6 +5,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QVariantMap>
+#include <atomic>
 #include <memory>
 
 // What takes longer than a tap: copying, moving to another disk, unpacking, and packing. One at a time. The result grows under a
@@ -17,7 +18,7 @@ class FileWork : public QObject {
 public:
     explicit FileWork(QObject *parent = nullptr);
     ~FileWork() override;
-    bool busy() const { return m_process != nullptr; }
+    bool busy() const { return m_process || m_binding; }
     QString text() const { return m_text; }
     double progress() const { return m_progress; }
     Q_INVOKABLE static bool isArchive(const QString &path);
@@ -25,6 +26,7 @@ public:
     Q_INVOKABLE void move(const QString &path, const QString &folder);
     Q_INVOKABLE void unpack(const QString &path);
     Q_INVOKABLE void pack(const QStringList &paths); // of one folder, into a .zip beside them
+    Q_INVOKABLE void bind(const QStringList &pictures); // a page each, into one PDF beside them
     // The user's own things (backup.h), into Downloads and from a file there.
     Q_INVOKABLE void backUp();
     Q_INVOKABLE void putBack(const QString &path);
@@ -46,6 +48,8 @@ private:
     void end(bool good);
     void look();
     void drop();
+    void close(bool good); // the hidden file or folder gets its name, or goes
+    std::shared_ptr<std::atomic<bool>> m_binding; // while a PDF is made in another thread; true: stop
     QProcess *m_process = nullptr;
     QTimer m_timer;
     QString m_text, m_part, m_target, m_source, m_error;

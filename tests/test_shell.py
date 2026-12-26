@@ -603,6 +603,25 @@ def test_over_wifi_from_the_apps():
         assert not qml(s), qml(s)
 
 
+def test_pictures_become_a_pdf():
+    """Photos of written work as one PDF: a page each, in the order of the taps. One that can't be read is said, not left out."""
+    with ShellSession(config="timeZone=America/Chicago\n") as s:
+        d = f"{s.home}/Pictures/Homework"; os.makedirs(d); row = lambda n: 115 + 60 * n
+        for n, (color, size) in enumerate((("red", "3000x4000"), ("blue", "4000x3000"), ("lime", "300x200"))):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color={color}:s={size}", "-frames:v", "1", f"{d}/{n}.png"], check=True)
+        write(f"{d}/3.png", "no picture"); write(f"{d}/4.txt", "text")
+        listed = lambda: sorted(n for n in os.listdir(d) if not n[0].isdigit())
+        def several(first, *more): s.send(f"touch down 1 300 {row(first)}"); s.pump(1.1); s.send("touch up 1"); s.pump(0.3); [s.tap(300, row(n)) for n in more]; s.pump(0.3)
+        ready(s); s.start("elios-files", d); s.pump(0.8); several(1, 0, 2); s.shot("test-bind")
+        s.tap(730, 734); s.wait(lambda: listed() == ["Homework.pdf"], "the PDF", 20)
+        pdf = office.Helper(f"{d}/Homework.pdf"); assert [round(v, 2) for v in pdf.info["shapes"]] == [0.77, 1.29, 0.77], pdf.info
+        for page, color in enumerate(((255, 0, 0), (0, 0, 255), (0, 255, 0))):  # blue, red, lime as BGR
+            w, h, data = pdf.draw(page); at = (h // 2 * w + w // 2) * 4; assert near(tuple(data[at:at + 3]), color, 12) and near(tuple(data[:3]), (255, 255, 255)), (page, data[at:at + 3], data[:3])
+        s.pump(0.5); several(0, 3); s.tap(730, 734); s.pump(1.5); s.shot("test-bind-broken"); assert listed() == ["Homework.pdf"], listed()
+        s.tap(986, 58); s.pump(0.3); s.start("elios-files", d); s.pump(0.8); s.tap(985, row(0)); s.pump(0.6); s.shot("test-bind-one")
+        assert not qml(s), qml(s)
+
+
 def test_study_cards():
     """A note with lines like "word – meaning" is a pile of cards: by touch, then with keys."""
     def lit(name, *places):

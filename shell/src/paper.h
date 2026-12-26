@@ -2,7 +2,11 @@
 #pragma once
 #include <QList>
 #include <QObject>
+#include <QSize>
 #include <QVariantMap>
+#include <functional>
+
+class QImage;
 
 // A Word or PDF file made of a note, to hand in. The first line is the title; "# " begins a heading, "- " and "1. " a list,
 // and **bold** and *italic* are what they say. Everything else is a paragraph, a line each.
@@ -21,5 +25,7 @@ public:
     static QList<Block> read(const QString &note);
     static QList<Run> runs(const QString &line, QList<int> *signs = nullptr); // signs: the places that only say how
     static bool writeWord(const QList<Block> &blocks, const QString &path, bool wide, bool letter);
+    // Pictures, a page each, upright or across as the picture is. next: the picture with this number, for a box of dots, or an empty one to end it.
+    static bool bind(int count, const std::function<QImage(int number, QSize box)> &next, const QString &path, bool letter);
     static bool writePdf(const QList<Block> &blocks, const QString &path, bool wide, bool letter);
 };

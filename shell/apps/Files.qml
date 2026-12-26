@@ -13,6 +13,9 @@ AppWindow {
     property var carried: null // { paths, name, move }: waits for its new folder
     property bool picking: false // several at once
     property var picked: []
+    readonly property bool sheets: picked.length > 0 && picked.every(isPicture) // they can become pages of a PDF
+    function isPicture(path) { const e = listing.entries.find(e => e.path === path); return e !== undefined && e.kind === "image"; }
+    function bind(paths) { chosen = null; picking = false; message = ""; FileWork.bind(paths); }
     property var rest: [] // of several, those that are still to be copied or moved
     function pick(path) { picked = picked.includes(path) ? picked.filter(p => p !== path) : picked.concat([path]); }
     function pickFrom(path) { chosen = null; carried = null; message = ""; picked = [path]; picking = true; }
@@ -105,7 +108,7 @@ AppWindow {
             PushButton { visible: bar.here; primary: true; text: root.carried && root.carried.move ? qsTr("Move here") : qsTr("Copy here"); onClicked: root.put() }
             Repeater {
                 model: root.picking && !FileWork.busy ? [[qsTr("Copy"), () => root.carry(root.picked, false)], [qsTr("Move"), () => root.carry(root.picked, true)],
-                    [qsTr("Zip"), () => { const p = root.picked; root.picking = false; FileWork.pack(p); }], [qsTr("Trash"), () => removal.open()]] : []
+                    ...(root.sheets ? [["PDF", () => root.bind(root.picked)]] : []), [qsTr("Zip"), () => { const p = root.picked; root.picking = false; FileWork.pack(p); }], [qsTr("Trash"), () => removal.open()]] : []
                 PushButton { required property var modelData; text: modelData[0]; enabled: root.picked.length > 0; onClicked: modelData[1]() }
             }
             PushButton { text: qsTr("Cancel"); onClicked: { if (FileWork.busy) { root.rest = []; FileWork.cancel(); } else if (root.picking) root.picking = false; else root.carried = null; } }
@@ -129,6 +132,7 @@ AppWindow {
             width: parent.width; glyph: "archive"; text: packed ? qsTr("Unpack") : qsTr("Pack into a zip file"); enabled: !FileWork.busy
             onClicked: { const path = root.chosen.path; root.chosen = null; root.message = ""; if (packed) root.unpack(path); else FileWork.pack([path]); }
         }
+        PushButton { visible: root.chosen !== null && root.chosen.kind === "image"; width: parent.width; glyph: "file"; text: qsTr("Make a PDF"); enabled: !FileWork.busy; onClicked: root.bind([root.chosen.path]) }
         Row {
             width: parent.width; spacing: 12
             readonly property bool file: root.chosen !== null && !root.chosen.folder

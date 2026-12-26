@@ -4,6 +4,7 @@
 #include "filework.h"
 #include <QAbstractTextDocumentLayout>
 #include <QDir>
+#include <QImage>
 #include <QPainter>
 #include <QPdfWriter>
 #include <QRegularExpression>
@@ -257,6 +258,43 @@ bool Paper::writePdf(const QList<Block> &blocks, const QString &path, bool wide,
             p.setFont(font);
             p.drawText(QRectF(MARGIN * dots, (sheet.height() - 50) * dots, room.width() * dots, 20 * dots), Qt::AlignRight | Qt::AlignTop, QString::number(n + 1));
         }
+    }
+    return p.end();
+}
+
+bool Paper::bind(int count, const std::function<QImage(int, QSize)> &next, const QString &path, bool letter)
+{
+    constexpr int DOTS = 200; // an inch: small writing stays readable, and a page takes less than a megabyte
+    constexpr double EDGE = 18; // points
+    QPdfWriter pdf(path);
+    pdf.setPageSize(QPageSize(letter ? QPageSize::Letter : QPageSize::A4));
+    pdf.setPageMargins({});
+    pdf.setResolution(1200);
+    pdf.setCreator("EliOS");
+    const QSizeF upright = QSizeF(pdf.pageLayout().pageSize().size(QPageSize::Point)) - QSizeF(2 * EDGE, 2 * EDGE);
+    const int most = int(upright.height() / 72 * DOTS);
+    QPainter p;
+    for (int n = 0; n < count; n++) {
+        QImage picture = next(n, QSize(most, most));
+        if (picture.isNull())
+            return false;
+        const bool across = picture.width() > picture.height();
+        const QSizeF room = across ? upright.transposed() : upright;
+        pdf.setPageOrientation(across ? QPageLayout::Landscape : QPageLayout::Portrait);
+        if (n ? !pdf.newPage() : !p.begin(&pdf))
+            return false;
+        const QSizeF size = QSizeF(picture.size()).scaled(room, Qt::KeepAspectRatio);
+        if (const int sharp = int(size.width() / 72 * DOTS); picture.width() > sharp)
+            picture = picture.scaledToWidth(sharp, Qt::SmoothTransformation);
+        if (picture.hasAlphaChannel()) { // paper is white
+            QImage paper(picture.size(), QImage::Format_RGB32);
+            paper.fill(Qt::white);
+            QPainter(&paper).drawImage(0, 0, picture);
+            picture = paper;
+        }
+        const double dots = pdf.resolution() / 72.0;
+        const QPointF at(EDGE + (room.width() - size.width()) / 2, EDGE + (room.height() - size.height()) / 2);
+        p.drawImage(QRectF(at * dots, size * dots), picture);
     }
     return p.end();
 }

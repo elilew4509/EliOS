@@ -990,3 +990,11 @@ There was none, and installing EliOS anew loses every note. Settings, Storage: "
 - **Putting back replaces nothing.** A file with other contents goes beside with a number; a setting counts only where the user has changed nothing yet. Doing it twice changes nothing more.
 - **A backup can come from anywhere,** so it is unpacked in the sandbox, links are dropped, and no file of its folder `EliOS` goes to its place as it is: every value is read, checked and written anew. The tools for developers, and apps that see all files, must be allowed again.
 - Not encrypted; the page says so. A password that is forgotten would lose what the backup is for.
+
+### D113. Pictures become one PDF
+Photos of written work reach the iPad over Wi-Fi (D104), and Canvas mostly wants one PDF. Files makes it: hold a picture, tap the others in the order of the pages, "PDF".
+
+- A page each, upright or across as the picture is, on Letter or A4 like the notes, at 200 dots an inch: small writing stays readable, and a page stays below about a megabyte.
+- Pictures are decoded in their sandbox as everywhere; the PDF is written beside the first one.
+- **A picture that can't be read ends it,** with its name in the message. A page missing in something handed in must not go unnoticed.
+- No cutting to size and no straightening: that would need a camera's view of the page, and phones do it already.

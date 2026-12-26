@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "filework.h"
 #include "backup.h"
+#include "letter.h"
+#include "paper.h"
+#include "pictures.h"
+#include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QStorageInfo>
 #include <cerrno>
@@ -188,6 +193,43 @@ void FileWork::open(const QString &archive)
         {"bsdtar", "-x", "--no-same-owner", "--no-same-permissions", "--no-xattrs", "--no-acls", "--no-fflags", "-f", "/archive"}));
 }
 
+void FileWork::bind(const QStringList &pictures)
+{
+    if (busy() || pictures.isEmpty())
+        return;
+    const QFileInfo first(pictures[0]);
+    const QString folder = QFileInfo(first.path()).isWritable() ? first.path() : QDir::homePath() + "/Downloads";
+    begin(tr("Making a PDF"), folder, (pictures.size() == 1 ? first.completeBaseName() : first.dir().dirName()) + ".pdf", false);
+    m_binding = std::make_shared<std::atomic<bool>>(false);
+    m_progress = 0;
+    emit changed();
+    emit moved();
+    // Where pictures are decoded anyway, one after the other: this waits for no other thread.
+    Pictures::shared()->later([self = QPointer<FileWork>(this), stop = m_binding, pictures, part = m_part] {
+        const auto tell = [&](const std::function<void(FileWork *)> &what) {
+            QMetaObject::invokeMethod(qApp, [self, stop, what] { if (self && self->m_binding == stop) what(self); });
+        };
+        QString error;
+        const bool good = Paper::bind(int(pictures.size()), [&](int n, QSize box) {
+            if (*stop)
+                return QImage();
+            tell([n, all = pictures.size()](FileWork *w) { w->m_progress = double(n) / double(all); emit w->moved(); });
+            const int fd = ::open(QFile::encodeName(pictures[n]).constData(), O_RDONLY | O_CLOEXEC | O_NONBLOCK); // a pipe with that name would wait forever
+            const QImage picture = fd < 0 ? QImage() : Pictures::shared()->decode(fd, box, false);
+            if (picture.isNull()) // a page that is missing must not go unnoticed
+                error = tr("%1 can't be read, so no PDF was made.").arg(QFileInfo(pictures[n]).fileName());
+            return picture;
+        }, part, letterPaper());
+        if (*stop)
+            QFile::remove(part);
+        tell([good, error](FileWork *w) {
+            w->m_binding.reset();
+            w->m_error = error;
+            w->close(good && !w->m_cancelled);
+        });
+    });
+}
+
 void FileWork::backUp()
 {
     if (busy())
@@ -300,6 +342,11 @@ void FileWork::end(bool good)
             m_part.clear();
         }
     }
+    close(good);
+}
+
+void FileWork::close(bool good)
+{
     if (good && !m_part.isEmpty())
         good = renameTo(m_part, m_target);
     if (good && m_remove && !removeAll(m_source))
@@ -317,12 +364,18 @@ void FileWork::end(bool good)
 void FileWork::cancel()
 {
     m_cancelled = true;
+    if (m_binding)
+        *m_binding = true;
     if (m_process)
         m_process->kill();
 }
 
 void FileWork::drop()
 {
+    if (m_binding) {
+        *m_binding = true;
+        removeAll(m_part);
+    }
     if (!m_process)
         return;
     m_process->disconnect(this);
