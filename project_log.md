@@ -940,6 +940,7 @@ On the home screen it now shows, below the apps: a sum (`12*7`), pages of Settin
 - **No index.** A thread reads the disk 0.15 s after the last letter, and stops at the next one. An index would cost memory and battery all day for a tablet with few files. Limits: 30,000 files, notes up to 2 MB. Hidden folders are left out.
 - **Nothing typed here leaves the iPad by itself.** "Search the web" is a line one has to tap or go to with the arrows; Return alone never opens it, even if nothing else was found.
 - **An app that is open is told what to show**, instead of being started twice: the shell leaves the word in a file in the runtime folder, and the app takes it when it comes to the front. Apps in the sandbox don't see that folder. After a minute it no longer counts.
+- Return that comes before the disk has answered waits for the answer. Found by the test on a busy PC, where it did nothing.
 - The names of the pages of Settings are in one table now, for Settings and the search.
 - Checked by touch and keys on the PC (`test_search_finds_more_than_apps`) and in the unit tests. **Not measured on the iPad:** how long a search takes there.
 
@@ -954,3 +955,11 @@ What a page plays went on behind the home screen already, but nothing outside it
 - Heard in the background, a browser is no longer the first to be ended when memory is short (300 instead of 800, as Music).
 - Tried with the real YouTube on the PC: its sound goes on behind the home screen, stops and goes on again. Test: `test_sound_of_a_page_is_steered_from_outside`, with sound in a page within the page, as courses have it.
 - **Not tested:** headphones' buttons with a website, and how long the battery lasts.
+
+### D109. The headphones' volume after a crash of the sound server
+`headphones` on the virtual iPad failed now and then, first taken for the PC's load. Repeated on purpose: 4 of 16 runs without extra load, none of 4 under full load. After the sound server is killed, the music's channel comes back,
+but sometimes not the one that carries the volume (BlueZ: "Unable to set volume: Socket not connected"); the slider then moved without effect. EliOS had asked for the music's channel only.
+
+- Now it asks for the other one as well, five seconds later, when both sides have had their chance.
+- **Another failure of the same test is not explained:** in the release's rehearsal the sound server itself made the sound quiet from the beginning, instead of the headphones. That is the harmless side: 40% stays 40% or becomes less.
+- In the test both ends share one Bluetooth service, so real headphones may never have done this.

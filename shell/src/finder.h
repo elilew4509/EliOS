@@ -11,12 +11,14 @@
 class Finder : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged) // what is found may not belong to this text yet
     Q_PROPERTY(QVariantList found READ found NOTIFY foundChanged) // {kind: "note" or "file", title, detail, path}
 public:
     explicit Finder(QObject *parent = nullptr);
     ~Finder() override;
     QString text() const { return m_text; }
     void setText(const QString &text);
+    bool busy() const { return m_busy; }
     Q_INVOKABLE bool ask(const QString &app, const QString &what) const; // see Asked
     QVariantList found() const { return m_found; }
     static QVariantList search(const QString &home, const QString &text, const std::atomic_bool &stop);
@@ -24,10 +26,13 @@ public:
 signals:
     void textChanged();
     void foundChanged();
+    void busyChanged();
 
 private:
     void begin();
     void end();
+    void setBusy(bool on);
+    bool m_busy = false;
     QString m_text;
     QVariantList m_found;
     QTimer m_wait;

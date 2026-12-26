@@ -855,10 +855,12 @@ def app_limits():
 def browser():
     """The browser's engine in both of its sandboxes, on a page from this machine: does it draw, hear a touch, and fit?"""
     page = """<!doctype html><meta name=viewport content="width=device-width"><body style="margin:0;background:#00f;height:100vh"
-        onclick="document.body.style.background='#0f0';fetch('/touched')"><script>fetch('/ran')</script>"""
+        onclick="document.body.style.background='#0f0';fetch('/touched');a.play()"><audio id=a loop src=/tone.wav></audio><script>fetch('/ran')</script>"""
     entry = "[Desktop Entry]\nType=Application\nName=Headphone page\nExec=elios-web --id web-probe http://127.0.0.1:8000/\n"
     ssh("mkdir -p /run/page" + "".join(f"; echo {base64.b64encode(text.encode()).decode()} | base64 -d > {place}" for text, place in (
-        (page, "/run/page/index.html"), (entry, "/usr/share/applications/web-probe.desktop"))), root=True)
+        (page, "/run/page/index.html"), (entry, "/usr/share/applications/web-probe.desktop"))) + """; modprobe snd-dummy; python3 -c 'import wave, math, array
+w = wave.open("/run/page/tone.wav", "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+w.writeframes(array.array("h", [int(9000 * math.sin(2 * math.pi * 440 * i / 16000)) for i in range(16000 * 4)]).tobytes())'""", root=True)
     server = subprocess.Popen([TOP / "tools/vm", "ssh", "cd /run/page && exec python3 -u -m http.server 8000 --bind 127.0.0.1 > /tmp/page.log 2>&1"])
     asked = lambda what: what in ssh("cat /tmp/page.log")
     try:
@@ -882,6 +884,14 @@ def browser():
         assert not any("--no-sandbox" in r[6] for r in rows), "the engine runs without its own sandbox"
         print(f"     first page after {took:.0f} s, {used} MB and {tasks} tasks", end="  ")
         assert not int(ssh(f"grep '^oom_kill ' {group}/memory.events").split()[1])
+        # It is heard. Behind the home screen it goes on and is spared; the shell knows it, through the sandbox, and stops it.
+        time.sleep(4); swipe(512, 766, 512, 300)
+        rank = lambda: ssh(f"cat /proc/{main[0]}/oom_score_adj").strip()
+        wait(lambda: rank() == "300", "the browser that is heard to be spared", 10)
+        swipe(900, 1, 900, 300); time.sleep(1.5); picture("browser-sound")
+        tap(978, 256); wait(lambda: rank() == "800", "the pause from the control center", 12)
+        tap(978, 256); wait(lambda: rank() == "300", "the sound again", 12)
+        tap(200, 700)
     finally:
         server.kill()
         ssh("pkill -f [h]ttp.server; for g in /sys/fs/cgroup/elios/apps/web-probe; do echo 1 > $g/cgroup.kill; done; rm -f /usr/share/applications/web-probe.desktop", root=True)

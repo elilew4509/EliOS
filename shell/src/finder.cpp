@@ -29,6 +29,14 @@ void Finder::end()
     m_stop.reset();
 }
 
+void Finder::setBusy(bool on)
+{
+    if (on != m_busy) {
+        m_busy = on;
+        emit busyChanged();
+    }
+}
+
 void Finder::setText(const QString &text)
 {
     const QString t = text.simplified();
@@ -40,6 +48,7 @@ void Finder::setText(const QString &text)
     // What was found stays until there is something new, so that the list doesn't flicker; without a text there is nothing.
     if (t.size() >= 2) {
         m_wait.start();
+        setBusy(true);
         return;
     }
     m_wait.stop();
@@ -47,6 +56,7 @@ void Finder::setText(const QString &text)
         m_found.clear();
         emit foundChanged();
     }
+    setBusy(false);
 }
 
 void Finder::begin()
@@ -62,6 +72,7 @@ void Finder::begin()
                 self->m_found = found;
                 emit self->foundChanged();
             }
+            self->setBusy(false); // after it
         });
     });
 }

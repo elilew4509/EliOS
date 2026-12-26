@@ -7,9 +7,10 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
+#include <QTimer>
 
 static const QString SERVICE = "org.bluez", AGENT = "/org/elios/bluetooth";
-static const QString A2DP_SOURCE = "0000110a-0000-1000-8000-00805f9b34fb", A2DP_SINK = "0000110b-0000-1000-8000-00805f9b34fb";
+static const QString A2DP_SOURCE = "0000110a-0000-1000-8000-00805f9b34fb", A2DP_SINK = "0000110b-0000-1000-8000-00805f9b34fb", REMOTE_CONTROL = "0000110e-0000-1000-8000-00805f9b34fb";
 static const QString PROPERTIES = "org.freedesktop.DBus.Properties";
 
 static QDBusConnection bus() { return QDBusConnection::systemBus(); }
@@ -150,8 +151,13 @@ void Bluetooth::finishConnect(const QString &path)
 void Bluetooth::connectAudio()
 {
     for (const QVariant &d : std::as_const(m_devices))
-        if (d.toMap()["connected"].toBool() && d.toMap()["audio"].toBool())
-            call(d.toMap()["path"].toString(), "org.bluez.Device1", "ConnectProfile", {A2DP_SINK});
+        if (d.toMap()["connected"].toBool() && d.toMap()["audio"].toBool()) {
+            const QString path = d.toMap()["path"].toString();
+            call(path, "org.bluez.Device1", "ConnectProfile", {A2DP_SINK});
+            // The volume has a channel of its own. BlueZ opens it by itself, but when the headphones do the same at that moment
+            // neither succeeds, and the slider would move without effect. If it is there, this does nothing.
+            QTimer::singleShot(5000, this, [this, path] { call(path, "org.bluez.Device1", "ConnectProfile", {REMOTE_CONTROL}); });
+        }
 }
 
 void Bluetooth::connectNow(const QString &path)

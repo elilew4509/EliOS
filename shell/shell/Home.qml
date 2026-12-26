@@ -139,8 +139,11 @@ Window {
                 anchors { fill: parent; leftMargin: 34; rightMargin: 56 }
                 verticalAlignment: TextInput.AlignVCenter; clip: true
                 color: Theme.text; font { family: Theme.face(Theme.body); pixelSize: Theme.snap(Theme.body) }
-                onAccepted: { const row = Finding.chosen(results.model, results.currentIndex, results.picked); if (row) root.find(row); }
-                onTextChanged: { results.currentIndex = 0; results.picked = false; Finder.text = text; }
+                // Return may come before the disk has answered. Then it waits for the answer.
+                property bool waits: false
+                onAccepted: { const row = Finding.chosen(results.model, results.currentIndex, results.picked); waits = !row && Finder.busy; if (row) root.find(row); }
+                Connections { target: Finder; function onBusyChanged() { if (!Finder.busy && search.waits && root.searching) search.accepted(); } }
+                onTextChanged: { results.currentIndex = 0; results.picked = waits = false; Finder.text = text; }
                 Keys.onUpPressed: { results.picked = true; results.decrementCurrentIndex(); }
                 Keys.onDownPressed: { results.picked = true; results.incrementCurrentIndex(); }
                 Keys.onEscapePressed: root.closeSearch()
