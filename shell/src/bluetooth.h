@@ -4,6 +4,7 @@
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QObject>
 #include <QTimer>
 #include <QVariantList>
@@ -19,6 +20,7 @@ class Bluetooth : public QObject, protected QDBusContext {
     Q_PROPERTY(bool audioPaired READ audioPaired NOTIFY changed)       // headphones or a loudspeaker
     Q_PROPERTY(bool audioConnected READ audioConnected NOTIFY changed)
     // Connect headphones again that were lost because the sound server ended. For one process only, the shell.
+    Q_PROPERTY(bool volumeSettled READ volumeSettled NOTIFY changed) // the headphones hear of the volume, or never will
     Q_PROPERTY(bool keepsAudio MEMBER m_keepsAudio)
     Q_PROPERTY(QVariantList devices READ devices NOTIFY changed)
     Q_PROPERTY(QString prompt READ prompt NOTIFY changed)       // pairing text to show, if any
@@ -35,6 +37,7 @@ public:
     int connectedCount() const { return m_connected; }
     bool audioPaired() const { return m_audioPaired; }
     bool audioConnected() const { return m_audioConnected; }
+    bool volumeSettled() const;
     QVariantList devices() const { return m_devices; }
     QString prompt() const { return m_prompt; }
     bool promptNeedsAnswer() const { return m_question.type() == QDBusMessage::MethodCallMessage; }
@@ -82,6 +85,9 @@ private:
     QElapsedTimer m_lastSeen;
     bool m_keepsAudio = false;
     QTimer m_patience;
+    QTimer m_volume; // before headphones without a channel for the volume are asked for it
+    QHash<QString, QString> m_deaf; // those, and the service to ask for
+    QHash<QString, int> m_volumeTries;
     int m_connected = 0;
     QVariantList m_devices;
     QDBusMessage m_question;

@@ -170,6 +170,7 @@ Scope {
         Alarms.watching = true;
     }
     Binding { target: Headphones; property: "wanted"; value: Bluetooth.powered && Bluetooth.audioPaired }
+    Binding { target: Headphones; property: "settled"; value: Bluetooth.volumeSettled }
     Binding { target: Headphones; property: "connected"; value: Bluetooth.audioConnected }
     Connections { target: Headphones; function onNoSound() { Bluetooth.connectAudio(); } }
 

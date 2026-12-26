@@ -115,7 +115,14 @@ class BtDevice(Node):
             error_handler=lambda e: err(dbus.DBusException("no", name=BLUEZ + ".Error.AuthenticationRejected")), timeout=60)
 
     @dbus.service.method(BLUEZ + ".Device1")
-    def Connect(self): self.update(BLUEZ + ".Device1", Connected=True)
+    def Connect(self):
+        self.update(BLUEZ + ".Device1", Connected=True)
+        if BLUEZ + ".MediaControl1" in self.props: self.update(BLUEZ + ".MediaControl1", Connected=not os.path.exists(os.path.dirname(sys.argv[1]) + "/deaf"))
+
+    @dbus.service.method(BLUEZ + ".Device1", "s")
+    def ConnectProfile(self, uuid):
+        LOG.write(f"profile {uuid[:8]}\n")
+        if uuid.startswith("0000110e") and not os.path.exists(os.path.dirname(sys.argv[1]) + "/stubborn"): self.update(BLUEZ + ".MediaControl1", Connected=True)
 
     @dbus.service.method(BLUEZ + ".Device1")
     def Disconnect(self): self.update(BLUEZ + ".Device1", Connected=False)
@@ -145,10 +152,11 @@ paired = os.environ.get("HEADPHONES_PAIRED") == "1"  # they start a sound server
 
 
 def device(n, name, **more):
-    return BtDevice(bluez, f"/org/bluez/hci0/dev_{n}", {BLUEZ + ".Device1": {"Name": name, "Alias": name, "Paired": False, "Connected": False, "Icon": "input-keyboard", **more}})
+    media = {BLUEZ + ".MediaControl1": {"Connected": False}} if "UUIDs" in more else {}
+    return BtDevice(bluez, f"/org/bluez/hci0/dev_{n}", {BLUEZ + ".Device1": {"Name": name, "Alias": name, "Paired": False, "Connected": False, "Icon": "input-keyboard", **more}, **media})
 
 
 transport = Node(bluez, "/org/bluez/hci0/dev_2/fd0", {BLUEZ + ".MediaTransport1": {"Volume": dbus.UInt16(51)}})
-Root(bluez, [adapter, device(1, "Travel Keyboard"), device(2, "Headphones", Paired=paired, Icon="audio-headset", UUIDs=["0000110b-0000-1000-8000-00805f9b34fb"])]); BtAgents(bluez, "/org/bluez")
+Root(bluez, [adapter, device(1, "Travel Keyboard"), device(2, "Headphones", Paired=paired, Icon="audio-headset", UUIDs=["0000110b-0000-1000-8000-00805f9b34fb", "0000110e-0000-1000-8000-00805f9b34fb"])]); BtAgents(bluez, "/org/bluez")
 print("ready", flush=True)
 GLib.MainLoop().run()

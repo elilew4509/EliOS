@@ -956,12 +956,16 @@ What a page plays went on behind the home screen already, but nothing outside it
 - Tried with the real YouTube on the PC: its sound goes on behind the home screen, stops and goes on again. Test: `test_sound_of_a_page_is_steered_from_outside`, with sound in a page within the page, as courses have it.
 - **Not tested:** headphones' buttons with a website, and how long the battery lasts.
 
-### D109. The headphones' volume after a crash of the sound server
-`headphones` on the virtual iPad failed now and then, first taken for the PC's load. Repeated on purpose: 2 of 8 failed beside other tests, 2 of 8 with nothing else running, none of 4 under full load. After the sound server is killed, the music's channel comes back,
-but sometimes not the one that carries the volume (BlueZ: "Unable to set volume: Socket not connected"); the slider then moved without effect. EliOS had asked for the music's channel only.
+### D109. The headphones' volume travels on a channel of its own, and that may be missing
+`headphones` on the virtual iPad failed now and then, first taken for the PC's load. Repeated on purpose: 2 of 8 failed beside other tests, 2 of 8 with nothing else running, none of 4 under full load. Two faults, both of which fit one cause:
 
-- Now it asks for the other one as well, five seconds later, when both sides have had their chance.
-- **Another failure of the same test is not explained:** in the release's rehearsal the sound server itself made the sound quiet from the beginning, instead of the headphones. That is the harmless side: 40% stays 40% or becomes less.
+- After a crash of the sound server the slider moved without effect (BlueZ: "Unable to set volume: Socket not connected"; its channel for the volume was not connected).
+- From the start, the sound server made the sound quiet itself (level 0.0221 = 0.3451 × 0.4³) instead of telling the headphones: 1 of 8, and once in the release's rehearsal. The harmless side, but the headphones' own volume then counts on top.
+
+BlueZ and the headphones both open that channel; when both do so at the same moment, neither may succeed [assumed, not seen].
+
+- The shell now watches the channel (`MediaControl1`) and asks for it after 4 s, twice at most.
+- **No sound goes to the headphones until the channel is there or was asked for in vain** (12 s). If it came while music plays, they could announce their own full volume and be loud for a moment.
 - In the test both ends share one Bluetooth service, so real headphones may never have done this.
 
 ### D110. Study cards from a note
@@ -970,3 +974,9 @@ Lines like "mitosis – division of a cell" (also with "=", ": " or a tab, as co
 - What wasn't known comes back after three others, until it is; at the end those can be repeated alone. Meaning first or word first.
 - **No app of its own, no files of its own, no plan of days:** the note stays the only place, and can be written on a PC or come from Canvas. Whoever wants more has Quizlet in Get Apps.
 - With a keyboard: Space turns the card, then 1 or 2, or the arrows.
+
+### D111. "Over Wi-Fi" where the file is
+The button was only in Files, so sending a photo or the essay just made meant finding it there again. Pictures has it beside the trash can, Reader below the contents and after "Saved as a new PDF", Notes after "Saved in Downloads".
+
+- One dialog for all (`shell/apps/OverWifi.qml`), with the same server, code and sandbox as before (D104). It ends with the page.
+- Reader's bar is full, so there it isn't in the bar.

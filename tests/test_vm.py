@@ -771,6 +771,12 @@ w.writeframes(array.array("h", [int(16000 * math.sin(2 * math.pi * 440 * i / 480
     view = f"/proc/{running('pipewire').split()[0]}/root"
     assert ssh(f"ls -A {view}/", root=True).split() == ["bin", "dev", "etc", "lib", "proc", "run", "sbin", "tmp", "usr"]
     assert ssh(f"ls -A {view}/run {view}/run/user/1000 | grep -v :", root=True).split() == ["dbus", "user", "elios-sound"]
+    # The channel that carries the volume is lost, or never came: the shell opens it, without a loud moment.
+    theirs = ssh("dbus-send --system --print-reply --dest=org.bluez / org.freedesktop.DBus.ObjectManager.GetManagedObjects | grep -o '/org/bluez/hci0/dev_[0-9A-F_]*' | head -n 1", root=True).strip()
+    control = lambda: "true" in ssh(f"dbus-send --system --print-reply --dest=org.bluez {theirs} org.freedesktop.DBus.Properties.Get string:org.bluez.MediaControl1 string:Connected", root=True)
+    assert control(), "no channel for the volume"
+    ssh(f"dbus-send --system --print-reply --dest=org.bluez {theirs} org.bluez.Device1.DisconnectProfile string:0000110e-0000-1000-8000-00805f9b34fb", root=True)
+    wait(lambda: not control(), "the channel to close", 5); wait(control, "the channel for the volume to come back", 15)
     # It crashes while the headphones are connected: they come back by themselves.
     route = lambda: "pipewire" in ssh("cat ~/.config/alsa/asoundrc 2>/dev/null")
     ssh(f"kill -9 {running('pipewire')}", root=True)

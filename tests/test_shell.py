@@ -328,8 +328,11 @@ def test_headphones():
         assert not os.path.exists(route)
         s.start("elios-settings"); s.pump(0.8); s.tap(120, 170); s.pump(0.9); s.shot("test-headphones")
         write(f"{s.home}/announce", ""); volume = lambda: float(s.read(f"{s.home}/device-volume"))
-        s.tap(955, 186); s.wait(lambda: os.path.exists(route), "the switch to them")
+        write(f"{s.home}/deaf", "")  # and the channel that carries the volume does not come by itself
+        asked = lambda: s.read(f"{s.home}/services.log").count("profile 0000110e")
+        s.tap(955, 186); s.wait(lambda: os.path.exists(route), "the switch to them", 12)
         s.wait(lambda: log()[1:] == ["set-volume 0.400"] * 2, "both volumes"); assert volume() == 0.4 and "type pipewire" in open(route).read()  # quiet at first
+        assert asked() == 1; os.remove(f"{s.home}/deaf")  # and until it was there, nothing played to them
         # The slider in Settings, and the buttons on the headphones.
         s.tap(120, 282); s.pump(0.8); s.shot("test-headphones-sound")
         s.tap(700, 150); s.wait(lambda: log()[-1] != "set-volume 0.400", "a new volume"); s.pump(0.5)
@@ -349,6 +352,11 @@ def test_headphones():
         bluez(s, "/dev_2", "org.bluez.Device1.Disconnect"); os.kill(int(s.read(f"{s.home}/server")), 9); uuids("<@as []>")
         s.wait(lambda: not os.path.exists(route), "the speakers meanwhile")
         s.wait(lambda: log().count("server on") == 3 and os.path.exists(route), "the headphones connected again", 15)
+        s.pump(5); assert asked() == 1, "asked for a channel that is there"
+        # Some never open that channel. They play all the same, a little later.
+        bluez(s, "/dev_2", "org.bluez.Device1.Disconnect"); s.wait(lambda: not os.path.exists(route), "the speakers")
+        write(f"{s.home}/deaf", ""); write(f"{s.home}/stubborn", ""); bluez(s, "/dev_2", "org.bluez.Device1.Connect")
+        s.pump(6); assert not os.path.exists(route); s.wait(lambda: os.path.exists(route), "the headphones without that channel", 12); s.pump(5); assert asked() == 3, asked()
         # Gone: the speakers again. Forgotten: no server.
         bluez(s, "/dev_2", "org.bluez.Device1.Disconnect"); s.wait(lambda: not os.path.exists(route), "the speakers")
         bluez(s, "", "org.freedesktop.DBus.Properties.Set", "org.bluez.Adapter1", "Powered", "<false>")
@@ -571,6 +579,30 @@ def test_notes():
         s.tap(700, 350); s.pump(0.3); type_text(s, "!"); s.ok(f"close {s.active}"); s.wait(lambda: body().endswith("!"), f"the last letter; {body()!r}")
 
 
+def test_over_wifi_from_the_apps():
+    """Pictures, Reader and Notes offer what they show, too."""
+    import http.client
+    def offered(place, name):
+        """After a tap there, does another device get this file? Then the server ends with the page."""
+        s.pump(0.5); s.tap(*place); s.pump(1.2); s.shot(f"test-air-from-{s.active}")
+        code = s.read(f"{s.home}/bwrap.log").split("/exchange ")[-1].split()[0]
+        ports = {int(x.split()[1].split(":")[1], 16) for x in open("/proc/net/tcp6").readlines()[1:] if x.split()[3] == "0A"}
+        def page(port):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5); c.request("GET", f"/{code}"); return c.getresponse().read().decode()
+        found = [p for p in ports if p >= 1024 and name in page(p)]; assert found, (name, ports)
+        type_text(s, "-k Escape"); s.pump(0.6)
+        try: page(found[0]); assert False, "it goes on after the page is closed"
+        except OSError: pass
+    with ShellSession() as s:
+        write(f"{s.home}/Documents/Notes/a.txt", "An essay\nWater.\n"); os.makedirs(f"{s.home}/Pictures", exist_ok=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=400x200", "-frames:v", "1", f"{s.home}/Pictures/sunset.png"], check=True)
+        make_pdf(f"{s.home}/Documents/plain.pdf", [("One", ["Words"], BLUE)])
+        ready(s); s.start("elios-viewer", f"{s.home}/Pictures/sunset.png"); s.pump(1.0); offered((930, 58), "sunset.png")
+        s.start("elios-reader", f"{s.home}/Documents/plain.pdf"); s.pump(1.5); s.tap(986, 58); offered((830, 720), "plain.pdf")
+        s.start("elios-notes"); s.pump(1.0); s.tap(874, 58); s.pump(0.6); s.tap(666, 422); s.pump(1.5); s.shot("test-air-notes-made"); offered((512, 383), "An essay.pdf")
+        assert not qml(s), qml(s)
+
+
 def test_study_cards():
     """A note with lines like "word – meaning" is a pile of cards: by touch, then with keys."""
     def lit(name, *places):
@@ -602,7 +634,7 @@ def test_a_note_becomes_a_file_to_hand_in():
         ready(s); s.start("elios-notes"); s.pump(1.0); s.shot("test-paper-note")
         listed = lambda: sorted(os.listdir(down)) if os.path.isdir(down) else []
         s.tap(874, 58); s.pump(0.6); s.shot("test-paper"); s.tap(404, 422); s.wait(lambda: listed() == ["My Garden & I.docx"], f"the Word file; {listed()}"); s.pump(0.5); s.shot("test-paper-made")
-        s.tap(512, 402); s.pump(0.4); s.tap(874, 58); s.pump(0.6); s.tap(666, 353); s.pump(0.3); s.tap(620, 422); s.wait(lambda: len(listed()) == 2, "the PDF"); assert setting(s, "doubleSpaced") == "true"
+        s.tap(512, 447); s.pump(0.4); s.tap(874, 58); s.pump(0.6); s.tap(666, 353); s.pump(0.3); s.tap(620, 422); s.wait(lambda: len(listed()) == 2, "the PDF"); assert setting(s, "doubleSpaced") == "true"
         for name in listed(): shutil.copy(f"{down}/{name}", "/work/shots/")
         word, pdf = office.Helper(f"{down}/My Garden & I.docx"), office.Helper(f"{down}/My Garden & I.pdf")
         assert [(e["level"], e["title"]) for e in word.info["outline"]] == [(0, "Soil"), (1, "Tools <b>")], word.info

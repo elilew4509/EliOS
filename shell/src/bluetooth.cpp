@@ -10,7 +10,7 @@
 #include <QTimer>
 
 static const QString SERVICE = "org.bluez", AGENT = "/org/elios/bluetooth";
-static const QString A2DP_SOURCE = "0000110a-0000-1000-8000-00805f9b34fb", A2DP_SINK = "0000110b-0000-1000-8000-00805f9b34fb", REMOTE_CONTROL = "0000110e-0000-1000-8000-00805f9b34fb";
+static const QString A2DP_SOURCE = "0000110a-0000-1000-8000-00805f9b34fb", A2DP_SINK = "0000110b-0000-1000-8000-00805f9b34fb", REMOTE_CONTROL = "0000110e-0000-1000-8000-00805f9b34fb", REMOTE_CONTROLLED = "0000110c-0000-1000-8000-00805f9b34fb";
 static const QString PROPERTIES = "org.freedesktop.DBus.Properties";
 
 static QDBusConnection bus() { return QDBusConnection::systemBus(); }
@@ -37,6 +37,17 @@ Bluetooth::Bluetooth(QObject *parent) : QObject(parent)
     m_patience.setSingleShot(true);
     m_patience.setInterval(10000);
     connect(&m_patience, &QTimer::timeout, this, [this] { connectNow(std::exchange(m_waiting, {})); });
+    m_volume.setSingleShot(true);
+    m_volume.setInterval(4000);
+    connect(&m_volume, &QTimer::timeout, this, [this] {
+        for (auto it = m_deaf.cbegin(); it != m_deaf.cend(); ++it)
+            if (int &tries = m_volumeTries[it.key()]; tries < 3) {
+                if (++tries < 3)
+                    call(it.key(), "org.bluez.Device1", "ConnectProfile", {it.value()});
+                m_volume.start();
+            }
+        emit changed();
+    });
     start();
 }
 
@@ -50,8 +61,16 @@ void Bluetooth::start()
 
 void Bluetooth::propertiesChanged(const QString &interface, const QVariantMap &, const QStringList &)
 {
-    if (interface == "org.bluez.Adapter1" || interface == "org.bluez.Device1" || interface == "org.bluez.Battery1")
+    if (interface == "org.bluez.Adapter1" || interface == "org.bluez.Device1" || interface == "org.bluez.Battery1" || interface == "org.bluez.MediaControl1")
         refresh();
+}
+
+bool Bluetooth::volumeSettled() const
+{
+    for (auto it = m_deaf.cbegin(); it != m_deaf.cend(); ++it)
+        if (m_volumeTries.value(it.key()) < 3)
+            return false;
+    return true;
 }
 
 void Bluetooth::refresh()
@@ -74,6 +93,7 @@ void Bluetooth::refresh()
             m_lastSeen.start();
         m_audioPaired = m_audioConnected = m_audioReady = false;
         QVariantList paired, others;
+        m_deaf.clear();
         for (auto it = objects.begin(); it != objects.end(); ++it) {
             if (m_adapter.isEmpty() && it->contains("org.bluez.Adapter1")) {
                 const QVariantMap a = it->value("org.bluez.Adapter1");
@@ -97,12 +117,27 @@ void Bluetooth::refresh()
             m_audioConnected |= audio && isPaired && connected;
             if (audio && isPaired && connected)
                 m_lastAudio = it.key().path();
+            // The volume has a channel of its own. BlueZ and the headphones both open it, and when they do so at the same moment, neither
+            // may succeed. Then the headphones play, but don't hear of the slider, or the sound is made quiet twice.
+            const QVariant remote = it->value("org.bluez.MediaControl1").value("Connected");
+            if (!connected || remote.toBool())
+                m_volumeTries.remove(it.key().path());
+            else if (m_keepsAudio && audio && isPaired && m_audioReady && remote.isValid())
+                for (const QString &way : {REMOTE_CONTROL, REMOTE_CONTROLLED})
+                    if (d["UUIDs"].toStringList().contains(way)) {
+                        m_deaf[it.key().path()] = way;
+                        break;
+                    }
             const QVariant battery = it->value("org.bluez.Battery1").value("Percentage");
             (isPaired ? paired : others) << QVariantMap{{"path", it.key().path()}, {"name", d["Alias"]},
                 {"paired", isPaired}, {"connected", connected}, {"kind", d["Icon"]}, {"audio", audio},
                 {"battery", battery.isValid() ? battery.toInt() : -1}};
         }
         m_devices = paired + others;
+        if (m_deaf.isEmpty())
+            m_volume.stop();
+        else if (!m_volume.isActive())
+            m_volume.start();
         m_refreshing = false;
         // Asked for before the adapter was known, or before it was switched on.
         const bool couldSearch = std::exchange(m_couldSearch, m_powered);
@@ -154,9 +189,6 @@ void Bluetooth::connectAudio()
         if (d.toMap()["connected"].toBool() && d.toMap()["audio"].toBool()) {
             const QString path = d.toMap()["path"].toString();
             call(path, "org.bluez.Device1", "ConnectProfile", {A2DP_SINK});
-            // The volume has a channel of its own. BlueZ opens it by itself, but when the headphones do the same at that moment
-            // neither succeeds, and the slider would move without effect. If it is there, this does nothing.
-            QTimer::singleShot(5000, this, [this, path] { call(path, "org.bluez.Device1", "ConnectProfile", {REMOTE_CONTROL}); });
         }
 }
 

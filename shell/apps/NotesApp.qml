@@ -13,14 +13,15 @@ AppWindow {
     property string message: ""
     property var notes: Notes.list()
     // Two lines like "mitosis – division of a cell" make a pile of cards to practice with.
-    readonly property var cards: open ? Pile.read(edit.text) : []
+    property var cards: []
+    Timer { id: reader; interval: 400; onTriggered: root.cards = root.open ? Pile.read(edit.text) : [] } // not at every letter
     property var practice: null // the cards on the table
     title: practice ? qsTr("Cards") : wide || !open ? qsTr("Notes") : ""
     canGoBack: practice !== null || !wide && open
     onKey: event => practice !== null && table.item.key(event)
-    onBack: () => { if (practice) { practice = null; return true; } if (removal.visible) { removal.close(); return true; } if (paper.visible) { paper.close(); return true; } if (!canGoBack) return false; leave(); return true; }
+    onBack: () => { if (practice) { practice = null; return true; } if (air.visible) { air.close(); return true; } if (removal.visible) { removal.close(); return true; } if (paper.visible) { paper.close(); return true; } if (!canGoBack) return false; leave(); return true; }
     actions: [
-        PushButton { visible: root.open && !root.practice && root.cards.length > 1; glyph: "cards"; onClicked: { root.keep(); edit.focus = false; Qt.inputMethod.hide(); root.practice = root.cards; } Accessible.name: qsTr("Cards") },
+        PushButton { visible: root.open && !root.practice && root.cards.length > 1; glyph: "cards"; onClicked: { root.keep(); edit.focus = false; Qt.inputMethod.hide(); root.practice = Pile.read(edit.text); } Accessible.name: qsTr("Cards") },
         PushButton { visible: root.open && !root.practice; glyph: "check-list"; onClicked: root.toggleList() },
         PushButton { visible: root.open && !root.practice; glyph: "file"; onClicked: paper.start() },
         PushButton { visible: root.open && !root.practice; glyph: "trash"; onClicked: root.dirty || root.file ? removal.open() : root.leave() },
@@ -117,7 +118,7 @@ AppWindow {
                 textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                 color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.inverse
                 font { family: Theme.face(18); pixelSize: Theme.snap(18) }
-                onTextChanged: if (!root.filling) { root.dirty = true; saver.restart(); }
+                onTextChanged: { reader.restart(); if (!root.filling) { root.dirty = true; saver.restart(); } }
                 onCursorRectangleChanged: {
                     const r = cursorRectangle;
                     if (r.y < flick.contentY) flick.contentY = r.y; else if (r.y + r.height + 24 > flick.contentY + flick.height) flick.contentY = r.y + r.height + 24 - flick.height;
@@ -166,8 +167,10 @@ AppWindow {
             PushButton { width: (parent.width - 12) / 2; primary: true; text: "PDF"; onClicked: paper.make(false) }
         }
         PushButton { visible: paper.made; width: parent.width; primary: true; text: qsTr("Look at it"); onClicked: { const f = paper.made; paper.close(); Applications.launch("elios-reader", f); } }
+        PushButton { visible: paper.made; width: parent.width; glyph: "exchange"; text: air.title; onClicked: { const f = paper.made; paper.close(); air.begin([f]); } }
         PushButton { width: parent.width; text: paper.made ? qsTr("Done") : qsTr("Cancel"); onClicked: paper.close() }
     }
+    OverWifi { id: air }
     Dialog {
         id: removal
         title: qsTr("Move this note to the trash?")

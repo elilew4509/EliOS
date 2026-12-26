@@ -31,6 +31,7 @@ AppWindow {
     canGoBack: looking || writing || (reading && !Arguments[0])
     onBack: () => {
         if (side.visible) { side.visible = false; return true; }
+        if (air.visible) { air.close(); return true; }
         if (letters.visible) { letters.close(); return true; }
         if (handed.visible) { handed.close(); return true; }
         if (looking) { stopLooking(); return true; }
@@ -316,6 +317,7 @@ AppWindow {
         property string error: ""
         title: error ? qsTr("This did not work") : qsTr("Saved as a new PDF")
         Label { width: parent.width; wrapMode: Text.Wrap; text: handed.error || qsTr("%1, in %2. The original is unchanged.").arg(handed.path.split("/").pop()).arg(handed.path.split("/").slice(-2)[0]) }
+        PushButton { visible: !handed.error; width: parent.width; glyph: "exchange"; text: air.title; onClicked: { handed.close(); air.begin([handed.path]); } }
         PushButton { width: parent.width; primary: true; text: qsTr("Done"); onClicked: handed.close() }
     }
     Connections { target: Marks; function onMade(path, error) { handed.path = path; handed.error = error; handed.open(); } }
@@ -334,7 +336,7 @@ AppWindow {
         ListView {
             highlightFollowsCurrentItem: false
             id: chapters
-            anchors { fill: parent; topMargin: 72; leftMargin: 8; rightMargin: 8 }
+            anchors { fill: parent; topMargin: 72; bottomMargin: 72; leftMargin: 8; rightMargin: 8 }
             clip: true; model: side.visible ? Document.outline : []
             delegate: Rectangle {
                 id: chapter
@@ -346,5 +348,7 @@ AppWindow {
             }
         }
         Label { visible: !chapters.count; anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 110 } text: qsTr("This document has no table of contents."); color: Theme.muted }
+        PushButton { anchors { bottom: parent.bottom; bottomMargin: 12 } x: 16; width: parent.width - 32; glyph: "exchange"; text: air.title; onClicked: { side.visible = false; air.begin([Document.file]); } }
     }
+    OverWifi { id: air }
 }

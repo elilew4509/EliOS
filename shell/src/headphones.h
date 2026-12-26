@@ -12,6 +12,7 @@ class Headphones : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool wanted READ wanted WRITE setWanted NOTIFY changed)
     Q_PROPERTY(bool connected READ connected WRITE setConnected NOTIFY changed)
+    Q_PROPERTY(bool settled MEMBER m_settled) // nothing more is to come that changes their volume by itself
 public:
     explicit Headphones(QObject *parent = nullptr);
     ~Headphones() override;
@@ -41,6 +42,7 @@ private:
     bool isFresh() const; // just connected
     bool isLoud(double volume) const;
     double target() const;
+    bool m_settled = true;
     bool m_wanted = false, m_connected = false, m_again = false;
     int m_tries = 0, m_delay = 1000;
     QProcess m_server, m_control;

@@ -12,12 +12,12 @@ AppWindow {
     property bool zoomed: false
     title: !viewing ? qsTr("Pictures") : files[pages.currentIndex] ? files[pages.currentIndex].split("/").pop() : ""
     canGoBack: viewing && !file
-    onBack: () => { if (ask.visible) { ask.close(); return true; } if (!canGoBack) return false; viewing = false; zoomed = false; return true; }
+    onBack: () => { if (air.visible) { air.close(); return true; } if (ask.visible) { ask.close(); return true; } if (!canGoBack) return false; viewing = false; zoomed = false; return true; }
     onActiveChanged: if (active && !viewing) { const now = all(); if (now.join("\n") !== files.join("\n")) files = now; }
     function all() { return FileSystem.pictures(FileSystem.home + "/Pictures", true); }
     function beside(path) { const list = FileSystem.pictures(FileSystem.parentOf(path), false); return list.includes(path) ? list : [path]; }
     onKey: event => {
-        if (!viewing || ask.visible) return false;
+        if (!viewing || ask.visible || air.visible) return false;
         if (event.key === Qt.Key_Left || event.key === Qt.Key_Up) { zoomed = false; pages.decrementCurrentIndex(); }
         else if ([Qt.Key_Right, Qt.Key_Down, Qt.Key_Space].includes(event.key)) { zoomed = false; pages.incrementCurrentIndex(); }
         else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) ask.open();
@@ -26,6 +26,7 @@ AppWindow {
     }
     actions: [
         Label { visible: root.viewing && root.files.length > 1; height: Theme.touch; text: qsTr("%1 of %2").arg(pages.currentIndex + 1).arg(root.files.length); color: Theme.muted },
+        PushButton { visible: root.viewing && root.files.length > 0; glyph: "exchange"; color: Theme.background; onClicked: air.begin([root.files[pages.currentIndex]]); Accessible.name: air.title },
         PushButton { visible: root.viewing && root.files.length > 0; glyph: "trash"; color: Theme.background; onClicked: ask.open() }
     ]
     PictureGrid {
@@ -71,6 +72,7 @@ AppWindow {
             Label { anchors.centerIn: parent; visible: image.status === Image.Error; text: qsTr("This picture can't be shown."); color: Theme.muted }
         }
     }
+    OverWifi { id: air }
     Dialog {
         id: ask
         title: qsTr("Move this picture to the trash?")

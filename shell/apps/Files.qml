@@ -58,7 +58,7 @@ AppWindow {
     property bool unpacks: false
     function report(text) { message = text; serial++; }
     actions: [
-        PushButton { glyph: "exchange"; onClicked: air.begin(root.picked); Accessible.name: qsTr("Over Wi-Fi") },
+        PushButton { glyph: "exchange"; onClicked: air.offer(root.picked); Accessible.name: qsTr("Over Wi-Fi") },
         PushButton { glyph: "eye"; primary: root.hidden; onClicked: root.hidden = !root.hidden },
         PushButton { glyph: "plus"; onClicked: { nameDialog.target = null; name.text = ""; nameDialog.open(); name.input.forceActiveFocus(); } },
         PushButton { glyph: "home"; onClicked: root.path = FileSystem.home }
@@ -132,38 +132,17 @@ AppWindow {
         Row {
             width: parent.width; spacing: 12
             readonly property bool file: root.chosen !== null && !root.chosen.folder
-            PushButton { visible: parent.file; width: (parent.width - 12) / 2; text: qsTr("Over Wi-Fi"); glyph: "exchange"; onClicked: { const path = root.chosen.path; root.chosen = null; air.begin([path]); } }
+            PushButton { visible: parent.file; width: (parent.width - 12) / 2; text: qsTr("Over Wi-Fi"); glyph: "exchange"; onClicked: { const path = root.chosen.path; root.chosen = null; air.offer([path]); } }
             PushButton { width: parent.file ? (parent.width - 12) / 2 : parent.width; text: qsTr("Choose several"); glyph: "check-list"; onClicked: root.pickFrom(root.chosen.path) }
         }
         PushButton { width: parent.width; text: qsTr("Rename"); glyph: "edit"; onClicked: { nameDialog.target = root.chosen; name.text = root.chosen.name; nameDialog.open(); name.input.forceActiveFocus(); } }
         PushButton { width: parent.width; text: qsTr("Move to trash"); glyph: "trash"; danger: true; onClicked: { root.report(FileSystem.trash(root.chosen.path)); root.chosen = null; } }
         PushButton { width: parent.width; text: qsTr("Cancel"); onClicked: root.chosen = null }
     }
-    // Another phone or computer takes files and sends some, in its browser.
-    Dialog {
+    OverWifi {
         id: air
-        property var names: []
-        function begin(paths) {
-            const files = root.listing.entries.filter(e => paths.includes(e.path) && !e.folder);
-            names = files.map(e => e.name); root.message = "";
-            Exchange.start(files.map(e => e.path)); open();
-        }
-        onVisibleChanged: if (!visible) { Exchange.stop(); root.serial++; }
-        title: qsTr("Over Wi-Fi")
-        Awake { on: air.visible }
-        Label {
-            width: parent.width; wrapMode: Text.Wrap; visible: text; color: Exchange.problem ? Theme.danger : Theme.muted
-            text: Exchange.problem || (!Exchange.address ? qsTr("Connect to a Wi-Fi first: Settings, Wi-Fi.") : qsTr("On a phone or computer in the same Wi-Fi, scan this or type the address into the browser."))
-        }
-        Image { visible: source != ""; anchors.horizontalCenter: parent.horizontalCenter; source: Exchange.picture; width: Math.min(220, root.height - 420); height: width; smooth: false }
-        Label { visible: Exchange.address; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: Exchange.address; size: Theme.title; font.weight: Font.Bold }
-        Label { visible: Exchange.address; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: qsTr("Code: %1").arg(Exchange.code.slice(0, 4) + " " + Exchange.code.slice(4)) }
-        Label {
-            visible: Exchange.address; width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
-            text: Exchange.state || (air.names.length ? qsTr("To take there: %1").arg(air.names.join(", ")) : qsTr("What is sent arrives in Downloads."))
-        }
-        Label { visible: Exchange.address; width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; size: Theme.small; text: qsTr("Not encrypted: in a Wi-Fi with strangers, others could read along.") }
-        PushButton { width: parent.width; primary: true; text: qsTr("Done"); onClicked: air.close() }
+        function offer(paths) { root.message = ""; begin(root.listing.entries.filter(e => paths.includes(e.path) && !e.folder).map(e => e.path)); }
+        onEnded: root.serial++
     }
     Dialog {
         id: removal

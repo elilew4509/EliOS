@@ -203,7 +203,10 @@ void Headphones::judge(double volume)
         else
             setRoute(false); // it does not obey: better the speakers
     } else if (!routed()) {
-        if (++m_steady < 3) {
+        if (!m_settled) { // they may still announce a volume of their own, and that would be loud for a moment
+            m_steady = 0;
+            m_check.start(400);
+        } else if (++m_steady < 3) {
             m_check.start(400);
         } else {
             setRoute(true);
