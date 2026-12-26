@@ -698,3 +698,10 @@ one site as an app, with own icon, window, login and storage. YouTube and Canvas
 - `tools/build arm64` hides the arm64 Qt tools that come with the engine's development package, as it did with `libexec`.
 - **Not tested**: a login at Google or at a school (needs an account), a course inside Canvas, anything on a real iPad.
 
+
+### D81. The release with the browser
+Built once from a62ab94 (`root.blocks.zst` sha256 00c94847…), in the worktree of D80. It is `out/release-web`; `out/release` is still the one of D78 (9f7af29b…), so both can be installed.
+
+- Download 302 MB instead of 160, 2.5 GB needed on the iPad. The image holds the archive's 12,535 entries, Orchard's installer reads and plans it.
+- The whole rehearsal (`tools/test release`) in one run: everything passed, nothing skipped. 219 MB of 965 MB in use at the home screen, 406 MB in the browser's control group with a simple page.
+- Never on a real iPad.
