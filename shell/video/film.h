@@ -7,8 +7,10 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <map>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 struct AVFormatContext;
 struct AVCodecContext;
@@ -26,6 +28,7 @@ class Film : public QQuickItem
     Q_PROPERTY(double duration READ duration NOTIFY changed) // seconds; 0 if not known
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
     Q_PROPERTY(QString silence READ silence NOTIFY changed)  // why there is no sound, if there should be
+    Q_PROPERTY(QStringList captions READ captions NOTIFY changed) // the subtitles there are: in the film, or beside it as .srt, .vtt or .ass
 public:
     explicit Film(QQuickItem *parent = nullptr);
     ~Film() override;
@@ -36,6 +39,8 @@ public:
     double duration() const;
     QString problem() const;
     QString silence() const;
+    QStringList captions() const;
+    Q_INVOKABLE QString words(int track) const; // what is said now; no signal either
     Q_INVOKABLE double position() const; // no signal; ask while showing it
     Q_INVOKABLE void seek(double seconds);
     Q_INVOKABLE void play();
@@ -60,7 +65,12 @@ private:
         AVCodecContext *codec = nullptr;
         bool done = true; // all of it is played
     };
+    struct Cue { double from, to; QString text; };
+    struct Captions { QString name; AVStream *stream; AVCodecContext *codec; std::multimap<double, Cue> cues; };
     void close();
+    void addCaptions(AVFormatContext *format, const QString &name);
+    void addCue(Captions &c, AVPacket *p, double begin);
+    void readBeside();
     void read();
     void hear();
     void see();
@@ -79,6 +89,7 @@ private:
     std::thread m_reader, m_ears, m_eyes;
     AVFormatContext *m_format = nullptr;
     Queue m_sound, m_pictures;
+    std::vector<Captions> m_captions; // only the reader changes it, with the lock
     bool m_quit = false, m_playing = false, m_ended = false, m_eof = false, m_wanted = false, m_mute = false, m_again = false, m_fresh = false, m_runs = false;
     int m_serial = 0;            // counts the seeks; what is older is thrown away
     double m_target = 0, m_time = 0, m_duration = 0, m_begin = 0;
@@ -97,5 +108,7 @@ public:
     using QObject::QObject;
     Q_INVOKABLE QVariantList films() const; // the latest first
     Q_INVOKABLE double stoppedAt(const QString &file) const; // seconds, or 0
+    Q_INVOKABLE QString captions() const; // which subtitles were chosen last; empty: none
+    Q_INVOKABLE void setCaptions(const QString &name) const;
     Q_INVOKABLE void stopped(const QString &file, double at, double duration) const;
 };

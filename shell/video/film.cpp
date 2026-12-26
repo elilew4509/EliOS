@@ -6,7 +6,9 @@
 #include <QDirIterator>
 #include <QMatrix4x4>
 #include <QPainter>
+#include <QLocale>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSGRenderNode>
 #include <QSettings>
 #include <QTransform>
@@ -37,6 +39,30 @@ double Film::duration() const { const std::lock_guard l(m_mutex); return m_durat
 QString Film::problem() const { const std::lock_guard l(m_mutex); return m_problem; }
 QString Film::silence() const { const std::lock_guard l(m_mutex); return m_silence; }
 QString Film::figures() const { const std::lock_guard l(m_mutex); return QString("%1 shown, %2 left out").arg(m_shown).arg(m_left); }
+QStringList Film::captions() const
+{
+    const std::lock_guard l(m_mutex);
+    QStringList out;
+    for (const Captions &c : m_captions)
+        out << c.name;
+    return out;
+}
+
+QString Film::words(int track) const
+{
+    const std::lock_guard l(m_mutex);
+    if (track < 0 || track >= int(m_captions.size()) || m_ended)
+        return {};
+    const auto &cues = m_captions[size_t(track)].cues;
+    const double t = now();
+    QStringList out;
+    // Those that began lately; two may speak at once.
+    for (auto it = cues.lower_bound(t - 30); it != cues.end() && it->first <= t; ++it)
+        if (it->second.to > t && !out.contains(it->second.text))
+            out << it->second.text;
+    return out.join('\n');
+}
+
 void Film::tell() { QMetaObject::invokeMethod(this, &Film::changed, Qt::QueuedConnection); }
 
 double Film::now() const
@@ -68,6 +94,9 @@ void Film::close()
         avcodec_free_context(&q->codec);
         *q = {};
     }
+    for (Captions &c : m_captions)
+        avcodec_free_context(&c.codec);
+    m_captions.clear();
     avformat_close_input(&m_format);
 }
 
@@ -143,6 +172,86 @@ void Film::clear(Queue &q)
     q.bytes = 0;
 }
 
+// Every track that is text. (Those of DVDs are pictures.)
+void Film::addCaptions(AVFormatContext *format, const QString &name)
+{
+    for (unsigned i = 0; i < format->nb_streams && m_captions.size() < 24; i++) {
+        AVStream *s = format->streams[i];
+        const AVCodecDescriptor *d = avcodec_descriptor_get(s->codecpar->codec_id);
+        const AVCodec *codec = s->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE && d && d->props & AV_CODEC_PROP_TEXT_SUB ? avcodec_find_decoder(d->id) : nullptr;
+        if (!codec)
+            continue;
+        AVCodecContext *c = avcodec_alloc_context3(codec);
+        if (avcodec_parameters_to_context(c, s->codecpar) < 0 || (c->pkt_timebase = s->time_base, avcodec_open2(c, codec, nullptr) < 0)) {
+            avcodec_free_context(&c);
+            continue;
+        }
+        const auto tag = [&](const char *key) { const AVDictionaryEntry *e = av_dict_get(s->metadata, key, nullptr, 0); return e ? QString::fromUtf8(e->value).simplified().left(40) : QString(); };
+        QString called = !name.isEmpty() ? name : tag("title");
+        if (const QLocale::Language l = QLocale::codeToLanguage(tag("language")); called.isEmpty() && l > QLocale::C)
+            called = QLocale::languageToString(l);
+        const std::lock_guard l(m_mutex);
+        m_captions.push_back({called.isEmpty() ? tr("Track %1").arg(m_captions.size() + 1) : called, s, c, {}});
+    }
+}
+
+void Film::addCue(Captions &c, AVPacket *p, double begin)
+{
+    AVSubtitle sub{};
+    int got = 0;
+    if (p->pts == AV_NOPTS_VALUE || avcodec_decode_subtitle2(c.codec, &sub, &got, p) < 0 || !got)
+        return;
+    QStringList lines;
+    for (unsigned i = 0; i < sub.num_rects; i++) {
+        // FFmpeg turns every kind into a line of ASS: eight fields, then the text with {commands} in it.
+        QString text = QString::fromUtf8(sub.rects[i]->ass ? sub.rects[i]->ass : "").section(',', 8);
+        static const QRegularExpression commands(R"(\{[^}]*\})");
+        text = text.remove(commands).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ").trimmed().left(500);
+        if (!text.isEmpty())
+            lines << text;
+    }
+    avsubtitle_free(&sub);
+    const double base = av_q2d(c.stream->time_base), from = p->pts * base - begin, length = p->duration > 0 ? p->duration * base : 4;
+    if (lines.isEmpty() || length > 30 * 60)
+        return;
+    const QString text = lines.join('\n');
+    const std::lock_guard l(m_mutex);
+    const auto [a, b] = c.cues.equal_range(from); // after a seek the same ones come again
+    if (c.cues.size() < 50000 && std::none_of(a, b, [&](const auto &q) { return q.second.text == text; }))
+        c.cues.insert({from, {from, from + length, text}});
+}
+
+// "Lecture.en.srt" beside "Lecture.mp4". Small files, read at once.
+void Film::readBeside()
+{
+    const QFileInfo film(m_file);
+    const QString stem = film.completeBaseName();
+    for (const QFileInfo &f : film.dir().entryInfoList({"*.srt", "*.vtt", "*.ass"}, QDir::Files, QDir::Name)) {
+        if (!f.fileName().startsWith(stem + '.') || f.size() > 8 << 20)
+            continue;
+        AVFormatContext *format = nullptr;
+        if (avformat_open_input(&format, QFile::encodeName(f.filePath()).constData(), nullptr, nullptr) < 0)
+            continue;
+        const QString middle = f.completeBaseName().mid(stem.size() + 1);
+        const QLocale::Language l = QLocale::codeToLanguage(middle.section('-', 0, 0));
+        const size_t first = m_captions.size();
+        addCaptions(format, l > QLocale::C ? QLocale::languageToString(l) : middle.isEmpty() ? f.suffix().toUpper() : middle.left(40));
+        AVPacket *p = av_packet_alloc();
+        while (av_read_frame(format, p) >= 0) {
+            for (size_t i = first; i < m_captions.size(); i++)
+                if (m_captions[i].stream && m_captions[i].stream->index == p->stream_index)
+                    addCue(m_captions[i], p, 0);
+            av_packet_unref(p);
+        }
+        av_packet_free(&p);
+        for (size_t i = first; i < m_captions.size(); i++) {
+            m_captions[i].stream = nullptr; // it goes with its file
+            avcodec_free_context(&m_captions[i].codec);
+        }
+        avformat_close_input(&format);
+    }
+}
+
 bool Film::open(QString *why)
 {
     *why = tr("This file can't be played.");
@@ -173,8 +282,10 @@ bool Film::open(QString *why)
         *why = tr("EliOS has no decoder for the pictures of this film.");
     if (pictures < 0 || (!pictures && sound <= 0))
         return false;
+    readBeside();
+    addCaptions(m_format, {});
     for (unsigned i = 0; i < m_format->nb_streams; i++)
-        if (m_format->streams[i] != m_sound.stream && m_format->streams[i] != m_pictures.stream)
+        if (AVStream *s = m_format->streams[i]; s != m_sound.stream && s != m_pictures.stream && std::none_of(m_captions.begin(), m_captions.end(), [s](const Captions &c) { return c.stream == s; }))
             m_format->streams[i]->discard = AVDISCARD_ALL;
     if (m_pictures.stream) {
         const AVCodecParameters *p = m_pictures.stream->codecpar;
@@ -224,6 +335,10 @@ void Film::read()
         if (target >= 0)
             av_seek_frame(m_format, -1, int64_t((target + m_begin) * AV_TIME_BASE), AVSEEK_FLAG_BACKWARD);
         const int e = av_read_frame(m_format, p);
+        if (e >= 0)
+            for (Captions &c : m_captions)
+                if (c.stream && c.stream->index == p->stream_index)
+                    addCue(c, p, m_begin);
         std::unique_lock l(m_mutex);
         if (serial == m_serial) {
             if (e < 0) {
@@ -697,6 +812,9 @@ static QString key(const QString &file)
     const QFileInfo f(file);
     return "at/" + QCryptographicHash::hash((f.fileName() + '/' + QString::number(f.size())).toUtf8(), QCryptographicHash::Sha1).toHex().left(16);
 }
+
+QString Shelf::captions() const { return QSettings().value("captions").toString(); }
+void Shelf::setCaptions(const QString &name) const { QSettings().setValue("captions", name); }
 
 double Shelf::stoppedAt(const QString &file) const { return QSettings().value(key(file)).toDouble(); }
 

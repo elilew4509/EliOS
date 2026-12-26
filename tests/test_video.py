@@ -64,6 +64,28 @@ def test_shapes():
         assert not qml(s), qml(s)
 
 
+def test_subtitles():
+    """In the film and beside it, chosen by touch, and remembered for the next film."""
+    with Videos() as s:
+        home = f"{s.home}/Videos"; film(f"{home}/plain.mp4", "red blue", each=30)
+        cues = lambda *texts: "".join(f"{i + 1}\n00:00:{at:02}.000 --> 00:00:{at + 28:02}.000\n{t}\n\n" for i, (at, t) in enumerate(texts)).replace(".000", ",000")
+        write(f"{home}/in.srt", cues((0, "<i>Inside</i>"), (30, "Later")))
+        subprocess.run(["ffmpeg", "-v", "error", "-i", f"{home}/plain.mp4", "-i", f"{home}/in.srt", "-map", "0", "-map", "1", "-map", "1", "-c", "copy", "-c:s", "srt",
+                        "-metadata:s:s:0", "language=ger", "-metadata:s:s:1", "title=Loud", f"{home}/talk.mkv"], check=True); os.remove(f"{home}/in.srt")
+        write(f"{home}/talk.en.srt", cues((0, "Beside the film\nin two lines"), (30, "Later")))
+        s.play(f"{home}/talk.mkv"); s.until("red"); s.pump(0.6)
+        white = lambda: sum(pixel(shot, x, y) == (255, 255, 255) for shot in [s.shot()] for x in range(700, 1350, 3) for y in range(1240, 1500, 3))
+        assert not white(), "subtitles without being asked"
+        tap = lambda: (s.tap(960, 30), s.pump(0.5))
+        tap(); s.shot("video-subtitles"); two = white(); assert two > 50, two
+        tap(); s.shot("video-subtitles-2"); one = white(); assert 20 < one < two, (one, two)
+        tap(); s.pump(4); s.shot("video-subtitles-3"); assert white()
+        s.ok(f"close {s.active}"); s.wait(lambda: not s.apps, "it to close")
+        s.play(f"{home}/talk.mkv"); s.until("red"); s.pump(0.6); assert white(), "forgotten"
+        tap(); s.pump(0.3); s.shot("video-subtitles-off"); assert not white(), "still there"
+        assert not qml(s), qml(s)
+
+
 def test_what_cannot_be_played():
     with Videos(speaker=False) as s:
         write(f"{s.home}/no.mp4", "no film\n" * 500); s.play(f"{s.home}/no.mp4"); s.pump(1.2); s.shot("video-broken")

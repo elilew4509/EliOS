@@ -20,8 +20,21 @@ Window {
         const n = Math.floor(s), two = v => String(v).padStart(2, "0");
         return n >= 3600 ? Math.floor(n / 3600) + ":" + two(Math.floor(n / 60) % 60) + ":" + two(n % 60) : Math.floor(n / 60) + ":" + two(n % 60);
     }
+    // Subtitles: as chosen last, also in the next film, if it has them.
+    property int track: -1
+    property bool asked: false
+    property string words: ""
+    function findTrack() {
+        if (asked || !film.captions.length) return;
+        asked = true;
+        const wish = Shelf.captions();
+        track = wish ? Math.max(0, film.captions.indexOf(wish)) : -1;
+    }
+    function nextTrack() { track = track + 1 < film.captions.length ? track + 1 : -1; Shelf.setCaptions(track < 0 ? "" : film.captions[track]); words = film.words(track); wakeUp(); }
+    Timer { running: root.showing && root.track >= 0; interval: 100; repeat: true; onTriggered: root.words = film.words(root.track) }
+    onTrackChanged: if (track < 0) words = ""
     function open(path) { file = path; begin(); }
-    function begin() { film.file = file; const at = Shelf.stoppedAt(file); if (at > 0) film.seek(at); wakeUp(); }
+    function begin() { track = -1; asked = false; film.file = file; const at = Shelf.stoppedAt(file); if (at > 0) film.seek(at); wakeUp(); }
     function remember() { if (file && film.duration > 0) Shelf.stopped(file, film.ended ? film.duration : film.position(), film.duration); }
     function back() {
         if (!showing) return false;
@@ -71,7 +84,7 @@ Window {
     }
 
     // ---- the film
-    Film { id: film; anchors.fill: parent; visible: root.showing; onChanged: { if (ended || problem) root.controls = true; if (!playing) root.at = position(); } }
+    Film { id: film; anchors.fill: parent; visible: root.showing; onChanged: { root.findTrack(); if (ended || problem) root.controls = true; if (!playing) root.at = position(); } }
     Awake { on: film.playing }
     Timer { id: rest; interval: 3500; onTriggered: if (film.playing && !line.held) root.controls = false }
     Timer { running: root.showing && root.controls && film.playing; interval: 500; repeat: true; onTriggered: if (!line.held) root.at = film.position() }
@@ -86,11 +99,18 @@ Window {
             if (root.controls && film.playing) root.controls = false; else root.wakeUp();
         }
     }
+    Rectangle {
+        visible: root.showing && root.words !== ""; color: "#d0000000"
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: root.controls ? 90 : 26 }
+        width: said.width + 28; height: said.height + 14
+        Label { id: said; anchors.centerIn: parent; width: Math.min(implicitWidth, root.width - 80); text: root.words; textFormat: Text.PlainText; color: "#ffffff"; size: 24; elide: Text.ElideNone; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
+    }
     Label { anchors { centerIn: parent } visible: root.showing && text; width: Math.min(parent.width - 60, 600); horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: film.problem }
     Rectangle {
         visible: root.showing && root.controls; width: parent.width; height: 60; color: Theme.background
         PushButton { id: out; x: 10; anchors.verticalCenter: parent.verticalCenter; glyph: "back"; onClicked: root.back() }
-        Label { anchors { left: out.right; leftMargin: 14; right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: root.nameOf(root.file) + (film.silence ? " | " + film.silence : ""); textFormat: Text.PlainText }
+        Label { anchors { left: out.right; leftMargin: 14; right: cc.visible ? cc.left : parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: root.nameOf(root.file) + (film.silence ? " | " + film.silence : ""); textFormat: Text.PlainText }
+        PushButton { id: cc; width: Math.max(150, implicitWidth); visible: film.captions.length > 0; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } text: root.track < 0 ? qsTr("Subtitles: off") : film.captions[root.track]; onClicked: root.nextTrack() }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
     }
     Rectangle {

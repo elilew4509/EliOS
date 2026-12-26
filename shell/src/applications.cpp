@@ -490,7 +490,9 @@ bool Applications::launch(const QString &id, const QString &file)
         limits.files = !limits.films && Config::shared()->value("fileApps").toStringList().contains(name);
         // What it can see anyway keeps its real place, and can be changed there.
         const auto shared = [&](const char *folder) { return file.startsWith(QDir::homePath() + '/' + folder + '/'); };
-        if (!isAddress(file) && (!limits.files || !(shared("Documents") || shared("Pictures") || shared("Downloads"))))
+        if (limits.films && (shared("Videos") || shared("Movies") || shared("Downloads") || shared("Pictures")))
+            ; // and its subtitles beside it
+        else if (!isAddress(file) && (!limits.files || !(shared("Documents") || shared("Pictures") || shared("Downloads"))))
             limits.file = file;
     }
     QStringList args = parseExec(app["exec"].toString(), limits.file.isEmpty() ? file : inside(file));
