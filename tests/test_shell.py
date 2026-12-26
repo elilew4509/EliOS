@@ -179,6 +179,7 @@ def test_files_over_wifi():
     with ShellSession() as s:
         long = os.urandom(3_000_000); d = f"{s.home}/Documents"; got = f"{s.home}/Downloads"; row = lambda n: 115 + 60 * n
         write(f"{d}/an essay ü.txt", "Sharks.\n"); os.makedirs(f"{d}/A folder"); open(f"{d}/long.bin", "wb").write(long)
+        write(f"{got}/.elios-arriving-old/1", "half")
         ready(s); s.start("elios-files", d); s.pump(0.8)
         s.send(f"touch down 1 300 {row(1)}"); s.pump(1.1); s.send("touch up 1"); s.pump(0.3); s.tap(300, row(0)); s.tap(300, row(2)); s.pump(0.2); s.shot("test-air-chosen")
         s.tap(816, 56); s.pump(1.2); s.shot("test-air")
@@ -192,6 +193,10 @@ def test_files_over_wifi():
         assert b"The code" in door and "an essay ü.txt" in page and "3.0 MB" in page and "A folder" not in page, page
         for path in ("/", "/aaaaaaaa", "/aaaaaaaa/get/0"): assert ask("GET", path)[1] == door
         status, body, r = ask("GET", f"/{code}/get/1"); assert body == long and r.getheader("Content-Disposition") == "attachment; filename*=UTF-8''long.bin"
+        c = socket.create_connection(("127.0.0.1", port)); c.sendall(f"GET /{code}/get/1 HTTP/1.1\r\n\r\n".encode() + b"more" * 999); s.pump(0.3); c.sendall(b"y" * 999)
+        whole = b""
+        while part := c.recv(1 << 20): whole += part
+        assert whole.endswith(long), "what comes after a request shortens the answer"; c.close()
         assert ask("GET", f"/{code}/get/0")[1] == b"Sharks.\n" and [ask("GET", f"/{code}/get/{n}")[0] for n in ("2", "-1", "x", "../0")] == [404] * 4
         # What arrives: names are only names, and nothing is written over.
         for name in ("homework.pdf", "homework.pdf", "../../.bashrc", "a\nb\u202etxt.exe", "", "C:\\Users\\me\\x.doc", "ü" * 300 + ".tar.gz"): assert put(name, b"%PDF" + name.encode()[:3]) == (200, b"Thank you."), name

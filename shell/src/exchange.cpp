@@ -38,6 +38,8 @@ void Exchange::start(const QStringList &files)
     stop();
     const QString downloads = QDir::homePath() + "/Downloads";
     QDir().mkpath(downloads);
+    for (const QString &old : QDir(downloads).entryList({".elios-arriving-*"}, QDir::Dirs | QDir::Hidden)) // of an app that was ended by force
+        QDir(downloads + '/' + old).removeRecursively();
     m_inbox = std::make_unique<QTemporaryDir>(downloads + "/.elios-arriving-XXXXXX"); // where a finished file only gets another name
     if (!m_inbox->isValid()) {
         m_problem = tr("Nothing can be written in Downloads.");

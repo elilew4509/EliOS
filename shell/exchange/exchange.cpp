@@ -139,6 +139,8 @@ private:
 
     void take(const QByteArray &data)
     {
+        if (m_state == Giving)
+            return; // m_left counts what goes out
         const QByteArray part = data.first(qMin<qsizetype>(data.size(), m_left)); // nothing after it: one request each
         m_left -= part.size();
         if (m_state == Dropping && !m_left)

@@ -96,9 +96,10 @@ void Alarms::clockChanged()
     const qint64 offset = sinceStart(), by = offset - std::exchange(m_offset, offset);
     if (by == offset || std::abs(by) < 1500) // the first time, or after a sleep
         return;
-    // The timer goes by the time that passes, not by the clock.
-    if (const double end = Config::shared()->value("timerEnd").toDouble(); end > 0)
-        Config::shared()->set("timerEnd", end + double(by));
+    // The timer and the stopwatch go by the time that passes, not by the clock.
+    for (const char *name : {"timerEnd", "stopwatchStart"})
+        if (const double at = Config::shared()->value(name).toDouble(); at > 0)
+            Config::shared()->set(name, at + double(by));
     emit clockSet();
     check(QDateTime::currentDateTime());
 }
