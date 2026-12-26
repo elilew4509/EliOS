@@ -14,6 +14,7 @@ everything stays in this folder, under `.work/` and `out/`.
     tools/build          # for this PC
     tools/test           # all tests that need no virtual iPad, under a minute
 
+    tools/try            # EliOS in a window of this PC, with the real websites; the mouse is the finger
     tools/build arm64    # for the iPad
     tools/image          # out/elios-rootfs.tar.gz
     tools/vm disk        # a virtual iPad's disk from it
@@ -38,6 +39,8 @@ Pictures of the apps in that earlier look: `docs/pictures/apps.png` and `docs/pi
 Gestures: up from the bottom edge for home, and hold for the open apps; in from the left or right edge for back; down
 from the top left for notifications, from the top right for the control center.
 YouTube and Canvas are on the home screen; Get Apps, "Add a website" makes an app of any other site.
+
+Calendar can follow a school's or a team's calendar by its address (the check list button): in Canvas, Calendar, Calendar Feed. What is due then shows in Calendar and on the home screen.
 On the home screen: hold an app and move it to arrange apps and dock; hold and let go for its menu.
 With a keyboard: Cmd for home, type to search, Cmd+Tab to change apps, Cmd+W to close, Esc for back.
 

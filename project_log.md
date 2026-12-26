@@ -705,3 +705,24 @@ Built once from a62ab94 (`root.blocks.zst` sha256 00c94847…), in the worktree 
 - Download 302 MB instead of 160, 2.5 GB needed on the iPad. The image holds the archive's 12,535 entries, Orchard's installer reads and plans it.
 - The whole rehearsal (`tools/test release`) in one run: everything passed, nothing skipped. 219 MB of 965 MB in use at the home screen, 406 MB in the browser's control group with a simple page.
 - Never on a real iPad.
+
+### D82. EliOS in a window of the PC
+`tools/try` builds and opens EliOS at 1024 x 768 in a window, with a pretended iPad behind it, the real websites and the PC's sound; the mouse is the finger. The user can try the logins at YouTube and at the
+school's Canvas there, which I can't (no account), without the iPad. It keeps its own home (`.work/try-home`; `--forget` deletes it). Tested inside an invisible session: home screen, YouTube, its search field with the
+keyboard, a connection to the sound server. Not tested: sound that somebody hears, X11, the size `large` on a real screen.
+
+### D83. Calendars that are followed
+Canvas gives each student the address of a calendar with everything that is due. Calendar can follow such addresses now (iCalendar, `webcal://`), and what is in them shows in the month, in "Next" on the home
+screen, and as reminders (1 day before unless changed).
+
+- **Read only.** Nothing of it is written to `Calendar.ics`. A tap shows the event, and "Open its page" the page: for Canvas in the Canvas app, where the user is logged in, and there the assignment itself.
+- **The address is a secret**: who has it can read the calendar. It lies in a folder for the user alone (0700, 0600), not in the settings; no app in the sandbox can reach it.
+- **A short process fetches** (`elios-calendar --update`), so the shell, which always runs, needs no network library. Every 3 hours while the screen is on, 15 minutes when Calendar is opened; only what has changed
+  (ETag). After a failure not before 15 minutes. What was fetched stays when the site is away. At most 8 MB and 5,000 events each.
+- **Finer repetitions**, which other calendars use: every second week, Monday and Wednesday, the last Friday, so many times, days left out or moved. Before, such events stood on wrong days. Calendar shows and
+  keeps them, but edits only the simple ones.
+- An `.ics` file in Files opens in Calendar, which offers to add its events.
+- **One engine per browser app**: started again with an address, it hands that to the one that is open. Two engines on the same cookies would harm them.
+- Tried with a real public calendar over HTTPS (56 events), a page that is no calendar, a site that doesn't exist and one with an expired certificate. **Not tried**: a real Canvas feed; its form (addresses of
+  assignments, the doubled `VALUE=DATE`) is from my knowledge of it.
+- PC suites: shell 56, browser 12, unit tests, 0 failed; two older tests (`notifications`, `headphones`) failed beside two other suites, passed three times alone, and now wait instead of counting on time.

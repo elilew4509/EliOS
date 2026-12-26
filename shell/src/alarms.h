@@ -5,7 +5,6 @@
 #include <QDateTime>
 #include <QTimer>
 #include <QVariantMap>
-#include <memory>
 
 // Alarms, the timer and the calendar's reminders. They are settings, so the Clock app only writes
 // them; the shell, which is always there, watches the time and rings.
@@ -45,5 +44,5 @@ private:
     QString m_snoozedLabel;
     QTimer m_timer;
     Chime m_chime;
-    std::unique_ptr<Calendar> m_calendar;
+    Calendar *m_calendar = nullptr; // while watching
 };

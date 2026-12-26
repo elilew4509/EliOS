@@ -53,8 +53,19 @@ Window {
         }
         profile.userScripts.collection = ["video.js"].concat(site && site.script ? [site.script] : []).map(name =>
             ({ name: name, sourceUrl: Qt.resolvedUrl(name), injectionPoint: WebEngineScript.DocumentCreation, worldId: WebEngineScript.MainWorld, runsOnSubFrames: true }));
+        if (finding && StartAddress)
+            store.school = Sites.canvasHome(StartAddress);
         if (!finding)
             begin();
+    }
+    Connections { target: Doorbell; function onVisited(address) { root.visit(address); } }
+    function visit(address) { // from another app, while this one is open
+        if (finding) store.school = Sites.canvasHome(address);
+        overview.visible = false;
+        const old = pages.findIndex(p => p.address === address);
+        if (old >= 0) current = old;
+        else if (pages.length < 8 || !page) add(address);
+        else page.url = address;
     }
     function begin() {
         if (StartAddress) add(StartAddress);

@@ -53,6 +53,10 @@ int main(int argc, char *argv[])
         fprintf(stderr, "Start EliOS programs by their own name, such as elios-shell or elios-settings.\n");
         return 2;
     }
+    if (name == "elios-calendar" && argc == 3 && !qstrcmp(argv[1], "--update")) { // no window: fetches the calendars the user follows
+        QCoreApplication app(argc, argv);
+        return Feed::fetch(atoi(argv[2]));
+    }
     // Drawing on the CPU is the design, not a fallback (project_log.md, D4). Set
     // QT_QUICK_BACKEND=rhi to try the GPU.
     if (!qEnvironmentVariableIsSet("QT_QUICK_BACKEND"))
@@ -85,7 +89,10 @@ int main(int argc, char *argv[])
     singleton<Pin>("Pin");
     singleton<Catalogue>("Catalogue");
     singleton<Alarms>("Alarms");
-    singleton<Calendar>("Calendar");
+    qmlRegisterSingletonType<Calendar>("EliOS.System", 1, 0, "Calendar", [](QQmlEngine *, QJSEngine *) -> QObject * {
+        QJSEngine::setObjectOwnership(Calendar::shared(), QJSEngine::CppOwnership);
+        return Calendar::shared();
+    });
     singleton<Notes>("Notes");
     qmlRegisterType<NoteStyle>("EliOS.System", 1, 0, "NoteStyle");
     qmlRegisterType<Pond>("EliOS.System", 1, 0, "Pond");

@@ -191,6 +191,17 @@ def test_the_keyboard_comes_for_fields_only():
         assert not qml(s), qml(s)
 
 
+def test_an_address_for_a_browser_that_is_open():
+    """Started again, it hands the address to the one that is there: two engines must not share the cookies."""
+    with Site() as site, Web() as s:
+        s.browse(site.address + "/"); s.hit(site, "/"); s.pump(1)
+        second = subprocess.run([f"{s.home}/bin/elios-web", site.address + "/second"], env=s.env, timeout=10); assert second.returncode == 0, second
+        s.hit(site, "second", "the second address"); assert len(s.apps) == 1, s.apps
+        subprocess.run([f"{s.home}/bin/elios-web", site.address + "/"], env=s.env, timeout=10); s.pump(1.5)
+        assert site.hits.count("/") == 1, "the page that was open is loaded again"
+        assert not qml(s), qml(s)
+
+
 def test_canvas_asks_for_the_school():
     with Web() as s:
         s.run("elios-web", "--id", "web-canvas", "--app", "canvas")

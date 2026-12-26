@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Calendar
-Exec=elios-calendar
+Exec=elios-calendar %f
 Icon=elios-calendar
-Keywords=events;dates;appointments;reminder;
+Keywords=events;dates;appointments;reminder;due;homework;
+MimeType=text/calendar;

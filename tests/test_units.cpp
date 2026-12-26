@@ -287,6 +287,75 @@ int main(int argc, char **argv)
         const QByteArray again = Calendar::write(read, rest);
         CHECK(again.contains("ATTENDEE:mailto:a@b") && again.contains("X-WR-CALNAME:Home") && Calendar::parse(again).size() == 3);
     }
+    {
+        // The finer rules of other calendars.
+        const auto days = [](const QByteArray &body, int most = 6) {
+            const QList<Calendar::Event> all = Calendar::parse("BEGIN:VCALENDAR\r\n" + body + "END:VCALENDAR\r\n");
+            QStringList out;
+            for (QDate day(2027, 1, 1); day < QDate(2030, 1, 1) && out.size() < most; day = day.addDays(1))
+                for (const Calendar::Event &e : all)
+                    if (e.startsOn(day))
+                        out << day.toString("yyMMdd");
+            return out.join(' ');
+        };
+        const auto rule = [](const char *start, const char *r, const char *more = "") {
+            return QByteArray("BEGIN:VEVENT\r\nUID:a\r\nDTSTART:") + start + "T090000\r\nRRULE:" + r + "\r\n" + more + "END:VEVENT\r\n"; };
+        CHECK(days(rule("20270104", "FREQ=WEEKLY;BYDAY=MO,WE")) == "270104 270106 270111 270113 270118 270120");
+        CHECK(days(rule("20270106", "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE"), 4) == "270106 270118 270120 270201");
+        CHECK(days(rule("20270104", "FREQ=WEEKLY;COUNT=3;BYDAY=MO,WE")) == "270104 270106 270111");
+        CHECK(days(rule("20270104", "FREQ=DAILY;INTERVAL=3;COUNT=2")) == "270104 270107");
+        CHECK(days(rule("20270112", "FREQ=MONTHLY;BYDAY=2TU"), 3) == "270112 270209 270309");
+        CHECK(days(rule("20270129", "FREQ=MONTHLY;BYDAY=-1FR"), 3) == "270129 270226 270326");
+        CHECK(days(rule("20271125", "FREQ=YEARLY;BYMONTH=11;BYDAY=4TH")) == "271125 281123 291122");
+        CHECK(days(rule("20270104", "FREQ=WEEKLY;UNTIL=20270125T235959Z", "EXDATE:20270111T090000,20270118T090000\r\n")) == "270104 270125");
+        const QByteArray moved = "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20270111T090000\r\nDTSTART:20270112T100000\r\nSUMMARY:moved\r\nEND:VEVENT\r\n";
+        CHECK(days(moved + rule("20270104", "FREQ=WEEKLY;COUNT=3")) == "270104 270112 270118");
+        CHECK(days(rule("20270104", "FREQ=WEEKLY;COUNT=3") + "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20270111T090000\r\nDTSTART:20270111T090000\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n") == "270104 270118");
+        CHECK(days(rule("20270104", "FREQ=WEEKLY;INTERVAL=0;COUNT=-1;BYDAY=XX,,99MO"), 2) != "never");
+        // What the app doesn't edit stays when the title is changed.
+        Calendar calendar;
+        QFile file(home.path() + "/Documents/Calendar.ics");
+        CHECK(file.open(QIODevice::WriteOnly) && file.write("BEGIN:VCALENDAR\r\n" + rule("20270104", "FREQ=WEEKLY;BYDAY=MO,WE", "EXDATE:20270106T090000\r\n") + "END:VCALENDAR\r\n") > 0);
+        file.close();
+        calendar.refresh();
+        QVariantMap e = calendar.on("2027-01-04").value(0).toMap();
+        e["title"] = "Choir";
+        CHECK(calendar.save(e) == "" && calendar.on("2027-01-13").size() == 1 && calendar.on("2027-01-06").isEmpty() && calendar.on("2027-01-04").value(0).toMap()["title"] == "Choir");
+        CHECK(calendar.take(home.path() + "/none.ics") == "" && calendar.count(home.path() + "/none.ics") == -1 && calendar.count(file.fileName()) == 1);
+        CHECK(calendar.take(file.fileName()) == "" && calendar.on("2027-01-13").size() == 1); // the same again is no second one
+        file.remove();
+        // Calendars that are followed.
+        CHECK(Feed::cleaned(" webcal://a.example/x.ics ") == "https://a.example/x.ics" && Feed::cleaned("a.example/x?k=1") == "https://a.example/x?k=1");
+        CHECK(Feed::cleaned("").isEmpty() && Feed::cleaned("file:///etc/passwd").isEmpty() && Feed::cleaned("hello").isEmpty() && Feed::cleaned("two words.example").isEmpty());
+        CHECK(calendar.follow({{"address", "nonsense"}}) != "" && calendar.feeds().isEmpty());
+        CHECK(calendar.follow({{"address", "webcal://school.example/feeds/calendars/user_1.ics"}, {"colour", 3}, {"remind", 60}}) == "" && calendar.feeds().size() == 1);
+        CHECK(calendar.follow({{"address", "https://school.example/feeds/calendars/user_1.ics"}}) != "" && calendar.feeds().size() == 1);
+        QVariantMap feed = calendar.feeds().value(0).toMap();
+        CHECK(feed["shown"] == "school.example" && QFileInfo(Feed::folder()).permissions().testAnyFlags(QFile::ReadOther | QFile::ReadGroup) == false);
+        CHECK(!QFileInfo(Feed::folder() + "/list.json").permissions().testAnyFlags(QFile::ReadOther | QFile::ReadGroup));
+        QFile fetched(Feed::file(feed["id"].toString())); // as Canvas writes it, with its doubled parameter
+        CHECK(fetched.open(QIODevice::WriteOnly) && fetched.write("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:event-assignment-7\r\nDTSTART;VALUE=DATE;VALUE=DATE:20270301\r\nSUMMARY:Essay [HIST]\r\n"
+            "URL:https://school.example/calendar?include_contexts=course_5&month=03&year=2027#assignment_7\r\nLOCATION:Room 3\r\nEND:VEVENT\r\n"
+            "BEGIN:VEVENT\r\nUID:event-assignment-8\r\nDTSTART:20270302T120000\r\nDTEND:20270302T120000\r\nSUMMARY:Quiz\r\nURL:javascript:alert(1)\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n") > 0);
+        fetched.close();
+        calendar.refresh();
+        const QVariantMap essay = calendar.on("2027-03-01").value(0).toMap(), quiz = calendar.on("2027-03-02").value(0).toMap();
+        CHECK(essay["title"] == "Essay [HIST]" && essay["allDay"].toBool() && essay["colour"] == 3 && essay["from"] == "school.example" && essay["notes"] == "Room 3" && essay["link"].toString().endsWith("#assignment_7"));
+        CHECK(quiz["start"] == "12:00" && quiz["link"] == "");
+        CHECK(calendar.due(moment("2027-03-02 10:59:00"), moment("2027-03-02 11:00:00")).size() == 1);
+        feed["on"] = false;
+        CHECK(calendar.follow(feed) == "" && calendar.on("2027-03-02").isEmpty());
+        CHECK(!QFile::exists(home.path() + "/Documents/Calendar.ics")); // nothing of it gets into the user's own
+        CHECK(calendar.unfollow(feed["id"].toString()) == "" && calendar.feeds().isEmpty() && !fetched.exists());
+        Feed f;
+        const qint64 now = 1800000000000;
+        f.got = f.tried = now - 10 * 60000;
+        CHECK(!f.stale(15, now) && f.stale(10, now) && f.stale(0, now));
+        f.got = now - 200 * 60000;
+        CHECK(!f.stale(180, now)); // failed ten minutes ago
+        f.tried = now - 16 * 60000;
+        CHECK(f.stale(180, now));
+    }
     for (const char *broken : {"", "BEGIN:VEVENT", "BEGIN:VEVENT\nDTSTART:\nEND:VEVENT", "BEGIN:VEVENT\nDTSTART:99999999T999999Z\nEND:VEVENT", "\n\n:::\nEND:VEVENT\n"})
         CHECK(Calendar::parse(broken).isEmpty());
     // The bells: loud, never clipped, and silent at the end.

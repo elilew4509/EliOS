@@ -2,6 +2,7 @@
 #include "calendar.h"
 #include <QDir>
 #include <QFileInfo>
+#include <QProcess>
 #include <QSaveFile>
 #include <QTimeZone>
 #include <QUuid>
@@ -9,18 +10,32 @@
 
 static const QStringList REPEATS{"daily", "weekly", "monthly", "yearly"};
 
+// Whether a day is one of those that a rule names, such as "each Monday" or "the last Friday of the month".
+static bool named(const QList<int> &weekdays, QDate day)
+{
+    for (const int w : weekdays) {
+        const int nth = w / 10;
+        if (std::abs(w) % 10 == day.dayOfWeek() && (!nth || nth == (day.day() + 6) / 7 || nth == -((day.daysInMonth() - day.day()) / 7 + 1)))
+            return true;
+    }
+    return false;
+}
+
 bool Calendar::Event::startsOn(QDate day) const
 {
     if (day == date)
-        return true;
-    if (repeat.isEmpty() || day < date || (until.isValid() && day > until))
+        return !except.contains(day);
+    if (repeat.isEmpty() || day < date || (until.isValid() && day > until) || except.contains(day))
         return false;
     if (repeat == "daily")
-        return true;
+        return date.daysTo(day) % interval == 0 && (weekdays.isEmpty() || named(weekdays, day));
     if (repeat == "weekly")
-        return date.daysTo(day) % 7 == 0;
+        return date.addDays(1 - date.dayOfWeek()).daysTo(day) / 7 % interval == 0 && (weekdays.isEmpty() ? day.dayOfWeek() == date.dayOfWeek() : named(weekdays, day));
+    const int months = (day.year() - date.year()) * 12 + day.month() - date.month();
+    if (months % (repeat == "yearly" ? 12 * interval : interval))
+        return false;
     // The 31st, and 29 February, are skipped where there are none, as iCalendar has it.
-    return day.day() == date.day() && (repeat == "monthly" || day.month() == date.month());
+    return weekdays.isEmpty() ? day.day() == date.day() : named(weekdays, day);
 }
 
 bool Calendar::Event::covers(QDate day) const
@@ -89,12 +104,18 @@ QList<Calendar::Event> Calendar::parse(const QByteArray &ics, QByteArray *rest)
     Event e;
     bool inside = false, alarm = false, endIsDate = false;
     QDateTime end;
+    int count = 0;
+    bool cancelled = false;
+    QHash<QString, QList<QDate>> replaced; // days of a repeated event that have an entry of their own
+    QDate instead;
     for (const QString &l : text.split('\n', Qt::SkipEmptyParts)) {
         if (l == "BEGIN:VEVENT") {
             e = {};
             end = {};
             inside = true;
-            alarm = endIsDate = false;
+            alarm = endIsDate = cancelled = false;
+            count = 0;
+            instead = {};
         }
         if (!inside) {
             if (rest && !l.startsWith("BEGIN:VCALENDAR") && !l.startsWith("END:VCALENDAR") && !l.startsWith("VERSION:") && !l.startsWith("PRODID:"))
@@ -128,6 +149,19 @@ QList<Calendar::Event> Calendar::parse(const QByteArray &ics, QByteArray *rest)
             e.title = unescaped(value);
         } else if (name == "DESCRIPTION") {
             e.notes = unescaped(value);
+        } else if (name == "LOCATION") {
+            e.place = unescaped(value);
+        } else if (name == "URL") {
+            if (value.startsWith("https://") || value.startsWith("http://"))
+                e.link = value;
+        } else if (name == "STATUS") {
+            cancelled = value == "CANCELLED";
+        } else if (name == "RECURRENCE-ID") {
+            instead = moment(head, value).date();
+        } else if (name == "EXDATE") {
+            for (const QString &one : value.split(','))
+                if (const QDate day = moment(head, one).date(); day.isValid())
+                    e.except << day;
         } else if (name == "X-ELIOS-COLOUR") {
             e.colour = std::clamp(value.toInt(), 0, 5);
         } else if (name == "DTSTART") {
@@ -138,16 +172,45 @@ QList<Calendar::Event> Calendar::parse(const QByteArray &ics, QByteArray *rest)
             end = moment(head, value);
             endIsDate = value.size() < 15;
         } else if (name == "RRULE") {
+            e.rule = value;
             for (const QString &part : value.split(';')) {
                 if (part.startsWith("FREQ=") && REPEATS.contains(part.mid(5).toLower()))
                     e.repeat = part.mid(5).toLower();
                 else if (part.startsWith("UNTIL="))
                     e.until = moment({}, part.mid(6)).date();
+                else if (part.startsWith("INTERVAL="))
+                    e.interval = std::clamp(part.mid(9).toInt(), 1, 1000);
+                else if (part.startsWith("COUNT="))
+                    count = part.mid(6).toInt();
+                else if (part.startsWith("BYDAY="))
+                    for (const QString &day : part.mid(6).split(','))
+                        if (const qsizetype w = QStringLiteral("MOTUWETHFRSASU").indexOf(day.right(2)); w >= 0 && w % 2 == 0) {
+                            const int nth = std::clamp(day.chopped(2).toInt(), -5, 5), n = int(w) / 2 + 1;
+                            e.weekdays << nth * 10 + (nth < 0 ? -n : n);
+                        }
             }
         } else if (l == "END:VEVENT") {
             inside = false;
-            if (!e.date.isValid())
+            if (instead.isValid()) {
+                replaced[e.uid] << instead;
+                e.uid += '#' + instead.toString("yyyyMMdd");
+                e.repeat.clear();
+            }
+            if (!e.date.isValid() || cancelled)
                 continue;
+            if (count > 0 && !e.repeat.isEmpty()) {
+                // So many times: the day of the last one. Those left out count too.
+                const QList<QDate> except = std::exchange(e.except, {});
+                QDate day = e.date, last = day;
+                for (int i = 0; count > 0 && i < 3660; i++, day = day.addDays(1))
+                    if (e.startsOn(day)) {
+                        last = day;
+                        count--;
+                    }
+                if (!count)
+                    e.until = last;
+                e.except = except;
+            }
             if (e.start.isValid())
                 e.end = end.isValid() && end.date() == e.date && end.time() >= e.start ? end.time() : e.start;
             else if (endIsDate && end.date() > e.date)
@@ -157,6 +220,9 @@ QList<Calendar::Event> Calendar::parse(const QByteArray &ics, QByteArray *rest)
             out << e;
         }
     }
+    for (Event &e : out)
+        if (!e.repeat.isEmpty() && replaced.contains(e.uid))
+            e.except << replaced[e.uid];
     return out;
 }
 
@@ -177,7 +243,9 @@ QByteArray Calendar::write(const QList<Event> &events, const QByteArray &rest)
         if (!e.notes.isEmpty())
             out += line("DESCRIPTION", e.notes);
         if (!e.repeat.isEmpty())
-            out += line("RRULE", "FREQ=" + e.repeat.toUpper() + (e.until.isValid() ? ";UNTIL=" + e.until.toString("yyyyMMdd") : QString()), false);
+            out += line("RRULE", !e.rule.isEmpty() ? e.rule : "FREQ=" + e.repeat.toUpper() + (e.until.isValid() ? ";UNTIL=" + e.until.toString("yyyyMMdd") : QString()), false);
+        for (const QDate &day : e.except)
+            out += e.start.isValid() ? line("EXDATE", QDateTime(day, e.start).toString("yyyyMMdd'T'HHmmss"), false) : line("EXDATE;VALUE=DATE", day.toString("yyyyMMdd"), false);
         out += line("X-ELIOS-COLOUR", QString::number(e.colour), false);
         if (e.remind >= 0)
             out += "BEGIN:VALARM\r\nACTION:DISPLAY\r\n" + line("DESCRIPTION", e.title) + line("TRIGGER", QString("-PT%1M").arg(e.remind), false) + "END:VALARM\r\n";
@@ -186,29 +254,171 @@ QByteArray Calendar::write(const QList<Event> &events, const QByteArray &rest)
     return out + "END:VCALENDAR\r\n";
 }
 
-Calendar::Calendar(QObject *parent) : QObject(parent), m_path(QDir::homePath() + "/Documents/Calendar.ics") { refresh(); }
+Calendar::Calendar(QObject *parent) : QObject(parent), m_path(QDir::homePath() + "/Documents/Calendar.ics")
+{
+    // The process that fetches the followed calendars writes there.
+    m_settle.setSingleShot(true);
+    m_settle.setInterval(300);
+    connect(&m_settle, &QTimer::timeout, this, &Calendar::refresh);
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, &m_settle, qOverload<>(&QTimer::start));
+    refresh();
+}
+
+Calendar *Calendar::shared()
+{
+    static Calendar *one = new Calendar;
+    return one;
+}
+
+static QString stamp(const QString &path)
+{
+    const QFileInfo info(path);
+    return info.exists() ? QString("%1:%2 ").arg(info.lastModified().toMSecsSinceEpoch()).arg(info.size()) : QString("- ");
+}
+
+void Calendar::readFeeds()
+{
+    static constexpr qsizetype MOST = 5000; // events of one calendar, and characters of one event's notes
+    m_others.clear();
+    m_counts.clear();
+    for (const Feed &f : std::as_const(m_feeds)) {
+        QFile file(Feed::file(f.id));
+        if (!f.on || file.size() > Feed::LARGEST || !file.open(QIODevice::ReadOnly))
+            continue;
+        for (Event e : parse(file.readAll())) {
+            if (m_counts[f.id]++ == MOST)
+                break;
+            e.feed = f.id;
+            e.colour = f.colour;
+            e.remind = f.remind;
+            e.raw.clear(); // it is never written
+            e.notes = (e.place.isEmpty() ? e.notes : e.place + '\n' + e.notes).left(MOST).trimmed();
+            if (e.title.isEmpty())
+                e.title = tr("Untitled");
+            m_others << e;
+        }
+    }
+}
 
 void Calendar::refresh()
 {
+    bool news = false;
+    if (m_watcher.directories().isEmpty() && QDir(Feed::folder()).exists())
+        m_watcher.addPath(Feed::folder());
+    QString state = stamp(Feed::folder() + "/list.json") + stamp(Feed::folder() + "/state.json");
+    if (state != "- - ") {
+        for (const QString &name : QDir(Feed::folder()).entryList({"*.ics"}, QDir::Files))
+            state += name + stamp(Feed::folder() + '/' + name);
+    }
+    if (state != m_state) {
+        m_state = state;
+        m_feeds = Feed::all();
+        readFeeds();
+        news = true;
+    }
     const QFileInfo info(m_path);
     const QDateTime time = info.lastModified();
     const qint64 size = info.exists() ? info.size() : 0;
-    if (time == m_read && size == m_size)
-        return;
-    m_read = time;
-    m_size = size;
-    m_events.clear();
-    m_rest.clear();
-    m_problem.clear();
-    QFile f(m_path);
-    if (info.exists()) {
-        if (size > 8 * 1024 * 1024 || !f.open(QIODevice::ReadOnly))
-            m_problem = tr("Calendar.ics in Documents can't be read. Nothing will be changed in it.");
-        else
-            m_events = parse(f.readAll(), &m_rest);
+    if (time != m_read || size != m_size) {
+        m_read = time;
+        m_size = size;
+        m_events.clear();
+        m_rest.clear();
+        m_problem.clear();
+        QFile f(m_path);
+        if (info.exists()) {
+            if (size > Feed::LARGEST || !f.open(QIODevice::ReadOnly))
+                m_problem = tr("Calendar.ics in Documents can't be read. Nothing will be changed in it.");
+            else
+                m_events = parse(f.readAll(), &m_rest);
+        }
+        news = true;
     }
-    m_serial++;
-    emit changed();
+    if (news) {
+        m_serial++;
+        emit changed();
+    }
+}
+
+QVariantList Calendar::feeds() const
+{
+    QVariantList out;
+    for (const Feed &f : m_feeds)
+        out << QVariantMap{{"id", f.id}, {"name", f.name}, {"shown", f.shown()}, {"address", f.address}, {"colour", f.colour}, {"remind", f.remind},
+            {"on", f.on}, {"problem", f.problem}, {"got", double(f.got)}, {"count", m_counts.value(f.id)}};
+    return out;
+}
+
+QString Calendar::follow(const QVariantMap &v)
+{
+    refresh();
+    Feed f;
+    f.id = v["id"].toString();
+    f.name = v["name"].toString().simplified().left(80);
+    f.address = Feed::cleaned(v["address"].toString());
+    f.colour = std::clamp(v["colour"].toInt(), 0, 5);
+    f.remind = v["remind"].toInt();
+    f.on = v.value("on", true).toBool();
+    if (f.address.isEmpty())
+        return tr("That is not an address of a calendar. It begins with https:// or webcal://.");
+    QList<Feed> feeds = m_feeds;
+    const auto same = std::find_if(feeds.begin(), feeds.end(), [&](const Feed &x) { return x.id != f.id && x.address == f.address; });
+    if (same != feeds.end())
+        return tr("You follow this calendar already, as %1.").arg(same->shown());
+    const auto old = std::find_if(feeds.begin(), feeds.end(), [&](const Feed &x) { return x.id == f.id; });
+    if (old != feeds.end()) {
+        *old = f;
+    } else {
+        f.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        feeds << f;
+    }
+    if (!Feed::write(feeds))
+        return tr("The calendar could not be saved.");
+    refresh();
+    return {};
+}
+
+QString Calendar::unfollow(const QString &id)
+{
+    refresh();
+    QList<Feed> feeds = m_feeds;
+    feeds.removeIf([&](const Feed &f) { return f.id == id; });
+    if (!Feed::write(feeds))
+        return tr("The calendar could not be saved.");
+    QFile::remove(Feed::file(QFileInfo(id).fileName()));
+    refresh();
+    return {};
+}
+
+void Calendar::update(int minutes)
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (std::any_of(m_feeds.begin(), m_feeds.end(), [&](const Feed &f) { return f.stale(minutes, now); }))
+        QProcess::startDetached("elios-calendar", {"--update", QString::number(minutes)});
+}
+
+static QByteArray foreign(const QString &path)
+{
+    QFile f(path);
+    const QByteArray text = f.size() <= Feed::LARGEST && f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    return text.contains("BEGIN:VCALENDAR") ? text : QByteArray();
+}
+
+int Calendar::count(const QString &file) const
+{
+    const QByteArray text = foreign(file);
+    return text.isEmpty() ? -1 : int(parse(text).size());
+}
+
+QString Calendar::take(const QString &file)
+{
+    refresh();
+    QList<Event> events = m_events;
+    for (const Event &e : parse(foreign(file))) {
+        events.removeIf([&](const Event &x) { return x.uid == e.uid; }); // a newer one takes the place of the same
+        events << e;
+    }
+    return commit(events);
 }
 
 QString Calendar::commit(const QList<Event> &events)
@@ -252,6 +462,12 @@ QString Calendar::save(const QVariantMap &v)
     const auto old = std::find_if(events.begin(), events.end(), [&](const Event &x) { return x.uid == e.uid; });
     if (old != events.end()) {
         e.until = old->until;
+        e.except = old->except;
+        if (e.date == old->date && e.repeat == old->repeat) {
+            e.rule = old->rule;
+            e.weekdays = old->weekdays;
+            e.interval = old->interval;
+        }
         *old = e;
     } else {
         e.uid = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -272,17 +488,21 @@ QVariantList Calendar::on(const QString &iso) const
 {
     const QDate day = QDate::fromString(iso, Qt::ISODate);
     QList<Event> found;
-    for (const Event &e : m_events)
-        if (e.covers(day))
-            found << e;
+    for (const QList<Event> *list : {&m_events, &m_others})
+        for (const Event &e : *list)
+            if (e.covers(day))
+                found << e;
     std::stable_sort(found.begin(), found.end(), [](const Event &a, const Event &b) {
         return a.start.isValid() != b.start.isValid() ? !a.start.isValid() : a.start < b.start;
     });
     QVariantList out;
+    QHash<QString, QString> names;
+    for (const Feed &f : m_feeds)
+        names[f.id] = f.shown();
     for (const Event &e : std::as_const(found))
         out << QVariantMap{{"uid", e.uid}, {"title", e.title}, {"notes", e.notes}, {"repeat", e.repeat}, {"date", e.date.toString(Qt::ISODate)},
             {"allDay", !e.start.isValid()}, {"start", e.start.toString("HH:mm")}, {"end", e.end.toString("HH:mm")},
-            {"days", e.days}, {"colour", e.colour}, {"remind", e.remind}};
+            {"days", e.days}, {"colour", e.colour}, {"remind", e.remind}, {"feed", e.feed}, {"from", names.value(e.feed)}, {"link", e.link}};
     return out;
 }
 
@@ -292,9 +512,10 @@ QVariantList Calendar::month(const QString &iso) const
     QVariantList out;
     for (int i = 0; i < 42; i++) {
         QVariantList colours;
-        for (const Event &e : m_events)
-            if (colours.size() < 4 && e.covers(first.addDays(i)))
-                colours << e.colour;
+        for (const QList<Event> *list : {&m_events, &m_others})
+            for (const Event &e : *list)
+                if (colours.size() < 4 && e.covers(first.addDays(i)))
+                    colours << e.colour;
         out << QVariant(colours);
     }
     return out;
@@ -303,7 +524,7 @@ QVariantList Calendar::month(const QString &iso) const
 QList<Calendar::Event> Calendar::due(const QDateTime &after, const QDateTime &until) const
 {
     QList<Event> out;
-    for (const Event &e : m_events) {
+    for (const Event &e : m_events + m_others) {
         if (e.remind < 0)
             continue;
         // An all-day event has no hour to remind before; it counts from 9 in the morning.

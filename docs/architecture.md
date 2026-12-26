@@ -62,6 +62,7 @@ Plain files that other programs can read, so nothing is locked in:
 |---|---|
 | Notes | `~/Documents/Notes`, one text file each; the first line is the title, `☐` and `☑` are the boxes |
 | Calendar | `~/Documents/Calendar.ics` (iCalendar). What EliOS doesn't know in it is kept |
+| Calendars that are followed | `~/.local/share/elios/calendars`, for the user alone: `list.json` (with the addresses, which are secrets), `state.json`, and what was fetched. `elios-calendar --update` fetches, a process of a few seconds; the shell starts it every three hours while the screen is on |
 | Sketch | `~/Pictures/Sketches`, PNG |
 | Clock | settings. The **shell** watches the time and rings (`shell/src/alarms.cpp`), so the app may be closed |
 
@@ -113,6 +114,7 @@ and any address added under Get Apps. Each has its own icon, window, home folder
 - An app shows only its site. On any other page, as for logging in, a bar at the top says which site it is.
 - Pages get no camera, microphone, place or notifications. A wrong certificate can't be waved through.
 - The A7 has no video decoder that Linux can use. `youtube.js` tells YouTube that only H.264 up to 480 lines and 30 pictures a second is supported, the cheapest to decode.
+- One engine per app: started again with an address, `elios-web` hands it to the one that is open (`doorbell.h`). `Applications.visit` starts it so, and brings it to the front.
 - YouTube is told that this is an Android tablet and answers with its lighter touch site. "Open App" on it leads nowhere.
 - **While a video plays**, three things happen. The app keeps the screen on. The compositor asks it for half the resolution and doubles the pixels in the same step that turns the
   picture (`turn.c`), since the engine is slowest at enlarging. And `video.js` shows the pictures on a canvas of exactly the screen's size, which the engine passes on without enlarging.

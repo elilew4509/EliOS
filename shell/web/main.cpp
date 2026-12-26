@@ -4,9 +4,11 @@
 // (Applications::sandbox), and the engine has one more of its own around each page.
 //   elios-web [--app youtube|canvas|https://...] [--id DESKTOP-ID] [https://...]
 #include "awake.h"
+#include "doorbell.h"
 #include "../src/config.h"
 #include "../src/images.h"
 #include <QCommandLineParser>
+#include <QDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -50,11 +52,17 @@ int main(int argc, char *argv[])
     QString address = options.positionalArguments().value(0);
     if (const QString scheme = QUrl(address).scheme(); scheme != "https" && scheme != "http")
         address.clear();
+    QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
+    Doorbell bell(options.value("id"));
+    if (bell.answered(address))
+        return 0;
+    bell.listen();
 
     QQmlApplicationEngine engine;
     engine.addImageProvider("glyph", new GlyphProvider);
     engine.rootContext()->setContextProperty("StartApp", options.value("app"));
     engine.rootContext()->setContextProperty("StartAddress", address);
+    engine.rootContext()->setContextProperty("Doorbell", &bell);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("EliOS.Web", "Web");
     return app.exec();

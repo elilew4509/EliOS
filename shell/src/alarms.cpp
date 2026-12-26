@@ -60,7 +60,7 @@ void Alarms::setWatching(bool on)
     if (m_watching == on)
         return;
     m_watching = on;
-    m_calendar.reset(on ? new Calendar : nullptr);
+    m_calendar = on ? Calendar::shared() : nullptr;
     m_last = QDateTime::currentDateTime();
     schedule();
     emit changed();

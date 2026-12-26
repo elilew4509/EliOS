@@ -8,6 +8,10 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocalSocket>
 #include <QLocale>
 #include <QMimeDatabase>
 #include <QProcess>
@@ -62,6 +66,8 @@ QHash<QString, QString> readEntry(const QString &path)
 }
 }
 
+static bool isAddress(const QString &file) { return file.startsWith("https://") || file.startsWith("http://"); }
+
 QStringList Applications::parseExec(const QString &exec, const QString &file)
 {
     QStringList args;
@@ -88,7 +94,7 @@ QStringList Applications::parseExec(const QString &exec, const QString &file)
                 arg += '%';
                 any = true;
             } else if (i < exec.size() && !file.isEmpty() && QStringLiteral("fFuU").contains(exec[i])) {
-                arg += exec[i].toLower() == 'u' ? QUrl::fromLocalFile(file).toString(QUrl::FullyEncoded) : file;
+                arg += exec[i].toLower() == 'u' && !isAddress(file) ? QUrl::fromLocalFile(file).toString(QUrl::FullyEncoded) : file;
                 any = true;
             } // else a field code that stands for nothing
         } else {
@@ -433,6 +439,30 @@ bool Applications::removeSite(const QString &id)
     return true;
 }
 
+bool Applications::visit(const QString &address, const QString &id)
+{
+    if (!isAddress(address) || !launch(id, address))
+        return false;
+    // The compositor begins by telling which apps are open.
+    QLocalSocket compositor;
+    compositor.connectToServer(qEnvironmentVariable("ELIOS_SOCKET"));
+    if (!compositor.waitForConnected(300))
+        return true;
+    for (int i = 0; i < 5 && (compositor.canReadLine() || compositor.waitForReadyRead(300)); i++)
+        while (compositor.canReadLine()) {
+            const QJsonObject o = QJsonDocument::fromJson(compositor.readLine()).object();
+            if (o["event"] != "apps")
+                continue;
+            for (const QJsonValue &w : o["apps"].toArray())
+                if (find(w["app_id"].toString())["id"] == id) {
+                    compositor.write("show " + QByteArray::number(w["id"].toInt()) + '\n');
+                    compositor.waitForBytesWritten(300);
+                }
+            return true;
+        }
+    return true;
+}
+
 bool Applications::launch(const QString &id, const QString &file)
 {
     const QVariantMap app = find(id);
@@ -452,7 +482,7 @@ bool Applications::launch(const QString &id, const QString &file)
         limits.files = Config::shared()->value("fileApps").toStringList().contains(name);
         // What it can see anyway keeps its real place, and can be changed there.
         const auto shared = [&](const char *folder) { return file.startsWith(QDir::homePath() + '/' + folder + '/'); };
-        if (!limits.files || !(shared("Documents") || shared("Pictures") || shared("Downloads")))
+        if (!isAddress(file) && (!limits.files || !(shared("Documents") || shared("Pictures") || shared("Downloads"))))
             limits.file = file;
     }
     QStringList args = parseExec(app["exec"].toString(), limits.file.isEmpty() ? file : inside(file));

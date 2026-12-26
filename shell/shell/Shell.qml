@@ -144,6 +144,8 @@ Scope {
             }
         }
     }
+    // The calendars that are followed, every three hours while somebody is there.
+    Connections { target: Clock; function onNowChanged() { if (shell.screenOn) Calendar.update(180); } }
     // An alarm can't wake a sleeping iPad, so while one is set it doesn't fall asleep by itself.
     Timer { running: !shell.screenOn && Config.sleepSeconds > 0 && isNaN(Alarms.next) && !NowPlaying.playing; interval: Math.max(5, Config.sleepSeconds) * 1000; onTriggered: Device.power("suspend") }
 

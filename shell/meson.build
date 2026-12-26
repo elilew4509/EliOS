@@ -28,7 +28,7 @@ apps_module = qt.qml_module('EliOS.Apps', version: '1.0',
   dependencies: qt_deps)
 
 backend_sources = [virtual_keyboard, files('src/alarms.cpp', 'src/applications.cpp', 'src/audio.cpp', 'src/bluetooth.cpp', 'src/calendar.cpp', 'src/catalogue.cpp', 'src/chime.cpp', 'src/compositor.cpp',
-  'src/config.cpp', 'src/device.cpp', 'src/document.cpp', 'src/files.cpp', 'src/headphones.cpp', 'src/images.cpp', 'src/keyboard.cpp', 'src/meters.cpp',
+  'src/config.cpp', 'src/device.cpp', 'src/feeds.cpp', 'src/document.cpp', 'src/files.cpp', 'src/headphones.cpp', 'src/images.cpp', 'src/keyboard.cpp', 'src/meters.cpp',
   'src/notes.cpp', 'src/notifications.cpp', 'src/nowplaying.cpp', 'src/pin.cpp', 'src/player.cpp', 'src/pond.cpp', 'src/report.cpp', 'src/sketchpad.cpp', 'src/storage.cpp', 'src/textfile.cpp', 'src/wifi.cpp', 'src/words.cpp')]
 backend_moc = qt.compile_moc(headers: files('src/alarms.h', 'src/applications.h', 'src/audio.h', 'src/bluetooth.h', 'src/calendar.h', 'src/catalogue.h', 'src/compositor.h',
   'src/config.h', 'src/device.h', 'src/document.h', 'src/files.h', 'src/headphones.h', 'src/keyboard.h', 'src/meters.h', 'src/notes.h', 'src/notifications.h', 'src/nowplaying.h', 'src/pin.h', 'src/player.h', 'src/pond.h', 'src/report.h', 'src/sketchpad.h', 'src/storage.h', 'src/textfile.h', 'src/wifi.h', 'src/words.h'),
@@ -56,7 +56,7 @@ if get_option('web')
   idle_inhibit = [
     custom_target('idle-inhibit-header', input: idle_xml, output: 'idle-inhibit-unstable-v1-client-protocol.h', command: [scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
     custom_target('idle-inhibit-code', input: idle_xml, output: 'idle-inhibit-unstable-v1-protocol.c', command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])]
-  executable('elios-web', 'web/main.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp', qt.compile_moc(headers: files('src/config.h', 'web/awake.h'), dependencies: qt_deps), ui_module,
+  executable('elios-web', 'web/main.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp', qt.compile_moc(headers: files('src/config.h', 'web/awake.h', 'web/doorbell.h'), dependencies: qt_deps), ui_module,
     qt.qml_module('EliOS.Web', version: '1.0', qml_sources: files('web/Page.qml', 'web/Picker.qml', 'web/Web.qml'), dependencies: qt_deps),
     resources, qt.compile_resources(name: 'web', sources: 'web/web.qrc'),
     dependencies: [qt_deps, web_engine, wayland_client], cpp_args: ['-DELIOS_WEB_FLAGS="--enable-low-end-device-mode --blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"'], install: true)

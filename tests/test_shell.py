@@ -179,7 +179,7 @@ def test_notifications():
         until_pixel(s, 300, 52, LINE, "the frame of a banner")
         s.swipe(100, 1, 100, 300); until_pixel(s, 30, 60, SURFACE, "notification center")
         s.tap(390, 76); s.pump(0.5)  # Clear
-        s.swipe(900, 1, 900, 300); s.tap(910, 170); s.pump(0.3); s.tap(100, 600); s.pump(0.4)  # Quiet
+        s.swipe(900, 1, 900, 300); s.pump(0.5); s.tap(910, 170); s.wait(lambda: setting(s, "doNotDisturb") == "true", "Quiet"); s.tap(100, 600); s.pump(0.4)
         s.notify("Mail", "Second", "..."); s.pump(0.5)
         assert not near(pixel(s.shot(), 600, 104), LINE), "a banner in quiet mode"
 
@@ -224,7 +224,7 @@ def test_headphones():
         s.start("elios-settings"); s.pump(0.8); s.tap(120, 170); s.pump(0.9); s.shot("test-headphones")
         write(f"{s.home}/announce", ""); volume = lambda: float(s.read(f"{s.home}/device-volume"))
         s.tap(955, 186); s.wait(lambda: os.path.exists(route), "the switch to them")
-        assert log()[1:] == ["set-volume 0.400"] * 2 and volume() == 0.4 and "type pipewire" in open(route).read()  # quiet at first
+        s.wait(lambda: log()[1:] == ["set-volume 0.400"] * 2, "both volumes"); assert volume() == 0.4 and "type pipewire" in open(route).read()  # quiet at first
         # The slider in Settings, and the buttons on the headphones.
         s.tap(120, 282); s.pump(0.8); s.shot("test-headphones-sound")
         s.tap(700, 150); s.wait(lambda: len(log()) > 2, "a new volume"); s.pump(0.5)
@@ -500,6 +500,42 @@ def test_calendar():
         t = time.localtime(); assert f"DTSTART:{t.tm_year}{t.tm_mon:02}" not in text() or t.tm_mday < 8 or f"DTSTART:{time.strftime('%Y%m%d')}" not in text(), text()
         s.tap(780, 170); s.pump(0.5); s.swipe(800, 700, 800, 150); s.swipe(800, 700, 800, 150); s.pump(0.9); s.shot("test-calendar-delete")
         s.tap(790, 712); s.wait(lambda: "Dentist" not in text(), "it to go")
+
+
+def test_a_calendar_that_is_followed():
+    """By its address: fetched, shown read-only, fetched again only if it changed, and kept when the site is away."""
+    import http.server, json, threading
+    asked = []; now = time.localtime(); day = time.strftime("%Y%m%d"); title = ["Essay"]
+    class Answer(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append((self.path, self.headers["If-None-Match"], self.headers["User-Agent"]))
+            tag = f'"{title[0]}"'
+            if self.path != "/feeds/calendars/user_x.ics": self.send_response(404); self.end_headers(); return
+            if self.headers["If-None-Match"] == tag: self.send_response(304); self.end_headers(); return
+            body = (f"BEGIN:VCALENDAR\r\nX-WR-CALNAME:School\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART;VALUE=DATE;VALUE=DATE:{day}\r\nSUMMARY:{title[0]}\r\n"
+                    f"DESCRIPTION:Two pages\\, by hand\r\nURL:https://127.0.0.1/calendar?include_contexts=course_5&month=1#assignment_7\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n").encode()
+            self.send_response(200); self.send_header("ETag", tag); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+        def log_message(self, *a): pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answer); threading.Thread(target=server.serve_forever, daemon=True).start()
+    address = f"http://127.0.0.1:{server.server_port}/feeds/calendars/user_x.ics"
+    with ShellSession() as s:
+        folder = f"{s.home}/.local/share/elios/calendars"
+        state = lambda: next(iter(json.load(open(f"{folder}/state.json")).values()), {}) if os.path.exists(f"{folder}/state.json") else {}
+        ready(s); s.start("elios-calendar"); s.pump(0.8); s.tap(914, 58); s.pump(0.5); s.shot("test-calendars")
+        s.tap(780, 240); s.wait(lambda: ("typing", "on") in s.events, "the address"); s.pump(0.5); s.shot("test-calendar-follow")
+        type_text(s, address)
+        s.pump(0.4); s.shot("test-calendar-address"); s.tap(972, 58)
+        s.wait(lambda: state().get("got"), "the calendar", 10); s.pump(0.8); s.shot("test-calendar-followed")
+        assert state()["title"] == "School" and asked[0][1:] == (None, "EliOS-Calendar"), (state(), asked)
+        assert os.stat(folder).st_mode & 0o77 == 0, "others can read the address"
+        title[0] = "Longer essay"; s.tap(780, 312); s.wait(lambda: len(asked) >= 2, "a second time"); s.pump(0.8)
+        s.tap(780, 312); s.wait(lambda: len(asked) >= 3, "a third time"); assert asked[2][1] == '"Longer essay"', asked
+        s.tap(34, 58); s.pump(0.5); s.shot("test-calendar-others"); s.tap(780, 170); s.pump(0.5); s.shot("test-calendar-read")
+        s.tap(780, 224); log = f"{s.home}/bwrap.log"; s.wait(lambda: os.path.exists(log) and "elios-web" in open(log).read(), "its page")
+        assert "--id web-canvas --app canvas https://127.0.0.1/courses/5/assignments/7" in open(log).read(), open(log).read()[-400:]
+        assert not os.path.exists(f"{s.home}/Documents/Calendar.ics"), "it got into the user's own calendar"
+        assert not qml(s), qml(s)
+    server.shutdown()
 
 
 def test_sketch_and_pictures():

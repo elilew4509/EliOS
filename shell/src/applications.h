@@ -21,6 +21,8 @@ public:
     Q_INVOKABLE bool removeSite(const QString &id); // only what addSite() made
     static QString siteEntry(const QString &id, const QString &name, const QUrl &address);
     Q_INVOKABLE bool launch(const QString &id, const QString &file = {});
+    // Opens an address of the web with an app that takes one, and brings that app to the front if it is there already.
+    Q_INVOKABLE bool visit(const QString &address, const QString &id = "web");
     Q_INVOKABLE QVariantList openers(const QString &file) const; // apps for this kind of file, best first
     Q_INVOKABLE void prefer(const QString &id, const QString &file); // from now on, first for this kind
     // file: one file the user opens with the app, which sees it read-only at inside(file).
