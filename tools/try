@@ -1,0 +1,36 @@
+#!/bin/bash
+# EliOS in a window on this PC, to look at and to use: real websites, a pretend iPad around them.
+#   tools/try          1024 x 768, half the iPad's resolution
+#   tools/try large    2048 x 1536, as on the iPad, for a screen that is large enough
+#   tools/try --forget start afresh: without the files, settings and logins of the times before
+# The mouse is a finger: press at the lower edge and pull up for home, pull in from the left edge for Back.
+# Wi-Fi, Bluetooth, battery and Get Apps are pretended; the web apps, files, notes, calendar and so on are real.
+# What it keeps, logins included, is in .work/try-home, readable for anybody who can read your files.
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+cd "$ELIOS_TOP"
+size=
+for a; do case "$a" in
+    large) size=large ;;
+    --forget) rm -rf "$WORK/try-home" ;;
+    *) sed -n '2,8s/^# \?//p' "$0"; exit 2 ;;
+esac; done
+tools/build pc > "$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log"; exit 1; }
+[ -x "$WORK/build-pc/shell/elios-web" ] || echo "Built without the browser: YouTube, Canvas and Web won't open." >&2
+mkdir -p "$WORK/try-home"; chmod 700 "$WORK/try-home"
+# As Alpine's "guest": the browser's engine refuses to run as root, which the build environment pretends to be.
+BWRAP_EXTRA=(--uid 405 --gid 100 --bind "$WORK/try-home" /home/tablet)
+wayland=${WAYLAND_DISPLAY:-wayland-0}; [[ $wayland = /* ]] || wayland=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/$wayland
+if [ -S "$wayland" ]; then
+    BWRAP_EXTRA+=(--bind "$wayland" /run/host-wayland --setenv TRY_BACKEND wayland)
+elif [ -n "${DISPLAY:-}" ]; then
+    BWRAP_EXTRA+=(--ro-bind /tmp/.X11-unix /tmp/.X11-unix --setenv DISPLAY "$DISPLAY" --setenv TRY_BACKEND x11)
+    [ ! -r "${XAUTHORITY:-$HOME/.Xauthority}" ] || BWRAP_EXTRA+=(--ro-bind "${XAUTHORITY:-$HOME/.Xauthority}" /run/xauthority --setenv XAUTHORITY /run/xauthority)
+else
+    echo "there is no desktop to show a window on" >&2; exit 1
+fi
+sound=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pulse/native
+[ ! -S "$sound" ] || BWRAP_EXTRA+=(--bind "$sound" /run/host-sound --setenv PULSE_SERVER unix:/run/host-sound)
+[ ! -e /etc/localtime ] || BWRAP_EXTRA+=(--ro-bind /etc/localtime /etc/localtime)
+trap - ERR
+in_devroot python3 tests/try.py $size 2> "$WORK/try.log" || { echo "it ended with a fault; the last messages:" >&2; tail -20 "$WORK/try.log" >&2; exit 1; }
