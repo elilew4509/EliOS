@@ -1034,3 +1034,13 @@ A line under each English word that is in neither the keyboard's word list (40,0
 - 0.5 ms for 1,100 words on the PC (measured); above 300,000 characters a note isn't checked. The file is never changed by it.
 - It checks words, not sentences: "their" for "there" stays unnoticed.
 - Tested on the PC: unit checks and `test_misspelled_words`.
+
+### D118. Published on GitHub, with what an installation needs
+The owner had the project uploaded to the public repository `elilew4509/EliOS` on 2026-12-26 and asked for everything that an installation needs.
+
+- In the repository: all sources with their history, `LICENSE` (GPL version 2; the sources say "or later"), and `docs/install.md`, the way from the box to the home screen.
+- **The system image is not in Git** but belongs into a release: 318 MB, and Git on GitHub takes files up to 100 MB. `tools/publish` gathers the files under the names that the installer looks for, checks them against the manifest, and adds `PACKAGES.tsv`: every Alpine package with version, license and the commit of its recipe, because the image holds GPL and LGPL programs whose source code must be findable.
+- **Apple's firmware, the kernel and the boot loader are not in it.** Orchard's installer fetches them from Apple and Orchard; Apple's may not be passed on.
+- Not published: the signing key, `.work/`, `out/`, the tags of the earlier looks.
+- Looked through before (history and image): no private keys, passwords, saved networks, or names and paths of the PC. Accounts in the image are locked.
+- The release is the one built from `4423d77` (`root.blocks.zst` 04cba0d0...). Its rehearsal on the virtual iPad passed (`tools/test release`), the image equals its archive file by file (`tools/unpacked`), and the newest installer, Orchard tools 0.4.57, reads and plans it. **Still never run on a real iPad.**

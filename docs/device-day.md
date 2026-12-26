@@ -34,6 +34,8 @@ Without a working start there is no point in going on.
 
 ## 3. Install beside iOS (**asks first**)
 
+The commands for somebody without this folder are in [install.md](install.md).
+
 This shrinks iOS's partition. The release is `out/release`, made by `tools/release`:
 
     orchard install out/release/index.toml

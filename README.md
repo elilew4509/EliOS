@@ -3,7 +3,9 @@
 A light, touch-first Linux tablet system for the first iPad Air (2013), based on Orchard Linux and Alpine
 Linux. Not affiliated with Apple or Orchard Linux.
 
-**State: runs on a virtual iPad. Never yet run on a real one.** Nothing here installs anything on a device.
+**State: runs on a virtual iPad. Never yet run on a real one.**
+
+**To put it on an iPad: [docs/install.md](docs/install.md).** Nothing needs to be built for that. None of the commands below installs anything on a device.
 
 ## Try it
 
@@ -26,6 +28,7 @@ everything stays in this folder, under `.work/` and `out/`.
     tools/twice          # build the image from nothing until two builds are equal; then tools/release --as-is
     tools/packaged       # are the files from Alpine as Alpine packed them? tools/release asks this too
     tools/release        # out/release, for Orchard's installer; builds everything first. Needs Podman
+    tools/publish        # gather in out/publish what a release on GitHub needs; uploads nothing
     tools/update         # bring this project onto an iPad that runs EliOS, over USB; tools/update back returns
     tools/bench          # measure an iPad that runs EliOS: starts, memory, drawing, battery
     tools/report         # fetch logs and hardware data from that iPad into .work/reports
@@ -75,7 +78,7 @@ Apps from elsewhere run in a sandbox, and so do the programs that read films, so
 | `system/` | package list, services and settings of the image |
 | `nogpu/` | stand-ins for the GPU libraries that Qt asks for and EliOS doesn't use |
 | `tools/`, `tests/` | build, image, virtual iPad; tests and benchmark |
-| `docs/` | [hardware and recovery](docs/hardware-assessment.md), [architecture](docs/architecture.md), [device day](docs/device-day.md), [roadmap](docs/roadmap.md), [protocol](docs/compositor-protocol.md) |
+| `docs/` | [installing](docs/install.md), [hardware and recovery](docs/hardware-assessment.md), [architecture](docs/architecture.md), [device day](docs/device-day.md), [roadmap](docs/roadmap.md), [protocol](docs/compositor-protocol.md) |
 | `project_log.md` | every decision, with its reason |
 
-License: GPL-2.0-or-later. Orchard Linux is a trademark of its owners; EliOS is an independent system based on it.
+License: GPL-2.0-or-later ([LICENSE](LICENSE)). Orchard Linux is a trademark of its owners; EliOS is an independent system based on it.
