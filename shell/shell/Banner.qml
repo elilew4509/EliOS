@@ -11,5 +11,6 @@ Panel {
     edge: LayerShell.Window.AnchorTop
     width: 440; height: card.height + 16
     NotificationCard { id: card; width: parent.width; note: root.note; onOpened: root.opened() }
-    Timer { running: root.note.urgency < 2; interval: 5000; onTriggered: root.closed() }
+    onNoteChanged: if (note && note.urgency < 2) rest.restart(); else rest.stop() // the next one has its whole time, too
+    Timer { id: rest; interval: 5000; onTriggered: root.closed() }
 }

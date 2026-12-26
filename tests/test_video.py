@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Videos, on films made here: each second has its own colour, so that a picture tells the time."""
-import os, subprocess, sys, time
+import os, signal, subprocess, sys, time
 from harness import BUILD, pixel, run_all
 from shellenv import ShellSession, write
 from test_shell import Speaker, qml, ready
@@ -95,6 +95,13 @@ def test_what_cannot_be_played():
         s.play(f"{s.home}/cut.webm"); s.until("red"); s.until("lime"); s.pump(1); s.shot("video-no-sound")   # without a sound device
         s.pump(6); assert s.apps, "a film cut short ends the app"
         assert not qml(s), qml(s)
+
+
+def test_a_busy_compositor_is_no_reason_to_pause():
+    with Videos() as s:
+        film(f"{s.home}/Videos/a.mp4", each=5); s.play(f"{s.home}/Videos/a.mp4"); s.until("red"); s.pump(1)
+        for _ in range(2): s.proc.send_signal(signal.SIGSTOP); time.sleep(0.7); s.proc.send_signal(signal.SIGCONT); s.pump(0.5)
+        s.until("lime", 6); s.until("blue", 7)
 
 
 def test_beside_another_app():

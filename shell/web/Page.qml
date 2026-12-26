@@ -39,6 +39,13 @@ WebEngineView {
     signal logsIn(var request)
     signal holds(var request)
     signal fills(bool on)
+    signal saved(string path, bool well)
+    signal prints()
+    onPrintRequested: prints()
+    property int matches: 0 // of what is searched for in the page, and which of them is shown
+    property int match: 0
+    onFindTextFinished: result => { matches = result.numberOfMatches; match = result.activeMatch; }
+    onPdfPrintingFinished: (path, well) => saved(path, well)
 
     backgroundColor: "white"
     property bool darkens: false
@@ -57,6 +64,7 @@ WebEngineView {
         javascriptCanAccessClipboard: true    // to copy; reading asks
         dnsPrefetchEnabled: false
         webRTCPublicInterfacesOnly: true
+        preferCSSMarginsForPrinting: true     // the browser sets some (Web.qml, keepPage)
     }
     // What is not seen rests: its timers stop and its memory can go to the compressed swap. What plays goes on.
     lifecycleState: visible || recentlyAudible || loading ? WebEngineView.LifecycleState.Active : WebEngineView.LifecycleState.Frozen

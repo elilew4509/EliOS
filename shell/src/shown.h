@@ -11,6 +11,9 @@ class Shown : public QObject {
     Q_PROPERTY(bool on READ on NOTIFY changed)
 public:
     using QObject::QObject;
+    // Before the application starts. Qt also takes a window for hidden when the compositor is busy for a tenth of a second: a film
+    // paused by itself. Ours says it when a window is hidden, so nothing needs to be guessed.
+    static void prepare() { qputenv("QT_WAYLAND_FRAME_CALLBACK_TIMEOUT", "-1"); }
     QQuickWindow *window() const { return m_window; }
     bool on() const { return m_window && m_window->isExposed(); }
     void setWindow(QQuickWindow *window)

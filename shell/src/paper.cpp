@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "paper.h"
+#include "letter.h"
 #include "filework.h"
 #include <QAbstractTextDocumentLayout>
 #include <QDir>
@@ -275,8 +276,7 @@ QVariantMap Paper::make(const QString &note, bool word, bool wide) const
     const QString folder = QDir::homePath() + "/Downloads"; // where the browser finds it
     QDir().mkpath(folder);
     const QString path = FileWork::freeName(folder, (name.isEmpty() ? tr("Note") : name) + (word ? ".docx" : ".pdf"));
-    static const QList<QLocale::Territory> letters{QLocale::UnitedStates, QLocale::Canada, QLocale::Mexico, QLocale::Philippines, QLocale::Chile, QLocale::Colombia, QLocale::Venezuela};
-    const bool letter = letters.contains(QTimeZone::systemTimeZone().territory());
+    const bool letter = letterPaper();
     if (word ? writeWord(blocks, path, wide, letter) : writePdf(blocks, path, wide, letter))
         return {{"path", path}, {"error", ""}};
     QFile::remove(path);

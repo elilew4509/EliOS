@@ -95,8 +95,8 @@ Scope {
     Connections {
         target: Arrivals
         function onArrived(path, more) {
-            const front = Compositor.windows.find(w => w.id === Compositor.active);
-            if (front && !/^web(-|$)/.test(front.app_id)) return; // Files or Notes made it
+            const shown = Compositor.windows.filter(w => w.id === Compositor.active || w.id === Compositor.beside);
+            if (shown.length && !shown.some(w => /^web(-|$)/.test(w.app_id))) return; // Files or Notes made it
             const app = more ? null : Applications.openers(path)[0], folder = path.slice(0, path.lastIndexOf("/"));
             const id = Notifications.Notify("Downloads", 0, "", path.split("/").pop(), more ? qsTr("And %n more, in Downloads. Tap to see them.", "", more) : app ? qsTr("In Downloads. Tap to open it with %1.").arg(app.name) : qsTr("In Downloads. Tap to see it there."),
                 [], { "desktop-entry": app ? app.id : "elios-files" }, 0);

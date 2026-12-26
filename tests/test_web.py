@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The browser with its real engine, driven by touch. The pages come from a small server here: no internet is needed."""
 import http.server, os, socket, subprocess, tempfile, threading
+import office
 from harness import BUILD, pixel, run_all
 from shellenv import ACCENT, ShellSession, write
 from test_shell import active_app as active, qml, ready
@@ -17,6 +18,10 @@ PAGES = {
     "/what": LARGE + "<title>What</title><script>const t=(c)=>+MediaSource.isTypeSupported(c);const v=document.createElement('video');"
              "fetch('/hit?h264='+t('video/mp4; codecs=\"avc1.4d401e\"')+'&aac='+t('audio/mp4; codecs=\"mp4a.40.2\"')+'&vp9='+t('video/webm; codecs=\"vp9\"')+'&touch='+(+(matchMedia('(pointer:coarse)').matches && 'ontouchstart' in window))+'&agent='+encodeURIComponent(navigator.userAgent))</script>",
 }
+
+
+PAGES["/print"] = LARGE + "<title>Sheet</title><button onclick='print()'>print</button>"
+PAGES["/long"] = LARGE + "<title>Week 3: beans / peas?</title><p>A bean.</p><div style='height:3000px'></div><p style='color:#fff;background:#00f;margin:0;height:300px'>The last bean</p>"
 
 
 PAGES["/video"] = LARGE + """<title>Video</title><video id=v src=/film.mp4 loop autoplay muted playsinline width=640 height=360></video><script>
@@ -114,6 +119,31 @@ def test_new_pages_and_downloads():
         s.tap(*place(0)); s.hit(site, "new", "a page of its own"); s.pump(1)
         site.hits.clear(); s.swipe(1, 400, 260, 400); s.pump(1)                    # back closes it: the first is still there
         s.tap(*place(0)); s.hit(site, "new", "the first page after the second was closed")
+        assert not qml(s), qml(s)
+
+
+def test_finding_and_keeping_a_page():
+    with Site() as site, Web() as s:
+        s.browse(site.address + "/long"); s.hit(site, "/long"); s.pump(1.5)
+        menu = lambda: (s.send("touch down 1 512 500"), s.pump(1.2), s.send("touch up 1"), s.pump(0.8))  # hold an empty place
+        saved = lambda: sorted(os.listdir(f"{s.home}/Downloads")); blue = lambda: any(pixel(s.shot(), 1024, y) == (0, 0, 255) for y in range(300, 700, 40))
+        menu(); s.shot("web-more"); s.tap(410, 283); s.wait(lambda: ("typing", "on") in s.events, "the field"); s.pump(0.5)
+        subprocess.run(["wtype", "bean"], env=s.env, check=True); s.pump(1); s.shot("web-find"); assert not blue()
+        s.tap(916, 118); s.wait(blue, "the second place, 3000 further down"); s.pump(0.3); s.shot("web-find-next")
+        s.tap(862, 118); s.wait(lambda: not blue(), "back to the first"); s.tap(970, 118); s.pump(0.8); s.shot("web-found")
+        # As a PDF, twice. The title is no file name.
+        for n in (1, 2): menu(); s.tap(614, 283); s.wait(lambda: len(saved()) == n, "the PDF", 20); s.pump(1.5)
+        assert saved() == ["Week 3 beans peas (2).pdf", "Week 3 beans peas.pdf"], saved()
+        s.shot("web-saved"); s.tap(512, 70); s.wait(lambda: active(s) == "elios-reader", "a tap on the message to open it"); s.pump(2); s.shot("web-saved-opened")
+        pdf = office.Helper(f"{s.home}/Downloads/{saved()[1]}"); assert 0 in pdf.find("A bean") and max(pdf.find("The last bean")) >= 2, pdf.first
+        assert not qml(s), qml(s)
+
+
+def test_a_page_with_a_button_to_print():
+    with Site() as site, Web() as s:
+        s.browse(site.address + "/print"); s.hit(site, "/print"); s.pump(1.5)
+        s.tap(*place(0)); s.pump(1); s.shot("web-print"); assert not os.listdir(f"{s.home}/Downloads"), "saved without being asked"
+        s.tap(512, 312); s.pump(1.5); s.shot("web-print-after"); s.wait(lambda: os.listdir(f"{s.home}/Downloads") == ["Sheet.pdf"], "the PDF")
         assert not qml(s), qml(s)
 
 
@@ -216,7 +246,7 @@ def test_dark_pages():
     with Site() as site, Web() as s:
         s.browse(site.address + "/dark"); assert s.hit(site, "dark=") == "/hit?dark=true"; s.pump(1.5)
         assert min(pixel(s.shot(), 1000, 1400)) > 240, "it is dark by itself"
-        s.tap(986, 58); s.pump(0.8); s.shot("web-menu"); s.tap(682, 372); s.pump(0.5); s.tap(100, 700)
+        s.tap(986, 58); s.pump(0.8); s.shot("web-menu"); s.tap(682, 407); s.pump(0.5); s.tap(100, 700)
         s.wait(lambda: max(pixel(s.shot("web-darkened"), 1000, 1400)) < 60, "a dark page")
         assert not qml(s), qml(s)
 

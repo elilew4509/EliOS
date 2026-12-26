@@ -62,7 +62,7 @@ executable('elios-video', 'video/main.cpp', 'video/film.cpp', 'web/awake.cpp', i
 # learn that there are fingers and no mouse (2 is coarse, 1 is none), or they make things small and hide them until something hovers.
 if get_option('web')
   web_engine = dependency('qt6', modules: ['Core', 'Gui', 'Qml', 'Quick', 'WebEngineQuick'])
-  executable('elios-web', 'web/main.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp', qt.compile_moc(headers: files('src/config.h', 'web/awake.h', 'web/doorbell.h'), dependencies: qt_deps), ui_module,
+  executable('elios-web', 'web/main.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp', qt.compile_moc(headers: files('src/config.h', 'web/awake.h', 'web/doorbell.h', 'web/shelf.h'), dependencies: qt_deps), ui_module,
     qt.qml_module('EliOS.Web', version: '1.0', qml_sources: files('web/Page.qml', 'web/Picker.qml', 'web/Web.qml'), dependencies: qt_deps),
     resources, qt.compile_resources(name: 'web', sources: 'web/web.qrc'),
     dependencies: [qt_deps, web_engine, wayland_client], cpp_args: ['-DELIOS_WEB_FLAGS="--enable-low-end-device-mode --blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"'], install: true)

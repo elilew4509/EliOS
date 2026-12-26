@@ -22,7 +22,7 @@ Window {
     visible: true; width: 1024; height: 740; color: Theme.background
     visibility: filled ? Window.FullScreen : Window.AutomaticVisibility
 
-    Settings { id: store; property string school; property string marks: "[]"; property bool dark: false }
+    Settings { id: store; property string school; property string marks: "[]"; property bool dark: false; property bool told: false }
     readonly property var marks: JSON.parse(store.marks || "[]")
     function mark(address, title) {
         const rest = marks.filter(m => m.address !== address);
@@ -84,13 +84,25 @@ Window {
         made.asksFile.connect(r => picker.ask(r));
         made.asks.connect(r => question.ask(r));
         made.logsIn.connect(r => login.ask(r));
-        made.holds.connect(r => { if (r.linkUrl.toString() || r.mediaUrl.toString() && r.mediaType === ContextMenuRequest.MediaTypeImage || r.selectedText || r.isContentEditable) held.ask(r); });
+        made.prints.connect(() => { if (root.page === made) printing.open(); }); // "Print" on a page
+        made.saved.connect((path, well) => { if (well) notice.visible = false; else notice.show(qsTr("The page could not be saved"), 8000); }); // the shell says it, as with a download
+        made.holds.connect(r => { if (r.linkUrl.toString() || r.mediaUrl.toString() && r.mediaType === ContextMenuRequest.MediaTypeImage || r.selectedText || r.isContentEditable) held.ask(r); else more.open(); });
         made.windowCloseRequested.connect(() => root.close1(made));
         pages = pages.concat([made]);
         current = pages.length - 1;
         if (request) request.openIn(made);
         else if (address) made.url = address;
     }
+    function keepPage() {
+        notice.show(qsTr("Saving..."), 0);
+        const from = page, size = Shelf.letter ? WebEngineView.Letter : WebEngineView.A4;
+        // The engine leaves no margin, unless the page asks for one. In a sheet of its own this passes a site's rules for styles.
+        from.runJavaScript("{ const s = new CSSStyleSheet; s.insertRule('@page { margin: 14mm }'); document.adoptedStyleSheets = [s, ...document.adoptedStyleSheets]; }",
+            () => from.printToPdf(Shelf.place(from.title || Sites.hostOf(from.address)), size));
+    }
+    // Without the bar there is no button for this menu; so it is said once.
+    readonly property bool quiet: site !== null && !bar && !filled && page !== null && !page.loading && !page.failed && !store.told
+    onQuietChanged: if (quiet) { store.told = true; notice.show(qsTr("Hold a finger on an empty place for more: find, save as PDF, size"), 9000); }
     function close1(which) {
         const at = pages.indexOf(which);
         if (at < 0) return;
@@ -102,7 +114,8 @@ Window {
     }
     function back() {
         if (overview.visible) { overview.visible = false; return; }
-        for (const d of [picker, question, login, held, more]) if (d.visible) { d.close(); d.dismissed(); return; }
+        if (seek.visible) { seek.end(); return; }
+        for (const d of [picker, question, login, held, more, printing]) if (d.visible) { d.close(); d.dismissed(); return; }
         if (filled) { page.fullScreenCancelled(); filled = false; return; }
         if (!page) return;
         page.failed = "";
@@ -112,6 +125,7 @@ Window {
     }
     Shortcut { sequences: ["Back", "Alt+Left"]; onActivated: root.back() }
     Shortcut { sequences: ["Ctrl+R", "F5"]; onActivated: if (root.page) root.page.reload() }
+    Shortcut { sequence: "Ctrl+F"; enabled: root.page !== null; onActivated: seek.begin() }
     Shortcut { sequence: "Ctrl+L"; enabled: !root.site; onActivated: { where.input.forceActiveFocus(); where.input.selectAll(); } }
     Shortcut { sequence: "Ctrl+T"; enabled: !root.site; onActivated: root.current = -1 }
     Shortcut { sequence: "Ctrl+W"; onActivated: if (root.page) root.close1(root.page) }
@@ -157,7 +171,29 @@ Window {
         if (!address) return;
         if (page) { page.url = address; page.forceActiveFocus(); } else add(address);
     }
-    Item { id: sheet; anchors { top: top1.bottom; left: parent.left; right: parent.right; bottom: parent.bottom } }
+    // ---- what is looked for in the page
+    Item {
+        id: seek
+        property Page sought: null
+        function begin() { overview.visible = false; visible = true; sought = root.page; sought.runJavaScript("getSelection()?.empty()"); needle.input.forceActiveFocus(); needle.input.selectAll(); if (needle.text) look(false); }
+        function end() { visible = false; if (sought) { sought.findText(""); sought.matches = sought.match = 0; } sought = null; }
+        function look(back) { if (sought) { if (back) sought.findText(needle.text, WebEngineView.FindBackward); else sought.findText(needle.text); } }
+        visible: false; anchors.top: top1.bottom; width: parent.width; height: visible ? 60 : 0
+        Connections { target: root; function onPageChanged() { if (seek.visible) seek.end(); } function onFilledChanged() { if (seek.visible) seek.end(); } }
+        Field { id: needle; anchors { left: parent.left; leftMargin: 10; right: found.left; rightMargin: 8; verticalCenter: parent.verticalCenter } placeholder: qsTr("Find in this page"); onTextChanged: if (seek.visible) calm.restart(); onAccepted: if (calm.running) calm.fresh(); else seek.look(false) }
+        // Not with every letter: the engine would go on from where the last one was found. Nor from where a finger was last (begin).
+        Timer { id: calm; interval: 350; onTriggered: fresh(); function fresh() { stop(); if (seek.sought) { seek.sought.findText(""); seek.look(false); } } }
+        Row {
+            id: found
+            anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } spacing: 6
+            Label { height: Theme.touch; color: Theme.muted; text: !needle.text || !seek.sought ? "" : seek.sought.matches ? seek.sought.match + " / " + seek.sought.matches : qsTr("None") }
+            PushButton { glyph: "back"; enabled: seek.sought !== null && seek.sought.matches > 0; onClicked: seek.look(true); Accessible.name: qsTr("The one before") }
+            PushButton { glyph: "chevron-right"; enabled: seek.sought !== null && seek.sought.matches > 0; onClicked: seek.look(false); Accessible.name: qsTr("The next one") }
+            PushButton { glyph: "close"; onClicked: seek.end() }
+        }
+        Rectangle { y: 59; width: parent.width; height: 1; color: Theme.line }
+    }
+    Item { id: sheet; anchors { top: seek.bottom; left: parent.left; right: parent.right; bottom: parent.bottom } }
 
     // ---- the browser's own first page
     Flickable {
@@ -236,6 +272,12 @@ Window {
         readonly property bool known: root.page !== null && root.marks.some(m => m.address === root.page.url.toString())
         PushButton { visible: !root.site; width: parent.width; text: more.known ? qsTr("Don't keep this page") : qsTr("Keep this page"); onClicked: { root.mark(root.page.url.toString(), root.page.title); more.close(); } }
         Row {
+            width: parent.width; spacing: 8
+            PushButton { width: (parent.width - 8) / 2; glyph: "search"; text: qsTr("Find in it"); onClicked: { more.close(); seek.begin(); } }
+            PushButton { width: (parent.width - 8) / 2; glyph: "book"; text: qsTr("Save as PDF"); onClicked: { more.close(); root.keepPage(); } }
+        }
+        PushButton { visible: !root.bar; width: parent.width; glyph: "repeat"; text: qsTr("Load it again"); onClicked: { more.close(); root.page.reload(); } }
+        Row {
             spacing: 8
             Label { height: Theme.touch; text: root.page ? qsTr("Size %1%").arg(Math.round(root.page.zoomFactor * 100)) : ""; width: 120 }
             PushButton { text: "-"; onClicked: root.page.zoomFactor = Math.max(0.5, root.page.zoomFactor - 0.1) }
@@ -258,6 +300,7 @@ Window {
         Choice1 { visible: held.request !== null && /^https?:/.test(held.request.linkUrl); text: qsTr("Copy the address"); onClicked: { held.close(); root.page.triggerWebAction(WebEngineView.CopyLinkToClipboard); } }
         Choice1 { visible: held.request !== null && held.request.mediaType === ContextMenuRequest.MediaTypeImage; text: qsTr("Save the picture"); onClicked: { held.close(); root.page.triggerWebAction(WebEngineView.DownloadImageToDisk); } }
         Choice1 { visible: held.request !== null && held.request.selectedText !== ""; text: qsTr("Copy"); onClicked: { held.close(); root.page.triggerWebAction(WebEngineView.Copy); } }
+        Choice1 { visible: !root.bar; text: qsTr("More for this page"); onClicked: { held.close(); more.open(); } }
         Choice1 { visible: held.request !== null && held.request.isContentEditable; text: qsTr("Paste"); onClicked: { held.close(); root.page.triggerWebAction(WebEngineView.Paste); } }
     }
     Dialog { // alert, confirm, prompt, and "leave this page?"
@@ -284,6 +327,13 @@ Window {
         Field { id: user; width: parent.width; placeholder: qsTr("Name"); onAccepted: pass.input.forceActiveFocus() }
         Field { id: pass; width: parent.width; placeholder: qsTr("Password"); secret: true; onAccepted: login.done(true) }
         PushButton { text: qsTr("Log in"); primary: true; onClicked: login.done(true) }
+    }
+    Dialog {
+        id: printing
+        title: root.page ? Sites.hostOf(root.page.address) : ""
+        Label { width: parent.width; wrapMode: Text.Wrap; text: qsTr("This page wants to print. EliOS can save it as a PDF, in Downloads.") }
+        PushButton { width: parent.width; glyph: "book"; text: qsTr("Save as PDF"); primary: true; onClicked: { printing.close(); root.keepPage(); } }
+        PushButton { width: parent.width; text: qsTr("Cancel"); onClicked: printing.close() }
     }
     Picker { id: picker; anchors.fill: parent; z: 11 }
 

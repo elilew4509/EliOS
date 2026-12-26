@@ -23,7 +23,7 @@ any colour for the glow, a review of all of our code, fish on the lock screen, a
 appointments and alarms, updates over the cable that keep files and settings, storage management, and a page for
 developers with measurements and a report.
 Done on 2026-12-26: a browser, YouTube and Canvas, and any website as an app. Open: a login at Google and at a school, which needs somebody's account.
-Also: `tools/try` (EliOS in a window of the PC), and calendars that are followed by their address, such as Canvas's; and Videos, a player for films. Screenshots. Files copies, moves, packs and unpacks. Reader opens Word, PowerPoint and Excel files; Videos shows subtitles. Notes makes Word and PDF files. Reader writes on PDFs. Two apps beside each other. A tap opens a download. Pictures and songs are decoded in the sandbox.
+Also: `tools/try` (EliOS in a window of the PC), and calendars that are followed by their address, such as Canvas's; and Videos, a player for films. Screenshots. Files copies, moves, packs and unpacks. Reader opens Word, PowerPoint and Excel files; Videos shows subtitles. Notes makes Word and PDF files. Reader writes on PDFs. Two apps beside each other. Pages of the web are saved as PDFs. A tap opens a download. Pictures and songs are decoded in the sandbox.
 
 ## With the iPad
 

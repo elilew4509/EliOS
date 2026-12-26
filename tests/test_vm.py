@@ -341,15 +341,16 @@ def videos():
     seen = ssh(f"nsenter -t {pid} -m -n sh -c 'ls /sys/class/net 2>/dev/null; grep -c : /proc/net/dev; ls /home/tablet; touch /home/tablet/Downloads/x 2>&1'; grep -E 'CapEff|NoNewPrivs' /proc/{pid}/status", root=True)
     assert "wlan" not in seen and "Documents" not in seen and "Read-only" in seen and "NoNewPrivs:\t1" in seen, seen
     ticks = lambda: sum(map(int, ssh(f"cat /proc/{pid}/stat").rsplit(")", 1)[1].split()[11:13]))
-    before = ticks(); time.sleep(8); print(f"{(ticks() - before) / 8:.0f}% CPU", end="  ")
+    before = ticks(); time.sleep(8); used = (ticks() - before) / 8; print(f"{used:.0f}% CPU", end="  "); picture("video-later")
+    assert used > 5, "the film stands still"
     # Beside another app it goes on while that one is used.
     swipe(512, 766, 512, 300); tap(*icon(8)); opened("Notes")
     swipe(512, 766, 512, 450, hold=0.7); settled("the open apps"); picture("overview")
     tap(570, 172); settled("both"); picture("beside")
-    assert color(768, 398) == ["red"] or color(768, 398) == ["lime"], "no film beside the notes"
-    tap(768, 398, 0.8); tap(557, 730)  # its controls, and play
-    time.sleep(1); tap(250, 500)  # among the notes
-    wait(lambda: color(768, 398) == ["blue"], "the film to go on", 70); picture("beside-later")
+    assert color(250, 398) == ["lime"], "no film beside the notes"  # on the left, for Notes was in front
+    tap(38, 730)  # play
+    time.sleep(1); tap(768, 500)  # among the notes
+    wait(lambda: color(250, 398) == ["blue"], "the film to go on", 70); picture("beside-later")
     before = ticks(); time.sleep(8); print(f"beside another app {(ticks() - before) / 8:.0f}%", end="  ")
     ssh(f"kill {pid} {running('elios-notes').strip()}; rm Downloads/Colors.mp4")
 

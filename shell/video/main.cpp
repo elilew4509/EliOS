@@ -20,6 +20,7 @@ int main(int argc, char *argv[])
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
         qputenv("QT_QPA_PLATFORM", "wayland");
     qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
+    Shown::prepare();
     QGuiApplication app(argc, argv);
     app.setApplicationName("elios-video");
     app.setOrganizationName("elios");

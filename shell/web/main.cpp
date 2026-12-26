@@ -5,6 +5,7 @@
 //   elios-web [--app youtube|canvas|https://...] [--id DESKTOP-ID] [https://...]
 #include "awake.h"
 #include "doorbell.h"
+#include "shelf.h"
 #include "../src/config.h"
 #include "../src/images.h"
 #include <QCommandLineParser>
@@ -59,6 +60,8 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("StartApp", options.value("app"));
     engine.rootContext()->setContextProperty("StartAddress", address);
     engine.rootContext()->setContextProperty("Doorbell", &bell);
+    Shelf shelf;
+    engine.rootContext()->setContextProperty("Shelf", &shelf);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("EliOS.Web", "Web");
     return app.exec();

@@ -859,3 +859,16 @@ Section 6 of PROJECT.md asks for window management. So far one app had the whole
 **Not tested:** on the iPad. Two apps that draw at the same time, such as a video beside a page that is moved, share one processor.
 
 `test_reader` failed once in the full run after this ("no page after the crash"). It looked at a single pixel after the list had glided to a stop, and now and then that is a line of text or the gap between two pages: in 36 runs all pages were there, with one to three such places in each column of 45. It now looks at the whole column.
+
+### D98. The browser finds words and saves pages as PDFs; its menu is reachable in Canvas
+- **Find in a page** and **Save as PDF** (into Downloads, where a tap on the message opens it in Reader, to write on or to read without Wi-Fi). The paper is Letter or A4 by the time zone, as in Notes, with a margin of 14 mm unless the page has its own. A "Print" button of a page leads to the same, but only after a question: any site can call it, and would fill the storage.
+- The title of a page is not trusted as a file name: separators and control characters go, its length is limited, and nothing is overwritten.
+- **Found while doing it: Canvas and YouTube had no menu at all.** On their own pages these apps show no bar, and the button for size, dark pages and "Another school" is in the bar. Now a finger held on an empty place opens it, in the browser as well. A line says so once.
+- A second message in the corner took the place of the first, but not a time of its own: it was gone after what was left of the first one's 5 seconds. Fixed.
+- Downloads are reported when a browser is one of the two apps on the screen, not only when it has the keyboard.
+
+**A fault of D97, found by the virtual iPads on an overloaded PC:** films paused by themselves. `Shown` asks Qt whether a window is exposed, and Qt also says no when the compositor doesn't answer for a tenth of a second. On the iPad that would have been often. EliOS apps now switch this guess off (`QT_WAYLAND_FRAME_CALLBACK_TIMEOUT=-1`), since our compositor tells them when they are hidden.
+A test stops the compositor twice for 0.7 seconds; the film has to go on. It fails without the change.
+
+**Tested on the PC:** by touch, with pages from this machine; the hint with a real https page. A PDF of a page is read by our own helper.
+**Not tested:** Canvas after a login; how long a long page takes on the iPad.
