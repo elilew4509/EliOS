@@ -358,6 +358,7 @@ Window {
         PushButton { visible: StartApp === "canvas"; width: parent.width; text: qsTr("Another school"); onClicked: { more.close(); while (root.pages.length) { const p = root.pages[0]; root.pages = root.pages.slice(1); p.destroy(); } root.current = -1; store.school = ""; } }
         PushButton { width: parent.width; text: qsTr("Close this page"); onClicked: { more.close(); root.close1(root.page); } }
     }
+    LookUp { id: meaning; cards: false } // the sandbox has no notes
     Dialog {
         id: held
         property var request: null
@@ -366,6 +367,10 @@ Window {
         Choice1 { visible: held.request !== null && /^https?:/.test(held.request.linkUrl); text: qsTr("Open as a new page"); onClicked: { held.close(); if (root.pages.length < 8) root.add(held.request.linkUrl.toString()); } }
         Choice1 { visible: held.request !== null && /^https?:/.test(held.request.linkUrl); text: qsTr("Copy the address"); onClicked: { held.close(); root.page.triggerWebAction(WebEngineView.CopyLinkToClipboard); } }
         Choice1 { visible: held.request !== null && held.request.mediaType === ContextMenuRequest.MediaTypeImage; text: qsTr("Save the picture"); onClicked: { held.close(); root.page.triggerWebAction(WebEngineView.DownloadImageToDisk); } }
+        Choice1 {
+            readonly property string word: { const w = held.request ? held.request.selectedText.trim() : ""; return w.length < 60 && !/[\n\d]/.test(w) && Meanings.look(w).word !== undefined ? w : ""; }
+            visible: word !== ""; text: qsTr("Look up"); onClicked: { const w = word; held.close(); meaning.ask([w]); }
+        }
         Choice1 { visible: held.request !== null && held.request.selectedText !== ""; text: qsTr("Copy"); onClicked: { held.close(); root.page.triggerWebAction(WebEngineView.Copy); } }
         Choice1 { visible: !root.bar; text: qsTr("More for this page"); onClicked: { held.close(); more.open(); } }
         Choice1 { visible: held.request !== null && held.request.isContentEditable; text: qsTr("Paste"); onClicked: { held.close(); root.page.triggerWebAction(WebEngineView.Paste); } }

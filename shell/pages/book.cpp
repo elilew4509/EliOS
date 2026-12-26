@@ -502,6 +502,48 @@ QJsonArray Book::links(int page)
     return out;
 }
 
+QStringList Book::terms(const QString &word, const QString &next)
+{
+    const auto bare = [](QString w) {
+        w.remove(QChar::SoftHyphen);
+        while (!w.isEmpty() && !w.back().isLetterOrNumber()) w.chop(1);
+        while (!w.isEmpty() && !w.front().isLetterOrNumber()) w.remove(0, 1);
+        return w.left(100);
+    };
+    const QString a = bare(word), b = bare(next), end = word.trimmed().right(1);
+    QStringList out;
+    if (a.isEmpty())
+        return out;
+    if (!b.isEmpty() && (end == "-" || end == u"‐" || end == QChar::SoftHyphen))
+        out << a + b << a + '-' + b;
+    else if (!b.isEmpty() && a.back() == end && next.trimmed().front() == b.front()) // nothing between them, such as a comma
+        out << a + ' ' + b;
+    return out << a;
+}
+
+QStringList Book::word(int page, QPointF at)
+{
+    if (page < 0 || page >= m_pages)
+        return {};
+    const int chapter = chapterOf(page);
+    const auto t = lay(chapter);
+    const int hit = t->documentLayout()->hitTest({at.x() * WIDTH, (page - m_chapters[chapter].first + at.y()) * HEIGHT}, Qt::ExactHit);
+    if (hit < 0)
+        return {};
+    const QTextBlock b = t->findBlock(hit);
+    const QString text = b.text();
+    const auto part = [&](qsizetype from, qsizetype *end) { // up to the next space
+        while (*end < text.size() && !text[*end].isSpace()) ++*end;
+        return text.sliced(from, *end - from);
+    };
+    qsizetype from = std::min<qsizetype>(hit - b.position(), text.size()), end = from;
+    while (from > 0 && !text[from - 1].isSpace()) from--;
+    const QString word = part(from, &end);
+    while (end < text.size() && text[end].isSpace()) end++;
+    const qsizetype second = end;
+    return terms(word, part(second, &end));
+}
+
 std::pair<int, int> Book::placeOf(int page)
 {
     page = std::clamp(page, 0, std::max(0, m_pages - 1));

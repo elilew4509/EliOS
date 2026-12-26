@@ -1013,3 +1013,13 @@ An app, Dictionary, and a row in the search: a single word that is known, or "de
 - "mice" finds "mouse" through WordNet's list of exceptions, "worries" finds "worry" by its rules. "studied" is a word of its own there and shows only that.
 - In the search the meaning stands after apps, settings, appointments, notes and files. Return waits for the disk before it opens the dictionary, or a note that comes later would lose to it.
 - Tested on the PC: every line of the file is in order and has the right key; every 97th is found by its key; the app by touch and keys. Not on the iPad: how long the first look takes from its flash.
+
+### D116. Look up a word where it is read
+Reader: hold a word on a PDF, a book, or a Word or PowerPoint file. Notes, Text and every field: "Look up" in the menu of a selection. Browser (so Canvas, too): hold a word, "...", Look up. The meaning lies on top of the app; "Done", Back or Esc closes it. It can be kept as a study card, except in the Browser, whose sandbox has no notes.
+
+- The helper in Reader's sandbox answers with up to three things to look up, best first: the word with the next one ("carbon dioxide"), or joined over a hyphen at the end of a line, and the word alone. Punctuation between two words parts them.
+- "Look up" is only offered for what the dictionary has. In Reader the finger can't know before, so there an unknown word gets an answer that says so.
+- In the Browser the engine's own small menu comes first, and "..." leads to ours. Replacing it would save one tap, but its handles belong to it.
+- **Fault found and fixed (Notes):** a note that lay open in Notes was not read again when another app had written into it, so the next letter typed there would have undone that. A card from Dictionary would have been lost. Now it is read again when Notes comes to the front, and the cursor stays.
+- **Fault found and fixed (D113):** "Make a PDF" was offered for every file whose type begins with "image/", such as DjVu. Now only for those that Pictures opens.
+- Tested on the PC: `test_look_up_a_word`, `test_dictionary`, `test_looking_up_a_word_of_a_page`.

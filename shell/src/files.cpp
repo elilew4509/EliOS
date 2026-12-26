@@ -28,11 +28,13 @@ QVariantMap Files::list(const QString &path, bool hidden) const
         filters |= QDir::Hidden;
     QVariantList out;
     const QMimeDatabase mime;
+    // Those that Pictures opens (elios-viewer.desktop). "image/" is also what DjVu and Photoshop files are called.
+    static const QStringList pictures{"image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp", "image/svg+xml", "image/x-portable-pixmap"};
     for (const QFileInfo &i : d.entryInfoList(filters, QDir::Name | QDir::DirsFirst | QDir::IgnoreCase | QDir::LocaleAware)) {
         const QString type = i.isDir() ? "folder" : mime.mimeTypeForFile(i, QMimeDatabase::MatchExtension).name();
         out << QVariantMap{{"name", i.fileName()}, {"path", i.absoluteFilePath()}, {"folder", i.isDir()},
             {"size", i.isDir() ? -1 : i.size()}, {"modified", i.lastModified()},
-            {"kind", i.isDir() ? "folder" : type.startsWith("image/") ? "image" : type.startsWith("text/") ? "text" : type.startsWith("audio/") ? "music" : FileWork::isArchive(i.fileName()) ? "archive" : "file"}};
+            {"kind", i.isDir() ? "folder" : pictures.contains(type) ? "image" : type.startsWith("text/") ? "text" : type.startsWith("audio/") ? "music" : FileWork::isArchive(i.fileName()) ? "archive" : "file"}};
     }
     return {{"error", ""}, {"entries", out}};
 }

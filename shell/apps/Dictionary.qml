@@ -8,7 +8,7 @@ AppWindow {
     property var entry: ({})  // what is shown (Meanings.look)
     property var past: []     // the words before it
     property string told: ""
-    property int kept: -1     // the meaning that was just made a card
+    property bool good: false // what is told
     readonly property bool open: entry.word !== undefined
     readonly property var words: field.text.trim() ? Meanings.begin(field.text) : []
     title: qsTr("Dictionary")
@@ -19,11 +19,11 @@ AppWindow {
         entry = {}; return true;
     }
     scrolls: open ? page : list
-    function put(found) { entry = found; told = ""; kept = -1; page.contentY = 0; }
+    function put(found) { entry = found; told = ""; page.contentY = 0; }
     // From a word in the text one can go back; from one that was typed, too.
     function show(word) {
         const found = Meanings.look(word);
-        if (found.word === undefined) { told = qsTr("\"%1\" isn't in this dictionary.").arg(word); return; }
+        if (found.word === undefined) { told = qsTr("\"%1\" isn't in this dictionary.").arg(word); good = false; return; }
         if (open && entry.word !== found.word) past = past.concat([entry.word]).slice(-50);
         put(found);
     }
@@ -60,50 +60,11 @@ AppWindow {
             visible: root.open
             anchors { fill: parent; leftMargin: 28; rightMargin: 28 }
             contentHeight: texts.height + 40; clip: true; boundsBehavior: Flickable.StopAtBounds
-            Column {
+            WordMeanings {
                 id: texts
-                y: 18; width: parent.width; spacing: 14
-                Label { width: parent.width; wrapMode: Text.Wrap; size: 28; font.weight: Font.Bold; text: root.entry.word || "" }
-                Repeater {
-                    model: root.entry.meanings || []
-                    Column {
-                        id: one
-                        required property var modelData
-                        required property int index
-                        readonly property bool begins: index === 0 || root.entry.meanings[index - 1].kind !== modelData.kind
-                        width: texts.width; spacing: 6
-                        Label { visible: one.begins; topPadding: one.index ? 8 : 0; text: one.modelData.kind; color: Theme.accent; font.weight: Font.Bold }
-                        Item {
-                            width: parent.width; height: Math.max(what.height, card.height)
-                            Column {
-                                id: what
-                                width: parent.width - card.width - 14; spacing: 4
-                                Label { width: parent.width; wrapMode: Text.Wrap; text: one.modelData.text }
-                                Label { visible: one.modelData.example; width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; text: "\"" + one.modelData.example + "\"" }
-                                Flow {
-                                    visible: one.modelData.same.length > 0; width: parent.width; spacing: 14
-                                    Repeater {
-                                        model: one.modelData.same
-                                        Label {
-                                            required property string modelData
-                                            text: modelData; color: link.pressed ? Theme.text : Theme.accent; font.underline: true; height: 34
-                                            TapHandler { id: link; margin: 6; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.show(parent.modelData) }
-                                            Accessible.role: Accessible.Link
-                                            Accessible.name: modelData
-                                        }
-                                    }
-                                }
-                            }
-                            PushButton {
-                                id: card
-                                anchors.right: parent.right; glyph: root.kept === one.index ? "check-list" : "cards"
-                                onClicked: { const error = Meanings.keep(root.entry.word, one.modelData.text); root.kept = error ? -1 : one.index; root.told = error || qsTr("In the note Words, as a study card."); }
-                                Accessible.name: qsTr("Keep as a study card")
-                            }
-                        }
-                    }
-                }
-                Label { topPadding: 10; width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; size: Theme.small; text: "WordNet 3.1, © 2011 Princeton University" }
+                y: 18; width: parent.width; entry: root.entry
+                onWanted: word => root.show(word)
+                onTold: (text, good) => { root.told = text; root.good = good; }
             }
         }
         Empty { visible: !root.open; glyph: "book"; title: qsTr("What does it mean?"); detail: qsTr("150,000 English words, without the internet.") }
@@ -111,6 +72,6 @@ AppWindow {
     Rectangle {
         visible: root.told; anchors { bottom: parent.bottom; left: parent.left; right: parent.right } height: 44; color: Theme.background
         Rectangle { width: parent.width; height: 1; color: Theme.line }
-        Label { x: 22; width: parent.width - 44; height: parent.height; elide: Text.ElideRight; text: root.told; color: root.kept < 0 ? Theme.danger : Theme.accent }
+        Label { x: 22; width: parent.width - 44; height: parent.height; elide: Text.ElideRight; text: root.told; color: root.good ? Theme.accent : Theme.danger }
     }
 }

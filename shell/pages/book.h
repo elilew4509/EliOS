@@ -27,6 +27,9 @@ public:
     // Returns the page to go on from, or -1.
     int find(int page, const QString &text, QList<std::pair<int, QJsonArray>> *found);
     QJsonArray links(int page);
+    QStringList word(int page, QPointF at); // see terms(); the place in fractions of the page
+    // What to look up for a word and the one after it, best first. "photo-", "synthesis" may be one word.
+    static QStringList terms(const QString &word, const QString &next);
     // Where a page's text is, whatever the size: chapter and character.
     std::pair<int, int> placeOf(int page);
     int pageOf(std::pair<int, int> place);

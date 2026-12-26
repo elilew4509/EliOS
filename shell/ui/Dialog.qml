@@ -39,6 +39,7 @@ Rectangle {
             anchors.fill: parent
             onActiveFocusChanged: if (!activeFocus && root.visible) Qt.callLater(() => { if (root.visible && !activeFocus && Window.active) forceActiveFocus(); })
             Keys.onEscapePressed: { root.close(); root.dismissed(); }
+            Keys.onBackPressed: { root.close(); root.dismissed(); }
         Column {
             id: column
             x: 22; y: 22; width: parent.width - 44

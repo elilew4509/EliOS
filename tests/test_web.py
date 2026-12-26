@@ -20,6 +20,7 @@ PAGES = {
 }
 
 
+PAGES["/word"] = LARGE + "<title>Word</title><p style='font-size:60px;margin:60px 20px'>osmosis</p>"
 PAGES["/print"] = LARGE + "<title>Sheet</title><button onclick='print()'>print</button>"
 PAGES["/long"] = LARGE + "<title>Week 3: beans / peas?</title><p>A bean.</p><div style='height:3000px'></div><p style='color:#fff;background:#00f;margin:0;height:300px'>The last bean</p>"
 
@@ -136,6 +137,14 @@ def test_finding_and_keeping_a_page():
         assert saved() == ["Week 3 beans peas (2).pdf", "Week 3 beans peas.pdf"], saved()
         s.shot("web-saved"); s.tap(512, 70); s.wait(lambda: active(s) == "elios-reader", "a tap on the message to open it"); s.pump(2); s.shot("web-saved-opened")
         pdf = office.Helper(f"{s.home}/Downloads/{saved()[1]}"); assert 0 in pdf.find("A bean") and max(pdf.find("The last bean")) >= 2, pdf.first
+        assert not qml(s), qml(s)
+
+
+def test_looking_up_a_word_of_a_page():
+    with Site() as site, Web() as s:
+        s.browse(site.address + "/word"); s.hit(site, "/word"); s.pump(1.5); s.shot("web-word")
+        s.send("touch down 1 120 200"); s.pump(1.2); s.send("touch up 1"); s.pump(0.8); s.shot("web-word-held")
+        s.tap(174, 126); s.pump(0.8); s.shot("web-word-menu"); s.tap(512, 283); s.pump(1.0); assert pixel(s.shot("web-word-meaning"), 1024, 864) == ACCENT, "its button, Done"  # the engine's own menu, then ours
         assert not qml(s), qml(s)
 
 

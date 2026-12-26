@@ -123,6 +123,7 @@ void Document::close()
     m_wrong = m_busy = m_book = m_sized = false;
     m_size = 0;
     m_next = m_links = m_asked = m_have = -1;
+    m_word.clear();
     m_crashes = 0;
     emit changed();
     emit searched();
@@ -150,6 +151,12 @@ void Document::search(const QString &text)
 void Document::askLinks(int page)
 {
     m_links = page;
+    next();
+}
+
+void Document::askWord(int page, double x, double y)
+{
+    m_word = "word " + QByteArray::number(page) + ' ' + QByteArray::number(x) + ' ' + QByteArray::number(y) + '\n';
     next();
 }
 
@@ -200,7 +207,9 @@ void Document::next()
         m_patience.start();
         return;
     }
-    if (m_links >= 0) {
+    if (!m_word.isEmpty()) {
+        m_process.write(std::exchange(m_word, {}));
+    } else if (m_links >= 0) {
         m_asked = std::exchange(m_links, -1);
         m_process.write("links " + QByteArray::number(m_asked) + '\n');
     } else if (m_next >= 0) {
@@ -312,6 +321,15 @@ void Document::answer(const QByteArray &line)
         if (m_next >= 0 && m_sent == m_text && m_from == m_next)
             m_next = to > m_next ? to : -1;
         emit searched();
+        done({});
+    } else if (kind == "word") {
+        QStringList out;
+        for (const QJsonValue &v : QJsonDocument::fromJson(rest).array())
+            if (out.size() < 3)
+                out << v.toString().simplified().left(200);
+        out.removeAll(QString());
+        if (!out.isEmpty())
+            emit word(out);
         done({});
     } else if (kind == "links") {
         QVariantList out = list(rest, -1);

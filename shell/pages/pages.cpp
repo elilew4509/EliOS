@@ -7,6 +7,7 @@
 //   find FROM TEXT                    a few pages: found PAGE [[x,y,w,h],...] for each, then next PAGE or end
 //   size PERCENT PAGE                 of a book's text: info, with where that page's text is now
 //   links PAGE                        links [[x,y,w,h,page],...]
+//   word PAGE X Y                     word [...]: what stands there, for a dictionary: with the next word, joined over the end of a line, alone
 // Places on a page are fractions of its size. "pages --cover WIDTH" writes the first page and ends;
 // "pages --size PERCENT" starts with that size.
 #include "book.h"
@@ -138,6 +139,8 @@ static int readBook(QFile *file, const QByteArray &option, int number)
             say(next >= 0 ? "next " + QByteArray::number(next) : QByteArray("end"));
         } else if (command == "links") {
             say("links " + QJsonDocument(b.links(rest.toInt())).toJson(QJsonDocument::Compact));
+        } else if (command == "word" && n.size() == 3) {
+            say("word " + QJsonDocument(QJsonArray::fromStringList(b.word(n[0].toInt(), {n[1].toDouble(), n[2].toDouble()}))).toJson(QJsonDocument::Compact));
         } else if (command == "size" && n.size() == 2) {
             const auto place = b.placeOf(n[1].toInt());
             b.arrange(n[0].toInt());
@@ -206,6 +209,20 @@ int main(int argc, char *argv[])
                     say("found " + QByteArray::number(at) + ' ' + QJsonDocument(places).toJson(QJsonDocument::Compact));
             }
             say(at < d->numPages() ? "next " + QByteArray::number(at) : QByteArray("end"));
+        } else if (command == "word") {
+            const QList<QByteArray> n = rest.split(' ');
+            QStringList out;
+            if (const auto page = n.size() == 3 ? d->page(n[0].toInt()) : nullptr) {
+                const QSizeF size = page->pageSizeF();
+                const QPointF at(n[1].toDouble() * size.width(), n[2].toDouble() * size.height());
+                const auto all = page->textList();
+                for (size_t i = 0; i < all.size(); i++)
+                    if (all[i]->boundingBox().adjusted(-1, -1, 1, 1).contains(at)) {
+                        out = Book::terms(all[i]->text(), i + 1 < all.size() ? all[i + 1]->text() : QString());
+                        break;
+                    }
+            }
+            say("word " + QJsonDocument(QJsonArray::fromStringList(out)).toJson(QJsonDocument::Compact));
         } else if (command == "links") {
             QJsonArray out;
             if (const auto page = d->page(rest.toInt()))

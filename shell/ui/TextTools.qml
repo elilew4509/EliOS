@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
 import QtQuick.Window
+import EliOS.System
 // Selecting by touch, for a TextEdit or TextInput: put it inside. Hold or tap twice for a word, then drag its ends.
 Item {
     id: root
@@ -12,6 +13,11 @@ Item {
     property bool byTouch: false     // this selection was: only then it has handles
     property bool dragging: false
     readonly property Item over: Window.contentItem
+    readonly property string known: { // the selection, if the dictionary has it
+        const w = open && some && !secret && edit.selectionEnd - edit.selectionStart < 60 ? edit.selectedText.trim() : "";
+        return w && !/[\n\d]/.test(w) && Meanings.look(w).word !== undefined ? w : "";
+    }
+    Loader { id: meaning; active: false; parent: root.over; anchors.fill: parent; z: 22; sourceComponent: LookUp { cards: Meanings.notes } }
     anchors.fill: parent
 
     function show(x, y) {
@@ -120,6 +126,7 @@ Item {
             PushButton { visible: root.some && !root.secret; text: qsTr("Copy"); activeFocusOnTab: false; onClicked: { root.edit.copy(); root.edit.deselect(); root.close(); } }
             PushButton { visible: root.edit.canPaste && !root.edit.readOnly; text: qsTr("Paste"); activeFocusOnTab: false; onClicked: { root.edit.paste(); root.close(); } }
             PushButton { visible: root.edit.length > 0 && !root.secret && root.edit.selectionEnd - root.edit.selectionStart < root.edit.length; text: qsTr("Select all"); activeFocusOnTab: false; onClicked: { root.edit.selectAll(); root.byTouch = true; } }
+            PushButton { visible: root.known !== ""; text: qsTr("Look up"); activeFocusOnTab: false; onClicked: { const w = root.known; root.close(); meaning.active = true; meaning.item.ask([w]); } }
         }
     }
 }

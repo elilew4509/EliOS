@@ -322,6 +322,39 @@ def test_dictionary():
         s.send("home"); s.pump(0.8); s.events.clear(); s.tap(860, 180); s.wait(lambda: ("typing", "on") in s.events, "search field"); s.pump(0.3)
         type_text(s, "define mice"); s.pump(0.9); s.shot("test-dictionary-search"); type_text(s, "-k Return")
         s.wait(lambda: active_app(s) == "elios-dictionary", "the word"); s.pump(0.8); s.shot("test-dictionary-found")
+        # The note is open in Notes: a second card gets into it, and typing there loses neither.
+        s.start("elios-notes"); s.pump(1.2); s.start("elios-dictionary", "mouse"); s.pump(1.0); s.tap(986, 170); s.pump(0.5)
+        note = f"{s.home}/Documents/Notes/Words.txt"; two = open(note).read(); assert "\nmouse – any of numerous" in two, two
+        s.ok(f"show {next(a['id'] for a in s.apps if a['app_id'] == 'elios-notes')}"); s.wait(lambda: active_app(s) == "elios-notes", "Notes"); s.pump(0.6)
+        s.tap(700, 400); s.pump(0.4); type_text(s, "x"); s.pump(1.5); s.shot("test-dictionary-note")
+        after = open(note).read(); assert "osmosis – " in after and "mouse – any" in after and len(after) == len(two) + 1, after
+        assert not qml(s), qml(s)
+
+
+def test_look_up_a_word():
+    """Hold a word: in a PDF, in a book and in a text that can be changed."""
+    import office
+    with ShellSession() as s:
+        docs = f"{s.home}/Documents"; os.makedirs(docs, exist_ok=True)
+        make_pdf(f"{docs}/a.pdf", [("Osmosis", ["Osmosis moves water. Carbon dioxide, too."] * 14, BLUE)])
+        make_epub(f"{docs}/b.epub", "Garden", [("Soil", "<p>photosynthesis photosynthesis photosynthesis photosynthesis photosynthesis</p>" * 30)])
+        h = office.Helper(f"{docs}/a.pdf"); x, y, w, hh = h.find("Carbon dioxide")[0][0][:4]
+        h.ask(f"word 0 {x + w / 5} {y + hh / 2}"); assert h.line() == 'word ["Carbon dioxide","Carbon"]'
+        h.ask(f"word 0 {x + w * 0.9} {y + hh / 2}"); assert h.line() == 'word ["dioxide"]', "a comma parts words"
+        h.ask("word 0 0.99 0.99"); assert h.line() == "word []"; h.ask("word 7 0.5 0.5"); assert h.line() == "word []"; h.ask("word x"); assert h.line() == "word []"; h.end()
+        white = lambda shot, px, py: near(pixel(shot, 2 * px, 2 * py), (255, 255, 255))
+        ready(s); s.start("elios-reader", f"{docs}/a.pdf"); s.pump(1.5); assert white(s.shot("test-look-up-page"), 512, 700)
+        s.tap(62 + (x + w / 5) * 900, 88 + (y + hh / 2) * 900 * h.info["shapes"][0], 0.9); s.pump(0.8)
+        assert not white(s.shot("test-look-up-pdf"), 512, 700), "nothing came"
+        s.tap(686, 330); s.pump(0.5); assert "carbon dioxide – a heavy" in open(f"{docs}/Notes/Words.txt").read()
+        type_text(s, "-k Escape"); s.pump(0.5); assert white(s.shot("test-look-up-closed"), 512, 700), "back at the page"
+        s.ok(f"close {s.active}"); s.pump(0.8); 
+        h = office.Helper(f"{docs}/b.epub"); (page, places), = list(h.find("photosynthesis").items())[:1]; bx, by, bw, bh = places[1][:4]
+        h.ask(f"word {page} {bx + bw / 2} {by + bh / 2}"); assert h.line() == 'word ["photosynthesis photosynthesis","photosynthesis"]'
+        h.ask(f"word {page} 0.99 0.001"); assert h.line() == "word []"; h.end()
+        write(f"{s.home}/notes.txt", "osmosis\n"); s.start("elios-text", f"{s.home}/notes.txt"); s.pump(1.0)
+        s.tap(40, 116, 0.6); s.pump(0.5); s.shot("test-look-up-menu"); s.tap(320, 69); s.pump(0.7); s.shot("test-look-up-text")
+        s.tap(686, 310); s.pump(0.5); assert "osmosis – (biology" in open(f"{docs}/Notes/Words.txt").read()
         assert not qml(s), qml(s)
 
 
@@ -1439,12 +1472,12 @@ def test_an_opening_app_stays_lit():
     with ShellSession() as s:
         group = f"{s.root}/sys/fs/cgroup/elios/apps/org.test.Slow"
         write(f"{group}/cgroup.events", "populated 0\n")
-        write(f"{s.home}/share/applications/org.test.Slow.desktop", f"[Desktop Entry]\nType=Application\nName=Zslow\nExec=sh {s.home}/slow.sh\n"); write(f"{s.home}/slow.sh", "sleep 5\n")
+        write(f"{s.home}/share/applications/org.test.Slow.desktop", f"[Desktop Entry]\nType=Application\nName=Aslow\nExec=sh {s.home}/slow.sh\n"); write(f"{s.home}/slow.sh", "sleep 5\n")
         ready(s); s.pump(1.2); lit = lambda x, y: near(pixel(s.shot(), x * 2, y * 2), ACCENT)
-        slow = 904 - 40, 510  # the corners of their fields
+        slow = 118 - 40, 238  # the corners of their fields
         settings = 512 - 34, 702 - 34
         s.shot("test-opening-before"); assert not lit(*slow) and not lit(*settings)
-        s.tap(904, 545); s.pump(1.0); s.shot("test-opening"); assert lit(*slow) and not lit(*settings), "only the app that opens"
+        s.tap(118, 273); s.pump(1.0); s.shot("test-opening"); assert lit(*slow) and not lit(*settings), "only the app that opens"
         write(f"{group}/cgroup.events", "populated 1\n"); s.pump(0.3); assert lit(*slow)
         write(f"{group}/cgroup.events", "populated 0\n"); s.wait(lambda: not lit(*slow), "an end when the app ended", 3)
         s.tap(512, 702); s.wait(lambda: active_app(s) == "elios-settings", "settings"); s.pump(0.5)

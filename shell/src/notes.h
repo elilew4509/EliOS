@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include <QDir>
 #include <QObject>
 #include <QQuickTextDocument>
 #include <QSyntaxHighlighter>
@@ -12,7 +13,7 @@ public:
     using QObject::QObject;
     Q_INVOKABLE QVariantList list(const QString &search = {}) const; // latest first: path, title, preview, modified
     Q_INVOKABLE QString create() const; // a free name; the file comes with the first text
-    static QString folder();
+    static QString folder() { return QDir::homePath() + "/Documents/Notes"; }
 };
 
 // How a note looks while it is edited: a large first line, and ticked lines of a list in grey.

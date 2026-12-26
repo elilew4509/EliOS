@@ -5,8 +5,6 @@
 #include <QDir>
 #include <QTextDocument>
 
-QString Notes::folder() { return QDir::homePath() + "/Documents/Notes"; }
-
 QVariantList Notes::list(const QString &search) const
 {
     QVariantList out;

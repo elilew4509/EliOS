@@ -68,6 +68,7 @@ public:
     Q_INVOKABLE void unlock(const QString &password);
     Q_INVOKABLE void search(const QString &text); // "" ends it
     Q_INVOKABLE void askLinks(int page);
+    Q_INVOKABLE void askWord(int page, double x, double y); // what stands there: word() says it
     Q_INVOKABLE void resize(int percent, int page); // a book's text; resized() says where that page's text went
     // The PDFs and EPUBs in Documents and Downloads, last read or added first: path, name, page, pages.
     Q_INVOKABLE QVariantList library() const;
@@ -81,6 +82,7 @@ signals:
     void changed();
     void searched();
     void resized(int page);
+    void word(const QStringList &terms); // to look up, best first
     void links(int page, const QVariantList &links); // x, y, w, h, page
 
 private:
@@ -94,7 +96,7 @@ private:
     QProcess m_process;
     QTimer m_patience;
     QString m_file, m_state, m_title, m_text, m_sent;
-    QByteArray m_password, m_tried;
+    QByteArray m_password, m_tried, m_word;
     QVariantList m_shapes, m_outline, m_found;
     bool m_wrong = false, m_busy = false, m_book = false, m_sized = false;
     int m_size = 0, m_keep = 0; // asked for, 0 for nothing

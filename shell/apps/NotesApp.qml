@@ -9,6 +9,7 @@ AppWindow {
     property string file: ""        // of the open note
     property bool open: false
     property bool dirty: false
+    property string was: ""         // what the file holds, as far as we know
     property bool filling: false
     property string message: ""
     property var notes: Notes.list()
@@ -27,7 +28,7 @@ AppWindow {
         PushButton { visible: root.open && !root.practice; glyph: "trash"; onClicked: root.dirty || root.file ? removal.open() : root.leave() },
         PushButton { glyph: "plus"; primary: true; visible: !root.practice && (root.wide || !root.open); onClicked: root.begin() }
     ]
-    onActiveChanged: active ? refresh() : keep()
+    onActiveChanged: if (active) { again(); refresh(); } else keep()
     onClosing: event => { keep(); event.accepted = message === ""; message = ""; }
     Component.onCompleted: if (wide && notes.length) show(notes[0].path)
     Asked { onCame: what => { root.practice = null; search.text = ""; root.show(what); } } // from the search
@@ -42,7 +43,15 @@ AppWindow {
         const r = TextFile.load(path);
         message = r.error; edit.readOnly = r.error !== "";
         file = path; open = true;
-        fill(r.text);
+        fill(r.text); was = r.text;
+    }
+    // Another app may have written into the open note: Dictionary does. Without this the next letter would undo that.
+    function again() {
+        if (!file || dirty) return;
+        const r = TextFile.load(file), at = edit.cursorPosition, y = flick.contentY;
+        if (r.error || r.text === was) return;
+        fill(r.text); was = r.text;
+        edit.cursorPosition = Math.min(at, edit.length); flick.contentY = Math.min(y, Math.max(0, flick.contentHeight - flick.height));
     }
     function begin() { keep(); message = ""; file = ""; open = true; edit.readOnly = false; fill(""); edit.forceActiveFocus(); }
     function leave() { keep(); open = false; edit.focus = false; file = ""; fill(""); }
@@ -54,7 +63,7 @@ AppWindow {
         if (!file)
             file = Notes.create();
         message = TextFile.save(file, edit.text);
-        if (!message) { dirty = false; refresh(); }
+        if (!message) { dirty = false; was = edit.text; refresh(); }
     }
     function when(date) {
         const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), ago = Math.round((day(new Date()) - day(date)) / 86400000);

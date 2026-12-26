@@ -17,7 +17,7 @@ idle_inhibit = [
 ui_module = qt.qml_module('EliOS.Ui', version: '1.0',
   qml_singletons: files('ui/Theme.qml', 'ui/Art.qml'),
   qml_sources: files('ui/AppIcon.qml', 'ui/AppWindow.qml', 'ui/Bars.qml', 'ui/BigText.qml', 'ui/Dialog.qml', 'ui/Cover.qml', 'ui/DotRing.qml', 'ui/Empty.qml', 'ui/Field.qml', 'ui/Frame.qml', 'ui/Glyph.qml', 'ui/History.qml',
-    'ui/Label.qml', 'ui/LevelSlider.qml', 'ui/MeterLine.qml', 'ui/PinPad.qml', 'ui/PushButton.qml', 'ui/Row2.qml', 'ui/Searching.qml', 'ui/Segments.qml', 'ui/Shade.qml', 'ui/TextTools.qml', 'ui/Toggle.qml', 'ui/Wheel.qml'),
+    'ui/Label.qml', 'ui/LookUp.qml', 'ui/LevelSlider.qml', 'ui/MeterLine.qml', 'ui/PinPad.qml', 'ui/PushButton.qml', 'ui/Row2.qml', 'ui/Searching.qml', 'ui/Segments.qml', 'ui/Shade.qml', 'ui/TextTools.qml', 'ui/Toggle.qml', 'ui/Wheel.qml', 'ui/WordMeanings.qml'),
   dependencies: qt_deps)
 shell_module = qt.qml_module('EliOS.Shell', version: '1.0',
   qml_singletons: files('shell/Clock.qml'),
@@ -56,8 +56,8 @@ executable('sounds', 'media/sounds.cpp', 'media/aac.cpp', 'src/helper.cpp',
   dependencies: [dependency('qt6', modules: ['Core']), dependency('sndfile'), dependency('taglib'), dependency('faad2')], install: true, install_dir: 'libexec/elios')
 
 # Videos: a program of its own too, so that the decoders run in the sandbox. FFmpeg is there for the browser.
-executable('elios-video', 'video/main.cpp', 'video/film.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp',
-  qt.compile_moc(headers: files('src/config.h', 'src/shown.h', 'web/awake.h', 'video/film.h'), dependencies: qt_deps), ui_module,
+executable('elios-video', 'video/main.cpp', 'video/film.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp', 'src/meanings.cpp',
+  qt.compile_moc(headers: files('src/config.h', 'src/meanings.h', 'src/shown.h', 'web/awake.h', 'video/film.h'), dependencies: qt_deps), ui_module,
   qt.qml_module('EliOS.Video', version: '1.0', qml_sources: files('video/Videos.qml'), dependencies: qt_deps), resources,
   dependencies: [qt_deps, wayland_client, alsa, dependency('libavformat'), dependency('libavcodec'), dependency('libavutil'), dependency('libswscale'), dependency('libswresample')], link_args: nogpu_args, link_depends: nogpu, build_rpath: nogpu_build, install_rpath: nogpu_installed, install: true)
 
@@ -65,7 +65,7 @@ executable('elios-video', 'video/main.cpp', 'video/film.cpp', 'web/awake.cpp', i
 # learn that there are fingers and no mouse (2 is coarse, 1 is none), or they make things small and hide them until something hovers.
 if get_option('web')
   web_engine = dependency('qt6', modules: ['Core', 'Gui', 'Qml', 'Quick', 'WebEngineQuick'])
-  executable('elios-web', 'web/main.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp', qt.compile_moc(headers: files('src/config.h', 'src/shown.h', 'web/awake.h', 'web/doorbell.h', 'web/shelf.h'), dependencies: qt_deps), ui_module,
+  executable('elios-web', 'web/main.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp', 'src/meanings.cpp', qt.compile_moc(headers: files('src/config.h', 'src/meanings.h', 'src/shown.h', 'web/awake.h', 'web/doorbell.h', 'web/shelf.h'), dependencies: qt_deps), ui_module,
     qt.qml_module('EliOS.Web', version: '1.0', qml_sources: files('web/Page.qml', 'web/Picker.qml', 'web/Web.qml'), dependencies: qt_deps),
     resources, qt.compile_resources(name: 'web', sources: 'web/web.qrc'),
     dependencies: [qt_deps, web_engine, wayland_client], cpp_args: ['-DELIOS_WEB_FLAGS="--enable-low-end-device-mode --blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"'],

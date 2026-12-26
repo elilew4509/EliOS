@@ -88,7 +88,7 @@ styles are kept but tamed: no colours or sizes of its own, so that night mode an
 
 **Words.** The on-screen keyboard's suggestions come from word lists in `/usr/share/elios/words` (`shell/src/words.cpp`; mapped, not loaded).
 Words of the user's own are kept after the second use, in `~/.local/share/elios/words`, readable by the user alone; Settings can empty it.
-Beside them lies the dictionary, `en.meanings`, one sorted line a word (`tools/meanings` makes it from WordNet, `shell/src/meanings.cpp` finds in it; mapped as well).
+Beside them lies the dictionary, `en.meanings`, one sorted line a word (`tools/meanings` makes it from WordNet, `shell/src/meanings.cpp` finds in it; mapped as well). `LookUp.qml` shows a meaning on top of any app; Reader asks its page helper which word is under the finger (`word`).
 Nothing is suggested or learned in password fields, in the terminal, or in fields whose app asks for that.
 
 **The clipboard.** The compositor keeps the last copied text (`compositor/clipboard.c`), so it survives the app it came from.

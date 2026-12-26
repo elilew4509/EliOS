@@ -6,7 +6,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 
-Meanings::Meanings(QObject *parent) : QObject(parent), m_file(QStandardPaths::locate(QStandardPaths::GenericDataLocation, "elios/words/en.meanings"))
+Meanings::Meanings(QObject *parent, bool notes) : QObject(parent), m_notes(notes), m_file(QStandardPaths::locate(QStandardPaths::GenericDataLocation, "elios/words/en.meanings"))
 {
     if (m_file.open(QIODevice::ReadOnly))
         if (const uchar *p = m_file.map(0, m_file.size()))

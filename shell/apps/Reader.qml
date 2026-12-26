@@ -34,6 +34,7 @@ AppWindow {
         if (air.visible) { air.close(); return true; }
         if (letters.visible) { letters.close(); return true; }
         if (handed.visible) { handed.close(); return true; }
+        if (meaning.visible) { meaning.close(); return true; }
         if (looking) { stopLooking(); return true; }
         if (writing) { writing = false; return true; }
         if (!canGoBack) return false;
@@ -90,6 +91,7 @@ AppWindow {
                 if (at >= 0 || !Document.searching) root.go(Math.max(0, at));
             }
         }
+        function onWord(terms) { if (root.opened && !root.writing) meaning.ask(terms); }
         function onLinks(page, links) {
             const l = links.find(l => view.touched.x >= l.x - 0.01 && view.touched.x <= l.x + l.w + 0.01 && view.touched.y >= l.y - 0.005 && view.touched.y <= l.y + l.h + 0.005);
             if (l && page === view.touchedPage) view.show(l.page, 0);
@@ -254,12 +256,14 @@ AppWindow {
             }
         }
         TapHandler {
-            onSingleTapped: point => {
-                const x = point.position.x, y = point.position.y, p = view.at(y);
+            id: finger
+            function touch(x, y) { // where on which page
+                const p = view.at(y);
                 view.touchedPage = p;
                 view.touched = Qt.point((x - Math.max(0, (view.width - view.sheet) / 2)) / view.sheet, (y - view.topOf(p)) / ((view.tops[p + 1] - view.tops[p]) * view.sheet));
-                Document.askLinks(p);
             }
+            onSingleTapped: point => { touch(point.position.x, point.position.y); Document.askLinks(view.touchedPage); }
+            onLongPressed: if (view.count) { touch(finger.point.position.x, finger.point.position.y); Document.askWord(view.touchedPage, view.touched.x, view.touched.y); }
             onDoubleTapped: point => view.zoomTo(view.zoom > 1 ? 1 : 2, point.position.x - view.contentX, point.position.y - view.contentY)
         }
     }
@@ -311,6 +315,7 @@ AppWindow {
         PushButton { width: parent.width; primary: true; text: letters.old.text && !line.text ? qsTr("Remove") : qsTr("Done"); onClicked: letters.done() }
         PushButton { width: parent.width; text: qsTr("Cancel"); onClicked: letters.close() }
     }
+    LookUp { id: meaning }
     Dialog {
         id: handed
         property string path: ""
