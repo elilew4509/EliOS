@@ -922,7 +922,7 @@ Files came onto the iPad only through websites or the cable. Files has a button 
 - **Not tested:** a real phone, and Wi-Fi that keeps its devices apart, as many schools' networks do; there it can't work.
 
 ### D105. The browser remembers
-- **What was open comes back.** Memory is short, so a browser that isn't seen is the first to be ended (D27), and all of its pages were gone. Now it opens them again, and loads each only when it is looked at. Canvas and other sites as apps come back the same way when they were ended, and start at their beginning when they were closed.
+- **What was open comes back.** Memory is short, so a browser that isn't seen is the first to be ended, and all of its pages were gone. Now it opens them again, and loads each only when it is looked at. Canvas and other sites as apps come back the same way when they were ended, and start at their beginning when they were closed.
 - If one of the pages is the reason for the end, there is no third try: the browser counts until it has lived for 20 seconds.
 - **Visited pages**: the last 300, on the browser's first page and as suggestions under the address line, those kept first. "Forget them" clears the list. Nothing of it leaves the iPad: there are no suggestions from a search engine. Addresses longer than 300 characters are not listed, since those often carry a key. Apps such as Canvas list nothing.
 - What was typed into a page is lost with it, as before, and so is the place in it.
