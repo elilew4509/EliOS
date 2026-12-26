@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  * Layer-shell surfaces: the shell's home screen, bars and panels, and the on-screen keyboard. */
 #include "server.h"
+#include <time.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -90,6 +91,11 @@ static void on_commit(struct wl_listener *listener, void *data) {
 static void on_map(struct wl_listener *listener, void *data) {
 	struct layer *layer = wl_container_of(listener, layer, map);
 	(void)data;
+	if (!layer->server->started) {
+		struct timespec t;
+		clock_gettime(CLOCK_BOOTTIME, &t);
+		layer->server->started = t.tv_sec + t.tv_nsec / 1e9;
+	}
 	arrange(layer->server);
 	update_focus(layer->server);
 }

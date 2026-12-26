@@ -139,6 +139,22 @@ struct app *app_dialog(struct app *app) {
 
 static void set_visible(struct app *app, bool visible);
 
+/* An app answers each of these by painting its whole window, 12 MB, even if nothing in it is new. */
+static void tell_size(struct wlr_xdg_toplevel *top, int width, int height) {
+	if (top->scheduled.width != width || top->scheduled.height != height) {
+		wlr_xdg_toplevel_set_size(top, width, height);
+	}
+}
+
+static void tell_state(struct wlr_xdg_toplevel *top, bool activated, bool suspended) {
+	if (top->scheduled.activated != activated) {
+		wlr_xdg_toplevel_set_activated(top, activated);
+	}
+	if (top->scheduled.suspended != suspended) {
+		wlr_xdg_toplevel_set_suspended(top, suspended);
+	}
+}
+
 static struct app *app_root(struct app *app) {
 	while (app->toplevel->parent && app->toplevel->parent->base->data) {
 		struct wlr_scene_tree *tree = app->toplevel->parent->base->data;
@@ -321,7 +337,7 @@ void apps_locked(struct server *s) {
 	struct app *app;
 	wl_list_for_each(app, &s->apps, link) {
 		if (app->mapped && on_screen(app_root(app))) {
-			wlr_xdg_toplevel_set_suspended(app->toplevel, s->locked);
+			tell_state(app->toplevel, app->toplevel->scheduled.activated, s->locked);
 		}
 	}
 }
@@ -365,7 +381,7 @@ static void place(struct app *app) {
 		int w = g->width > box.width ? box.width : g->width;
 		int h = g->height > box.height ? box.height : g->height;
 		if (w != g->width || h != g->height) {
-			wlr_xdg_toplevel_set_size(top, w, h);
+			tell_size(top, w, h);
 		}
 		wlr_scene_node_set_position(&app->tree->node,
 			box.x + (box.width - w) / 2, box.y + (box.height - h) / 2);
@@ -375,7 +391,7 @@ static void place(struct app *app) {
 		box.x = box.y = 0;
 		wlr_output_effective_resolution(s->output, &box.width, &box.height);
 	}
-	wlr_xdg_toplevel_set_size(top, box.width, box.height);
+	tell_size(top, box.width, box.height);
 	wlr_scene_node_set_position(&app->tree->node, box.x, box.y);
 }
 
@@ -426,8 +442,7 @@ static void set_visible(struct app *app, bool visible) {
 	wl_list_for_each(other, &app->server->apps, link) {
 		if (other->mapped && app_root(other) == app) {
 			wlr_scene_node_set_enabled(&other->tree->node, visible);
-			wlr_xdg_toplevel_set_activated(other->toplevel, visible);
-			wlr_xdg_toplevel_set_suspended(other->toplevel, !visible || app->server->locked);
+			tell_state(other->toplevel, visible, !visible || app->server->locked);
 		}
 	}
 	set_oom_score(app, visible ? OOM_FOREGROUND : OOM_BACKGROUND);
@@ -509,6 +524,10 @@ static void on_commit(struct wl_listener *listener, void *data) {
 	(void)data;
 	if (top->base->initial_commit) {
 		wlr_xdg_toplevel_set_wm_capabilities(top, WLR_XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN);
+		/* All that it would learn when it appears anyway: with each of these, an app paints its whole window once more. */
+		wlr_fractional_scale_v1_notify_scale(top->base->surface, app->server->scale);
+		wlr_surface_set_preferred_buffer_scale(top->base->surface, (int)ceilf(app->server->scale));
+		wlr_xdg_toplevel_set_activated(top, true);
 		if (!top->parent) {
 			app->fullscreen = top->requested.fullscreen;
 			wlr_xdg_toplevel_set_maximized(top, true); /* no rounded corners or shadows */

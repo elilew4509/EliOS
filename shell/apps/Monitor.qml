@@ -59,6 +59,7 @@ AppWindow {
         }
     }
     ListView {
+        highlightFollowsCurrentItem: false
         anchors { top: meters.bottom; topMargin: 14; left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 16; rightMargin: 16 }
         clip: true; model: root.processes.length; reuseItems: true
         delegate: Row2 {

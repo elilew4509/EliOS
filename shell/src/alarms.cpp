@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "alarms.h"
 #include "config.h"
+#include <QSocketNotifier>
 #include <algorithm>
+#include <ctime>
+#include <sys/timerfd.h>
+#include <unistd.h>
 #include <utility>
 
 static constexpr int LATE = 300; // seconds after which an alarm is reported instead of rung
@@ -63,7 +67,40 @@ void Alarms::setWatching(bool on)
     m_calendar = on ? Calendar::shared() : nullptr;
     m_last = QDateTime::currentDateTime();
     schedule();
+    watchClock();
     emit changed();
+}
+
+static qint64 sinceStart()
+{
+    timespec real, start;
+    clock_gettime(CLOCK_REALTIME, &real);
+    clock_gettime(CLOCK_BOOTTIME, &start); // counts sleep, too
+    return (real.tv_sec - start.tv_sec) * 1000 + (real.tv_nsec - start.tv_nsec) / 1000000;
+}
+
+void Alarms::watchClock()
+{
+    if (!m_watching || m_clock >= 0 || (m_clock = timerfd_create(CLOCK_REALTIME, TFD_NONBLOCK | TFD_CLOEXEC)) < 0)
+        return;
+    connect(new QSocketNotifier(m_clock, QSocketNotifier::Read, this), &QSocketNotifier::activated, this, &Alarms::clockChanged);
+    clockChanged();
+}
+
+void Alarms::clockChanged()
+{
+    uint64_t times;
+    [[maybe_unused]] const ssize_t n = read(m_clock, &times, sizeof(times)); // ECANCELED, once for each change
+    const itimerspec never{{}, {4102444800, 0}}; // 2100
+    timerfd_settime(m_clock, TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET, &never, nullptr);
+    const qint64 offset = sinceStart(), by = offset - std::exchange(m_offset, offset);
+    if (by == offset || std::abs(by) < 1500) // the first time, or after a sleep
+        return;
+    // The timer goes by the time that passes, not by the clock.
+    if (const double end = Config::shared()->value("timerEnd").toDouble(); end > 0)
+        Config::shared()->set("timerEnd", end + double(by));
+    emit clockSet();
+    check(QDateTime::currentDateTime());
 }
 
 QVariantList Alarms::list() const

@@ -21,6 +21,7 @@ text_input_header = custom_target('text-input-header',
   output: 'text-input-unstable-v3-protocol.h',
   command: [scanner, 'server-header', '@INPUT@', '@OUTPUT@'])
 
+subdir('nogpu')
 subdir('compositor')
 subdir('helpers')
 if get_option('shell')

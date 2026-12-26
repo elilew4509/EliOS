@@ -149,6 +149,7 @@ Window {
 
     // Pages of apps, side by side.
     ListView {
+        highlightResizeDuration: 0
         id: pages
         visible: !root.searching
         anchors { top: header.bottom; topMargin: 28; left: parent.left; right: parent.right; bottom: dots.top }
@@ -223,6 +224,7 @@ Window {
     }
 
     ListView {
+        highlightResizeDuration: 0
         id: results
         visible: root.searching
         anchors { top: header.bottom; topMargin: 8; left: header.left; right: header.right; bottom: parent.bottom }

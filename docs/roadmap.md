@@ -9,7 +9,7 @@ State on 2026-12-26. "Done" means tested on the PC or the virtual iPad, never on
 | 3. Base system | **Done on the virtual iPad**: starts, networks, recovers, switches off cleanly |
 | 4. Tablet shell | **First version done**: home, dock, search, overview, control center, notifications, gestures, lock screen |
 | 5. System apps | **First version done**: Settings, Files, Text, Pictures, Calculator, System Monitor, Get Apps, Clock, Notes, Calendar, Sketch, Music, Reader, Videos, Web, YouTube, Canvas; foot as terminal |
-| 6. Optimization | Tools ready (`stats`, `tests/bench.py`); needs numbers from the iPad |
+| 6. Optimization | Memory and starts improved on the virtual iPad ([benchmarks.md](benchmarks.md)); `tools/bench` is ready for the numbers from the iPad |
 | 7. Distribution | **Done on the PC**: `tools/release` makes a release for Orchard's installer; installation rehearsed on a virtual disk |
 
 ## Next, without the iPad

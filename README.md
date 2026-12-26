@@ -27,6 +27,7 @@ everything stays in this folder, under `.work/` and `out/`.
     tools/packaged       # are the files from Alpine as Alpine packed them? tools/release asks this too
     tools/release        # out/release, for Orchard's installer; builds everything first. Needs Podman
     tools/update         # bring this project onto an iPad that runs EliOS, over USB; tools/update back returns
+    tools/bench          # measure an iPad that runs EliOS: starts, memory, drawing, battery
     tools/report         # fetch logs and hardware data from that iPad into .work/reports
     tools/test release   # rehearse the installation on a virtual disk, about 3 minutes
     tools/test installer # let Orchard's own installer code read the release
@@ -54,7 +55,7 @@ With a keyboard: Cmd for home, type to search, Cmd+Tab to change apps, Cmd+W to 
 | Reader | PDF, EPUB, and the text of Word, PowerPoint and Excel files. Write on a PDF with your finger or the keyboard, and save it as a new one |
 | Notes | plain text files, lists with boxes; makes Word and PDF files to hand in |
 | Files | copy, move, rename, trash; packs zip files, unpacks zip, 7z, rar and tar |
-| Videos, Music, Pictures | films with subtitles; songs with covers and headphones; photos, WebP, SVG |
+| Videos, Music, Pictures | films with subtitles and a choice of languages; songs with covers and headphones; photos, WebP, SVG |
 | Calendar, Clock, Sketch, Text, Calculator, System Monitor, Settings, Terminal | |
 
 Screenshots: a volume button together with the power button, the camera in the control center, or Cmd+Shift+3. They are in Pictures.
@@ -68,6 +69,7 @@ Apps from elsewhere run in a sandbox, and so do the programs that read films, so
 | `shell/` | shell and apps, Qt Quick with C++ services |
 | `helpers/` | the program that checks the PIN, C |
 | `system/` | package list, services and settings of the image |
+| `nogpu/` | stand-ins for the GPU libraries that Qt asks for and EliOS doesn't use |
 | `tools/`, `tests/` | build, image, virtual iPad; tests and benchmark |
 | `docs/` | [hardware and recovery](docs/hardware-assessment.md), [architecture](docs/architecture.md), [device day](docs/device-day.md), [roadmap](docs/roadmap.md), [protocol](docs/compositor-protocol.md) |
 | `project_log.md` | every decision, with its reason |

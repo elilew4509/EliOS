@@ -14,9 +14,12 @@ Item {
     implicitWidth: 76; implicitHeight: 156
     onValueChanged: place()
     onCountChanged: place()
-    Component.onCompleted: place()
+    // Its numbers are made when it is first seen: several of these in a hidden form took a third of an app's start.
+    property bool seen: false
+    onVisibleChanged: if (visible) seen = true
+    Component.onCompleted: { if (visible) seen = true; place(); }
     function place() {
-        if (list.count && (list.currentIndex % count) * step !== value) {
+        if (list.count && (list.currentIndex < count || (list.currentIndex % count) * step !== value)) { // never at the very beginning
             list.highlightMoveDuration = 0;
             list.currentIndex = count * turns / 2 + Math.round(value / step);
             list.highlightMoveDuration = 150;
@@ -24,14 +27,16 @@ Item {
     }
     Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 52; color: Theme.surface; Frame { color: Theme.muted } }
     ListView {
+        highlightResizeDuration: 0
         id: list
         anchors.fill: parent; clip: true
-        model: root.count * root.turns
+        model: root.seen ? root.count * root.turns : 0
+        onCountChanged: root.place()
         snapMode: ListView.SnapToItem
         highlightRangeMode: ListView.StrictlyEnforceRange
         preferredHighlightBegin: (height - 52) / 2; preferredHighlightEnd: preferredHighlightBegin + 52
         highlightMoveDuration: 150; maximumFlickVelocity: 1800
-        onCurrentIndexChanged: if (moving || tapped) { tapped = false; root.value = (currentIndex % root.count) * root.step; root.moved(root.value); }
+        onCurrentIndexChanged: if (!count) {} else if (moving || tapped) { tapped = false; root.value = (currentIndex % root.count) * root.step; root.moved(root.value); }
         property bool tapped: false
         delegate: Label {
             id: number

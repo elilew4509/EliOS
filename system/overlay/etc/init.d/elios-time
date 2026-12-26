@@ -5,4 +5,4 @@ command="/usr/sbin/ntpd"
 command_args="-n -N -p pool.ntp.org"
 command_background=true
 pidfile="/run/elios-time.pid"
-depend() { after swclock iwd; }
+depend() { after elios-clock iwd; }

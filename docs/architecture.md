@@ -142,11 +142,11 @@ Measured on the virtual iPad with 965 MB visible to Linux. The iPad's own driver
 
 | State | In use |
 |---|---|
-| Home screen | 190 to 230 MB |
-| One app open | about 250 MB |
+| Home screen | 190 to 200 MB |
+| Each app of EliOS | 41 to 68 MB, much of it shared |
 | The browser alone, a simple page | about 400 MB, much of it the engine's files, which can be dropped |
 
-What keeps it low: compressed swap in memory (zram, lz4), no transparent huge pages, panels created only
+What keeps it low: programs that don't load the GPU's libraries (`nogpu/`), windows that paint only when something changed, compressed swap in memory (zram, lz4), no transparent huge pages, panels created only
 while open, pictures of background apps instead of live windows, and background apps first in line for the
 out-of-memory killer (score 800, the app in front 200).
 

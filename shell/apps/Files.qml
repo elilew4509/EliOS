@@ -65,6 +65,7 @@ AppWindow {
     onPickingChanged: if (!picking) picked = []
     Label { id: note; visible: text; x: 22; width: parent.width - 44; height: visible ? 36 : 0; text: root.message || root.listing.error; color: Theme.danger }
     ListView {
+        highlightFollowsCurrentItem: false // it would be animated, unseen, for seconds
         id: list
         anchors { top: note.bottom; left: parent.left; right: parent.right; bottom: bar.top; leftMargin: 14; rightMargin: 14 }
         clip: true; reuseItems: true

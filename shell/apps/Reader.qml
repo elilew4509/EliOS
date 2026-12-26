@@ -97,6 +97,7 @@ AppWindow {
 
     // The shelf.
     GridView {
+        highlightFollowsCurrentItem: false
         id: shelf
         readonly property int columns: Math.max(3, Math.round(width / 170))
         anchors { fill: parent; leftMargin: 16; rightMargin: 4 }
@@ -331,6 +332,7 @@ AppWindow {
         PushButton { anchors { right: parent.right; rightMargin: 16 } y: 12; text: qsTr("Go"); primary: true; onClicked: side.jump() }
         function jump() { const p = parseInt(number.text); if (p >= 1 && p <= view.count) { view.show(p - 1, 0); number.text = ""; visible = false; } }
         ListView {
+            highlightFollowsCurrentItem: false
             id: chapters
             anchors { fill: parent; topMargin: 72; leftMargin: 8; rightMargin: 8 }
             clip: true; model: side.visible ? Document.outline : []

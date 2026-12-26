@@ -12,9 +12,9 @@ QtObject {
     property Timer timer: Timer {
         running: true
         interval: 60000 - (new Date().getTime() % 60000) + 20
-        onTriggered: { parent.now = new Date(); interval = 60000 - (new Date().getTime() % 60000) + 20; start(); }
+        onTriggered: parent.refresh()
         property var parent
         Component.onCompleted: parent = Clock
     }
-    function refresh() { now = new Date(); }
+    function refresh() { now = new Date(); timer.interval = 60000 - (now.getTime() % 60000) + 20; timer.restart(); }
 }

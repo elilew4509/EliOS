@@ -334,10 +334,10 @@ static void run_command(struct client *c, char *line) {
 		} else if (strcmp(command, "gesture") == 0 && a && b) {
 			ok = gesture_set_option(&s->gesture.config, a, b);
 		} else if (strcmp(command, "stats") == 0) {
-			char text[160];
+			char text[200];
 			int n = snprintf(text, sizeof(text),
-				"{\"event\":\"stats\",\"frames\":%u,\"ms\":%.3f,\"max_ms\":%.3f}\n",
-				s->frames, s->frame_ms, s->frame_ms_max);
+				"{\"event\":\"stats\",\"frames\":%u,\"ms\":%.3f,\"max_ms\":%.3f,\"started\":%.2f}\n",
+				s->frames, s->frame_ms, s->frame_ms_max, s->started);
 			s->frames = 0;
 			s->frame_ms = s->frame_ms_max = 0;
 			client_send(c, text, n);

@@ -245,6 +245,7 @@ Window {
         }
         Label { visible: text; width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; text: schools.problem || (schools.found.length ? "" : qsTr("What you type is sent to Canvas to look for the school.")) }
         ListView {
+            highlightFollowsCurrentItem: false
             width: parent.width; height: Math.min(contentHeight, root.height - y - 40); clip: true; spacing: 6
             model: schools.found
             delegate: Row2 { required property var modelData; width: ListView.view.width; title: modelData.name; detail: modelData.domain; chevron: true; onClicked: schools.choose(Sites.canvasHome(modelData.domain)) }
@@ -252,6 +253,7 @@ Window {
     }
     // ---- all open pages
     ListView {
+        highlightFollowsCurrentItem: false
         id: overview
         anchors { fill: sheet; margins: 16 }
         visible: false; clip: true; spacing: 8; model: root.pages

@@ -6,6 +6,7 @@ AppWindow {
     id: root
     title: qsTr("Get Apps")
     ListView {
+        highlightFollowsCurrentItem: false
         id: list
         anchors { fill: parent; leftMargin: 16; rightMargin: 16 }
         clip: true; spacing: 8; boundsBehavior: Flickable.StopAtBounds

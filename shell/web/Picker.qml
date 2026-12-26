@@ -34,6 +34,7 @@ Rectangle {
         showDirs: false; sortField: FolderListModel.Time
     }
     ListView {
+        highlightFollowsCurrentItem: false
         id: list
         anchors { fill: parent; topMargin: 128; leftMargin: 16; rightMargin: 16 }
         clip: true; spacing: 6; model: files

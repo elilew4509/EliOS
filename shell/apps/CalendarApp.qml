@@ -59,12 +59,11 @@ AppWindow {
     function open(e) { if (e.feed) { event = e; reader.contentY = 0; view = "read"; } else edit(e); }
     function editFeed(f) {
         message = "";
-        address.text = f.address; feedName.text = f.name; feedForm.contentY = 0;
         feed = f; view = "feed";
-        if (!f.id) address.input.forceActiveFocus();
+        feedLoader.item.show(f);
     }
     function follow() {
-        message = Calendar.follow(Object.assign({}, feed, { address: address.text, name: feedName.text }));
+        message = Calendar.follow(Object.assign({}, feed, feedLoader.item.entered()));
         if (!message) { view = "calendars"; Calendar.update(feed.id ? 15 : 0); }
     }
     function school(f) { return /\/feeds\/calendars\//.test(f.address); } // as Canvas makes them
@@ -81,21 +80,18 @@ AppWindow {
         view = "";
         const h = day === today ? Math.min(22, new Date().getHours() + 1) : 9, two = n => String(n).padStart(2, "0");
         edit({ uid: "", title: "", notes: "", repeat: "", date: day, allDay: false, start: two(h) + ":00", end: two(h + 1) + ":00", days: 1, colour: 0, remind: -1 });
-        name.input.forceActiveFocus();
+        formLoader.item.begin();
     }
     function edit(e) {
         message = "";
         if (e.allDay) { e.start = "09:00"; e.end = "10:00"; }
-        name.text = e.title; notes.text = e.notes;
-        startHour.value = parseInt(e.start); startMinute.value = parseInt(e.start.slice(3)); endHour.value = parseInt(e.end); endMinute.value = parseInt(e.end.slice(3));
-        form.contentY = 0;
         editing = e;
+        formLoader.item.show(e);
         if (e.uid) day = e.date;
     }
     function set(change) { editing = Object.assign({}, editing, change); }
     function keep() {
-        const two = n => String(n).padStart(2, "0");
-        message = Calendar.save(Object.assign({}, editing, { title: name.text, notes: notes.text, start: two(startHour.value) + ":" + two(startMinute.value), end: two(endHour.value) + ":" + two(endMinute.value) }));
+        message = Calendar.save(Object.assign({}, editing, formLoader.item.entered()));
         if (!message) { const d = editing.date; editing = null; go(d); }
     }
 
@@ -173,6 +169,7 @@ AppWindow {
             Label { id: dayTitle; x: 20; y: 12; height: 40; width: parent.width - 40; text: root.date(root.day).toLocaleDateString(Qt.locale(), "dddd, d MMMM"); size: Theme.title; font.weight: Font.Bold }
             Label { id: trouble; x: 20; anchors.top: dayTitle.bottom; width: parent.width - 40; visible: text; height: visible ? implicitHeight + 10 : 0; wrapMode: Text.Wrap; text: Calendar.problem; color: Theme.danger }
             ListView {
+                highlightFollowsCurrentItem: false
                 id: list
                 anchors { fill: parent; topMargin: 60 + trouble.height; leftMargin: 12; rightMargin: 12; bottomMargin: 8 }
                 clip: true; spacing: 6; model: root.events
@@ -219,148 +216,166 @@ AppWindow {
                 Label { width: parent.width; visible: text; text: reader.e.notes; textFormat: Text.PlainText; wrapMode: Text.Wrap }
             }
         }
-        // The calendars that are followed.
-        Flickable {
-            anchors.fill: parent
-            visible: root.editing === null && root.view === "calendars"
-            contentHeight: others.height + 24; clip: true; boundsBehavior: Flickable.StopAtBounds
-            Column {
-                id: others
-                y: 12; width: parent.width; spacing: 6
-                Label { x: 20; width: parent.width - 40; height: 40; text: qsTr("Calendars you follow"); size: Theme.title; font.weight: Font.Bold }
-                Label { x: 20; width: parent.width - 40; visible: !root.feeds.length; wrapMode: Text.Wrap; color: Theme.muted; text: qsTr("A school, a team or a friend may give out the address of a calendar. What is in it then appears here and on the home screen, and stays up to date.") }
-                Repeater {
-                    model: root.feeds
-                    Row2 {
-                        id: line
-                        required property var modelData
-                        title: modelData.shown; pressable: true
-                        detail: modelData.problem ? modelData.problem + (modelData.got ? " " + qsTr("Last seen %1.").arg(root.ago(modelData.got)) : "") : !modelData.on ? qsTr("Not shown") : !modelData.got ? qsTr("Fetching…") : (modelData.count === 1 ? qsTr("1 event") : qsTr("%1 events").arg(modelData.count)) + ", " + root.ago(modelData.got)
-                        onClicked: root.editFeed(modelData)
-                        Rectangle { width: 14; height: 14; color: Theme.accents[line.modelData.colour]; anchors.verticalCenter: parent.verticalCenter }
-                        Toggle { checked: line.modelData.on; onToggled: on => { root.message = Calendar.follow(Object.assign({}, line.modelData, { on: on })); Calendar.update(15); } }
+        // The calendars that are followed. This and the forms are made when they are opened, or the app would take longer to appear.
+        Loader {
+            anchors.fill: parent; active: root.editing === null && root.view === "calendars"
+            sourceComponent: Flickable {
+                contentHeight: others.height + 24; clip: true; boundsBehavior: Flickable.StopAtBounds
+                Column {
+                    id: others
+                    y: 12; width: parent.width; spacing: 6
+                    Label { x: 20; width: parent.width - 40; height: 40; text: qsTr("Calendars you follow"); size: Theme.title; font.weight: Font.Bold }
+                    Label { x: 20; width: parent.width - 40; visible: !root.feeds.length; wrapMode: Text.Wrap; color: Theme.muted; text: qsTr("A school, a team or a friend may give out the address of a calendar. What is in it then appears here and on the home screen, and stays up to date.") }
+                    Repeater {
+                        model: root.feeds
+                        Row2 {
+                            id: line
+                            required property var modelData
+                            title: modelData.shown; pressable: true
+                            detail: modelData.problem ? modelData.problem + (modelData.got ? " " + qsTr("Last seen %1.").arg(root.ago(modelData.got)) : "") : !modelData.on ? qsTr("Not shown") : !modelData.got ? qsTr("Fetching…") : (modelData.count === 1 ? qsTr("1 event") : qsTr("%1 events").arg(modelData.count)) + ", " + root.ago(modelData.got)
+                            onClicked: root.editFeed(modelData)
+                            Rectangle { width: 14; height: 14; color: Theme.accents[line.modelData.colour]; anchors.verticalCenter: parent.verticalCenter }
+                            Toggle { checked: line.modelData.on; onToggled: on => { root.message = Calendar.follow(Object.assign({}, line.modelData, { on: on })); Calendar.update(15); } }
+                        }
                     }
+                    Label { x: 20; width: parent.width - 40; visible: text; text: root.message; color: Theme.danger; wrapMode: Text.Wrap }
+                    PushButton { x: 18; width: parent.width - 36; glyph: "plus"; text: qsTr("Follow a calendar"); primary: !root.feeds.length; onClicked: root.editFeed({ id: "", address: "", name: "", colour: (root.feeds.length + 1) % 6, remind: 1440, on: true }) }
+                    PushButton { x: 18; width: parent.width - 36; visible: root.feeds.length > 0; glyph: "repeat"; text: qsTr("Fetch them now"); onClicked: { clock.now = new Date(); Calendar.update(0); } }
                 }
-                Label { x: 20; width: parent.width - 40; visible: text; text: root.message; color: Theme.danger; wrapMode: Text.Wrap }
-                PushButton { x: 18; width: parent.width - 36; glyph: "plus"; text: qsTr("Follow a calendar"); primary: !root.feeds.length; onClicked: root.editFeed({ id: "", address: "", name: "", colour: (root.feeds.length + 1) % 6, remind: 1440, on: true }) }
-                PushButton { x: 18; width: parent.width - 36; visible: root.feeds.length > 0; glyph: "repeat"; text: qsTr("Fetch them now"); onClicked: { clock.now = new Date(); Calendar.update(0); } }
             }
         }
         // One of them.
-        Flickable {
-            id: feedForm
-            anchors.fill: parent
-            visible: root.editing === null && root.view === "feed"
-            readonly property var f: root.feed || ({ id: "", colour: 0, remind: -1, problem: "" })
-            contentHeight: feedFields.height + 40; clip: true; boundsBehavior: Flickable.StopAtBounds
-            Column {
-                id: feedFields
-                x: 18; y: 18; width: parent.width - 36; spacing: 16
-                Row {
-                    width: parent.width; spacing: 8
-                    Field {
-                        id: address; width: parent.width - (paste.visible ? paste.width + 8 : 0); placeholder: qsTr("Its address"); onAccepted: feedName.input.forceActiveFocus()
-                        input.inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
+        Loader {
+            id: feedLoader
+            anchors.fill: parent; active: root.editing === null && root.view === "feed"
+            sourceComponent: Flickable {
+                id: feedForm
+                function show(f) { address.text = f.address; feedName.text = f.name; if (!f.id) address.input.forceActiveFocus(); }
+                function entered() { return { address: address.text, name: feedName.text }; }
+                readonly property var f: root.feed || ({ id: "", colour: 0, remind: -1, problem: "" })
+                contentHeight: feedFields.height + 40; clip: true; boundsBehavior: Flickable.StopAtBounds
+                Column {
+                    id: feedFields
+                    x: 18; y: 18; width: parent.width - 36; spacing: 16
+                    Row {
+                        width: parent.width; spacing: 8
+                        Field {
+                            id: address; width: parent.width - (paste.visible ? paste.width + 8 : 0); placeholder: qsTr("Its address"); onAccepted: feedName.input.forceActiveFocus()
+                            input.inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
+                        }
+                        PushButton { id: paste; visible: address.input.canPaste && !address.text; text: qsTr("Paste"); onClicked: address.input.paste() }
                     }
-                    PushButton { id: paste; visible: address.input.canPaste && !address.text; text: qsTr("Paste"); onClicked: address.input.paste() }
-                }
-                Label { visible: text; width: parent.width; text: root.message; color: Theme.danger; wrapMode: Text.Wrap }
-                Label {
-                    width: parent.width; color: Theme.muted; size: Theme.small; wrapMode: Text.Wrap
-                    text: qsTr("In Canvas: open its Calendar, then Calendar Feed. Hold the link there, copy its address, and paste it here. Who has the address can read the calendar, so keep it to yourself.")
-                }
-                Field { id: feedName; width: parent.width; placeholder: qsTr("A name, if you like"); onAccepted: input.focus = false }
-                Flow {
-                    width: parent.width; spacing: 10
-                    Repeater {
-                        model: Theme.accents
-                        Rectangle {
-                            id: dye
-                            required property int index
-                            required property string modelData
-                            width: 40; height: 40; color: modelData; border { width: feedForm.f.colour === index ? 4 : 0; color: Theme.text }
-                            TapHandler { margin: 5; onTapped: root.feed = Object.assign({}, root.feed, { colour: dye.index }) }
+                    Label { visible: text; width: parent.width; text: root.message; color: Theme.danger; wrapMode: Text.Wrap }
+                    Label {
+                        width: parent.width; color: Theme.muted; size: Theme.small; wrapMode: Text.Wrap
+                        text: qsTr("In Canvas: open its Calendar, then Calendar Feed. Hold the link there, copy its address, and paste it here. Who has the address can read the calendar, so keep it to yourself.")
+                    }
+                    Field { id: feedName; width: parent.width; placeholder: qsTr("A name, if you like"); onAccepted: input.focus = false }
+                    Flow {
+                        width: parent.width; spacing: 10
+                        Repeater {
+                            model: Theme.accents
+                            Rectangle {
+                                id: dye
+                                required property int index
+                                required property string modelData
+                                width: 40; height: 40; color: modelData; border { width: feedForm.f.colour === index ? 4 : 0; color: Theme.text }
+                                TapHandler { margin: 5; onTapped: root.feed = Object.assign({}, root.feed, { colour: dye.index }) }
+                            }
                         }
                     }
+                    Choice {
+                        x: -18; width: parent.width + 36; title: qsTr("Remind me of each"); value: feedForm.f.remind; onChosen: v => root.feed = Object.assign({}, root.feed, { remind: v })
+                        options: [[-1, qsTr("No")], [60, qsTr("1 h before")], [180, qsTr("3 h before")], [1440, qsTr("1 day before")], [2880, qsTr("2 days before")]]
+                    }
+                    PushButton { visible: feedForm.f.id !== ""; width: parent.width; danger: true; glyph: "trash"; text: qsTr("Follow it no longer"); onClicked: removing.open() }
                 }
-                Choice {
-                    x: -18; width: parent.width + 36; title: qsTr("Remind me of each"); value: feedForm.f.remind; onChosen: v => root.feed = Object.assign({}, root.feed, { remind: v })
-                    options: [[-1, qsTr("No")], [60, qsTr("1 h before")], [180, qsTr("3 h before")], [1440, qsTr("1 day before")], [2880, qsTr("2 days before")]]
-                }
-                PushButton { visible: feedForm.f.id !== ""; width: parent.width; danger: true; glyph: "trash"; text: qsTr("Follow it no longer"); onClicked: removing.open() }
             }
         }
         // One event.
-        Flickable {
-            id: form
-            anchors.fill: parent
-            visible: root.editing !== null
-            readonly property var e: root.editing || ({ allDay: false, days: 1, repeat: "", remind: -1, colour: 0, date: root.day, uid: "" })
-            contentHeight: fields.height + 40; clip: true; boundsBehavior: Flickable.StopAtBounds
-            Column {
-                id: fields
-                x: 18; y: 18; width: parent.width - 36; spacing: 16
-                Field { id: name; width: parent.width; placeholder: qsTr("What is it?"); onAccepted: input.focus = false }
-                Label { visible: text; width: parent.width; text: root.message; color: Theme.danger; wrapMode: Text.Wrap }
-                Flow {
-                    width: parent.width; spacing: 10
-                    Repeater {
-                        model: Theme.accents
-                        Rectangle {
-                            id: swatch
-                            required property int index
-                            required property string modelData
-                            width: 40; height: 40; color: modelData; border { width: form.e.colour === index ? 4 : 0; color: Theme.text }
-                            TapHandler { margin: 5; onTapped: root.set({ colour: swatch.index }) }
+        Loader {
+            id: formLoader
+            anchors.fill: parent; active: root.editing !== null
+            sourceComponent: Flickable {
+                id: form
+                function show(e) {
+                    name.text = e.title; notes.text = e.notes;
+                    startHour.value = parseInt(e.start); startMinute.value = parseInt(e.start.slice(3)); endHour.value = parseInt(e.end); endMinute.value = parseInt(e.end.slice(3));
+                    hours.last = startHour.value * 60 + startMinute.value; contentY = 0;
+                }
+                function begin() { name.input.forceActiveFocus(); }
+                function entered() {
+                    const two = n => String(n).padStart(2, "0");
+                    return { title: name.text, notes: notes.text, start: two(startHour.value) + ":" + two(startMinute.value), end: two(endHour.value) + ":" + two(endMinute.value) };
+                }
+                readonly property var e: root.editing || ({ allDay: false, days: 1, repeat: "", remind: -1, colour: 0, date: root.day, uid: "" })
+                contentHeight: fields.height + 40; clip: true; boundsBehavior: Flickable.StopAtBounds
+                Column {
+                    id: fields
+                    x: 18; y: 18; width: parent.width - 36; spacing: 16
+                    Field { id: name; width: parent.width; placeholder: qsTr("What is it?"); onAccepted: input.focus = false }
+                    Label { visible: text; width: parent.width; text: root.message; color: Theme.danger; wrapMode: Text.Wrap }
+                    Flow {
+                        width: parent.width; spacing: 10
+                        Repeater {
+                            model: Theme.accents
+                            Rectangle {
+                                id: swatch
+                                required property int index
+                                required property string modelData
+                                width: 40; height: 40; color: modelData; border { width: form.e.colour === index ? 4 : 0; color: Theme.text }
+                                TapHandler { margin: 5; onTapped: root.set({ colour: swatch.index }) }
+                            }
                         }
                     }
-                }
-                Item {
-                    width: parent.width; height: 44
-                    Column {
-                        width: parent.width
-                        Label { width: parent.width; text: root.date(form.e.date).toLocaleDateString(Qt.locale(), "dddd, d MMMM yyyy") }
-                        Label { width: parent.width; text: qsTr("Tap another day in the month to move it."); color: Theme.muted; size: Theme.small }
+                    Item {
+                        width: parent.width; height: 44
+                        Column {
+                            width: parent.width
+                            Label { width: parent.width; text: root.date(form.e.date).toLocaleDateString(Qt.locale(), "dddd, d MMMM yyyy") }
+                            Label { width: parent.width; text: qsTr("Tap another day in the month to move it."); color: Theme.muted; size: Theme.small }
+                        }
                     }
-                }
-                Item {
-                    width: parent.width; height: 40
-                    Label { height: 40; text: qsTr("All day") }
-                    Toggle { anchors { right: parent.right; verticalCenter: parent.verticalCenter } checked: form.e.allDay; onToggled: on => root.set({ allDay: on }) }
-                }
-                Row {
-                    visible: !form.e.allDay; anchors.horizontalCenter: parent.horizontalCenter; spacing: 4
-                    readonly property var hourText: h => Config.clock24h ? String(h).padStart(2, "0") : (h % 12 || 12) + (h < 12 ? " am" : " pm")
-                    // Moving the start keeps the length.
-                    function shift(before) {
-                        const at = startHour.value * 60 + startMinute.value, length = Math.max(0, endHour.value * 60 + endMinute.value - before), end = Math.min(1435, at + length);
-                        endHour.value = Math.floor(end / 60); endMinute.value = end % 60; last = at;
+                    Item {
+                        width: parent.width; height: 40
+                        Label { height: 40; text: qsTr("All day") }
+                        Toggle { anchors { right: parent.right; verticalCenter: parent.verticalCenter } checked: form.e.allDay; onToggled: on => root.set({ allDay: on }) }
                     }
-                    property int last: 0
-                    onVisibleChanged: last = startHour.value * 60 + startMinute.value
-                    Wheel { id: startHour; count: 24; textSize: 24; format: parent.hourText; onMoved: parent.shift(parent.last) }
-                    Wheel { id: startMinute; count: 12; step: 5; textSize: 24; onMoved: parent.shift(parent.last) }
-                    Label { height: 156; width: 30; horizontalAlignment: Text.AlignHCenter; text: "–"; color: Theme.muted }
-                    Wheel { id: endHour; count: 24; textSize: 24; format: parent.hourText }
-                    Wheel { id: endMinute; count: 12; step: 5; textSize: 24 }
-                }
-                Item {
-                    visible: form.e.allDay; width: parent.width; height: Theme.touch
-                    Label { height: parent.height; text: form.e.days > 1 ? qsTr("%1 days").arg(form.e.days) : qsTr("One day") }
                     Row {
-                        anchors.right: parent.right; spacing: 8
-                        PushButton { text: "−"; textSize: 22; enabled: form.e.days > 1; onClicked: root.set({ days: form.e.days - 1 }) }
-                        PushButton { text: "+"; textSize: 22; onClicked: root.set({ days: form.e.days + 1 }) }
+                        id: hours
+                        visible: !form.e.allDay; anchors.horizontalCenter: parent.horizontalCenter; spacing: 4
+                        readonly property var hourText: h => Config.clock24h ? String(h).padStart(2, "0") : (h % 12 || 12) + (h < 12 ? " am" : " pm")
+                        // Moving the start keeps the length.
+                        function shift(before) {
+                            const at = startHour.value * 60 + startMinute.value, length = Math.max(0, endHour.value * 60 + endMinute.value - before), end = Math.min(1435, at + length);
+                            endHour.value = Math.floor(end / 60); endMinute.value = end % 60; last = at;
+                        }
+                        property int last: 0
+                        onVisibleChanged: last = startHour.value * 60 + startMinute.value
+                        Wheel { id: startHour; count: 24; textSize: 24; format: parent.hourText; onMoved: parent.shift(parent.last) }
+                        Wheel { id: startMinute; count: 12; step: 5; textSize: 24; onMoved: parent.shift(parent.last) }
+                        Label { height: 156; width: 30; horizontalAlignment: Text.AlignHCenter; text: "–"; color: Theme.muted }
+                        Wheel { id: endHour; count: 24; textSize: 24; format: parent.hourText }
+                        Wheel { id: endMinute; count: 12; step: 5; textSize: 24 }
                     }
+                    Item {
+                        visible: form.e.allDay; width: parent.width; height: Theme.touch
+                        Label { height: parent.height; text: form.e.days > 1 ? qsTr("%1 days").arg(form.e.days) : qsTr("One day") }
+                        Row {
+                            anchors.right: parent.right; spacing: 8
+                            PushButton { text: "−"; textSize: 22; enabled: form.e.days > 1; onClicked: root.set({ days: form.e.days - 1 }) }
+                            PushButton { text: "+"; textSize: 22; onClicked: root.set({ days: form.e.days + 1 }) }
+                        }
+                    }
+                    Choice { x: -18; width: parent.width + 36; title: qsTr("Repeat"); value: form.e.repeat; onChosen: v => root.set({ repeat: v }); options: [["", qsTr("Never")], ["daily", qsTr("Daily")], ["weekly", qsTr("Weekly")], ["monthly", qsTr("Monthly")], ["yearly", qsTr("Yearly")]] }
+                    Choice {
+                        x: -18; width: parent.width + 36; title: qsTr("Remind me"); value: form.e.remind; onChosen: v => root.set({ remind: v })
+                        detail: form.e.allDay ? qsTr("Counted from 9 in the morning.") : ""
+                        options: [[-1, qsTr("No")], [0, form.e.allDay ? qsTr("That morning") : qsTr("When it starts")], [10, qsTr("10 min before")], [60, qsTr("1 h before")], [1440, qsTr("1 day before")]].filter(o => !form.e.allDay || o[0] !== 10 && o[0] !== 60)
+                    }
+                    Field { id: notes; width: parent.width; placeholder: qsTr("Place or notes"); onAccepted: input.focus = false }
+                    PushButton { visible: form.e.uid !== ""; width: parent.width; danger: true; glyph: "trash"; text: form.e.repeat ? qsTr("Delete, with all repeats") : qsTr("Delete"); onClicked: { root.message = Calendar.remove(form.e.uid); if (!root.message) root.editing = null; } }
                 }
-                Choice { x: -18; width: parent.width + 36; title: qsTr("Repeat"); value: form.e.repeat; onChosen: v => root.set({ repeat: v }); options: [["", qsTr("Never")], ["daily", qsTr("Daily")], ["weekly", qsTr("Weekly")], ["monthly", qsTr("Monthly")], ["yearly", qsTr("Yearly")]] }
-                Choice {
-                    x: -18; width: parent.width + 36; title: qsTr("Remind me"); value: form.e.remind; onChosen: v => root.set({ remind: v })
-                    detail: form.e.allDay ? qsTr("Counted from 9 in the morning.") : ""
-                    options: [[-1, qsTr("No")], [0, form.e.allDay ? qsTr("That morning") : qsTr("When it starts")], [10, qsTr("10 min before")], [60, qsTr("1 h before")], [1440, qsTr("1 day before")]].filter(o => !form.e.allDay || o[0] !== 10 && o[0] !== 60)
-                }
-                Field { id: notes; width: parent.width; placeholder: qsTr("Place or notes"); onAccepted: input.focus = false }
-                PushButton { visible: form.e.uid !== ""; width: parent.width; danger: true; glyph: "trash"; text: form.e.repeat ? qsTr("Delete, with all repeats") : qsTr("Delete"); onClicked: { root.message = Calendar.remove(form.e.uid); if (!root.message) root.editing = null; } }
             }
         }
     }

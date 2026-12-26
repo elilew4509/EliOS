@@ -36,6 +36,7 @@ AppWindow {
     }
     Empty { visible: !root.viewing && !root.files.length; glyph: "image"; title: qsTr("No pictures yet"); detail: qsTr("What you put into the folder Pictures, and your sketches, show up here.") }
     ListView {
+        highlightResizeDuration: 0
         id: pages
         anchors.fill: parent
         visible: root.viewing

@@ -43,6 +43,7 @@ struct server {
 	struct wlr_scene_output *scene_output;
 	struct wl_listener new_output, output_frame, output_request_state, output_destroy;
 	uint32_t frames;
+	double started; /* seconds from the kernel's start to the shell's first picture */
 	double frame_ms, frame_ms_max;
 
 	struct wlr_box usable; /* what bars and the keyboard leave for apps */

@@ -3,6 +3,7 @@ import QtQuick
 import EliOS.Ui
 // Small pictures of files, side by side. Only those on the screen are in memory.
 GridView {
+    highlightFollowsCurrentItem: false
     id: root
     property real shape: 1 // height by width
     signal chosen(int index)

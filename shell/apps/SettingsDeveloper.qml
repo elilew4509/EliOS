@@ -16,6 +16,7 @@ Column {
         Label { x: 18; y: 14; text: qsTr("Drawing") }
         Label { x: 18; y: 42; width: parent.width - 220; wrapMode: Text.Wrap; size: Theme.small; color: Theme.muted; text: root.measured || qsTr("Moves the text below for three seconds and measures what the compositor needs for each picture. Try it upright, too.") }
         PushButton { anchors.right: parent.right; anchors.rightMargin: 16; y: 16; enabled: !moving.running; text: qsTr("Measure"); onClicked: { root.measured = ""; root.answers = 2; Compositor.send("stats"); moving.start(); } }
+        Component.onCompleted: if (Arguments[1] === "moving") { moving.loops = Animation.Infinite; moving.start(); } // for tools/bench, which asks for the numbers itself
         Item {
             x: 18; y: 100; width: parent.width - 36; height: 100; clip: true
             Column {
@@ -28,7 +29,7 @@ Column {
             id: moving
             NumberAnimation { target: lines; property: "y"; from: 0; to: -300; duration: 1500 }
             NumberAnimation { target: lines; property: "y"; from: -300; to: 0; duration: 1500 }
-            ScriptAction { script: Compositor.send("stats") }
+            ScriptAction { script: if (root.answers) Compositor.send("stats") }
         }
         Connections {
             target: Compositor

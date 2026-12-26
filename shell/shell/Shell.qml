@@ -176,6 +176,7 @@ Scope {
     Timer { id: patience; interval: 300000; onTriggered: { shell.missed(shell.ringing); shell.hush(); } }
     Connections {
         target: Alarms
+        function onClockSet() { Clock.refresh(); }
         function onRinging(kind, label, time) { shell.ring({ kind: kind, label: label, time: time }); }
         function onMissed(kind, label, time) { shell.missed({ kind: kind, label: label, time: time }); }
         function onReminder(title, start, allDay) {

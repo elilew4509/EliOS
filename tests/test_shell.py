@@ -1393,6 +1393,23 @@ def test_selecting_text_by_touch():
         assert not qml(s), qml(s)
 
 
+def test_apps_paint_no_more_than_needed():
+    """Each picture of a window is 12 MB. One or two at the start; none while nothing changes, or when a panel opens; and no program loads the GPU's libraries."""
+    with ShellSession() as s:
+        ready(s)
+        for app in ("elios-calculator", "elios-files", "elios-store"):
+            path = f"{s.home}/{app}.log"
+            with open(path, "w") as log: s.children.append(subprocess.Popen([app], env=dict(s.env, WAYLAND_DEBUG="1"), stderr=log))
+            s.wait(lambda: s.apps, app); s.pump(1.5); count = lambda what: sum(what in line for line in open(path))
+            pictures, told = count("attach("), count("xdg_toplevel#") and count(".configure(")
+            assert 1 <= pictures <= 3, f"{app}: {pictures} pictures at the start"
+            s.swipe(900, 1, 900, 400); s.pump(0.8); s.swipe(512, 700, 512, 100); s.pump(0.8)  # the control center, and away with it
+            assert count("attach(") == pictures and count(".configure(") == told, f"{app}: painted again for a panel: {count('attach(') - pictures}, {count('.configure(') - told}"
+            maps = open(f"/proc/{s.children[-1].pid}/maps").read(); assert "libLLVM" not in maps and "libgallium" not in maps and "nogpu/libEGL" in maps
+            s.ok(f"close {s.active}"); s.wait(lambda: not s.apps, "it to close")
+        maps = open(f"/proc/{s.proc.pid}/maps").read(); assert "libLLVM" not in maps, "the compositor"
+
+
 def test_no_qml_warnings():
     with ShellSession() as s:
         ready(s)

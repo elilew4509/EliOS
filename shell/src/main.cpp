@@ -71,6 +71,8 @@ int main(int argc, char *argv[])
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
         qputenv("QT_QPA_PLATFORM", "wayland");
     qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
+    if (QQuickWindow::sceneGraphBackend() == "software")
+        qputenv("QT_WAYLAND_DISABLE_HW_INTEGRATION", "1"); // it would look for a GPU
     if (!shell)
         Shown::prepare();
 

@@ -1,0 +1,21 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-2.0-or-later
+description="Never let the clock show a time that has been"
+# The kernel sets it from the iPad's own clock. OpenRC's swclock would then set it back to when the iPad was switched off.
+# Only a clock that is behind that, or behind this file's date, the day the system was made, is wrong for sure.
+kept=/var/lib/misc/elios-time
+depend() { provide clock; }
+start() {
+    ebegin "Checking the clock"
+    local file at latest=0
+    for file in "$kept" /etc/init.d/elios-clock; do
+        at=$(stat -c %Y "$file" 2>/dev/null) && [ "$at" -gt "$latest" ] && latest=$at
+    done
+    [ "$(date +%s)" -ge "$latest" ] || date -s "@$latest" > /dev/null
+    eend $?
+}
+stop() {
+    ebegin "Keeping the time"
+    mkdir -p "${kept%/*}" && : > "$kept"
+    eend $?
+}

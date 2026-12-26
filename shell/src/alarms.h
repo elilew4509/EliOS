@@ -33,12 +33,17 @@ public:
 
 signals:
     void changed();
+    void clockSet(); // by the network or by hand, not by the time that passes
     void ringing(const QString &kind, const QString &label, const QDateTime &time); // alarm or timer
     void missed(const QString &kind, const QString &label, const QDateTime &time);
     void reminder(const QString &title, const QDateTime &start, bool allDay);
 
 private:
     void schedule();
+    void watchClock();
+    void clockChanged();
+    int m_clock = -1;     // a timer of the kernel that never rings, but tells when the clock is set
+    qint64 m_offset = 0;  // the clock, less the time since the start: changes only then
     bool m_watching = false;
     QDateTime m_last, m_snoozed;
     QString m_snoozedLabel;

@@ -4,7 +4,7 @@ import EliOS.Ui
 import EliOS.System
 AppWindow {
     id: root
-    property string page: "wifi"
+    property string page: pages.some(p => p.id === Arguments[0]) ? Arguments[0] : "wifi" // "elios-settings developer"
     readonly property bool wide: width >= 760
     property bool showingPage: false
     readonly property var pages: [
@@ -25,6 +25,7 @@ AppWindow {
         showingPage = false; return true;
     }
     ListView {
+        highlightFollowsCurrentItem: false
         id: menu
         visible: root.wide || !root.showingPage
         width: root.wide ? 260 : parent.width; height: parent.height

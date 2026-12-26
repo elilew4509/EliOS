@@ -1,0 +1,13 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# The numbers that PROJECT.md section 8 asks for, from an iPad that runs EliOS, over the USB cable: how long the start and each app take,
+# memory, processor, drawing, storage, battery. Nothing is installed there. The screen has to be on, unlocked, and left alone for three
+# minutes; a restart just before makes "first start" mean what it says. The result goes to .work/bench as JSON, and here as a table.
+# For the virtual iPad: ELIOS_SSH="tools/vm ssh" tools/bench
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+mkdir -p "$WORK/bench"
+out=$WORK/bench/$(date +%Y-%m-%d-%H%M%S).json
+${ELIOS_SSH:-ssh -o ConnectTimeout=5 tablet@172.16.42.1} "python3 -u -" < "$ELIOS_TOP/tools/bench.py" > "$out.part"
+mv "$out.part" "$out"
+python3 "$ELIOS_TOP/tools/bench.py" "$out" "$@"; echo; echo "$out"

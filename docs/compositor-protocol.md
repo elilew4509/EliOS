@@ -40,7 +40,7 @@ fails is answered with `{"event":"error"}`; success is silent.
 | `locked`, value `on`, `swipe` (no PIN: `open` is enough) or `off` | sent on every change, and on connecting if locked |
 | `unlock`, value `wrong`, `wait SECONDS` or `failed` | the PIN was refused |
 | `idle`, `wake` | no input for the set time; input again |
-| `stats` | `frames`, `ms` (total), `max_ms` |
+| `stats` | `frames`, `ms` (total), `max_ms`; `started`: seconds from the kernel's start to the shell's first picture |
 
 Sandboxed apps get neither this socket nor the normal Wayland one, but `elios-$WAYLAND_DISPLAY.guests`
 (`ELIOS_GUEST_DISPLAY`), a Wayland socket that hides every protocol not listed in `compositor/guests.c`.

@@ -38,13 +38,13 @@ shell_args = ['-DELIOS_VERSION="' + meson.project_version() + '"']
 resources = qt.compile_resources(sources: 'resources.qrc') # glyphs and fonts, also for the browser
 
 elios = executable('elios', 'src/main.cpp', backend_sources, backend_moc, ui_module, shell_module, apps_module, resources,
-  dependencies: [qt_deps, alsa, wayland_client], cpp_args: shell_args, install: true)
+  dependencies: [qt_deps, alsa, wayland_client], cpp_args: shell_args, link_args: nogpu_args, link_depends: nogpu, build_rpath: nogpu_build, install_rpath: nogpu_installed, install: true)
 
 executable('pages', 'pages/pages.cpp', 'pages/book.cpp', 'pages/office.cpp', dependencies: [dependency('qt6', modules: ['Core', 'Gui'], private_headers: true), dependency('poppler-qt6')],
-  install: true, install_dir: 'libexec/elios')
+  link_args: nogpu_args, link_depends: nogpu, build_rpath: nogpu_build, install_rpath: nogpu_installed, install: true, install_dir: 'libexec/elios')
 executable('stamp', 'pages/stamp.cpp', dependencies: dependency('libqpdf'), install: true, install_dir: 'libexec/elios')
 # Helpers in the sandbox (src/helper.h) for Pictures and Music.
-executable('pictures', 'pages/pictures.cpp', 'src/helper.cpp', dependencies: dependency('qt6', modules: ['Core', 'Gui', 'Quick']), install: true, install_dir: 'libexec/elios')
+executable('pictures', 'pages/pictures.cpp', 'src/helper.cpp', dependencies: dependency('qt6', modules: ['Core', 'Gui', 'Quick']), link_args: nogpu_args, link_depends: nogpu, build_rpath: nogpu_build, install_rpath: nogpu_installed, install: true, install_dir: 'libexec/elios')
 executable('sounds', 'media/sounds.cpp', 'media/aac.cpp', 'src/helper.cpp',
   dependencies: [dependency('qt6', modules: ['Core']), dependency('sndfile'), dependency('taglib'), dependency('faad2')], install: true, install_dir: 'libexec/elios')
 
@@ -56,7 +56,7 @@ idle_inhibit = [
 executable('elios-video', 'video/main.cpp', 'video/film.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp',
   qt.compile_moc(headers: files('src/config.h', 'src/shown.h', 'web/awake.h', 'video/film.h'), dependencies: qt_deps), ui_module,
   qt.qml_module('EliOS.Video', version: '1.0', qml_sources: files('video/Videos.qml'), dependencies: qt_deps), resources,
-  dependencies: [qt_deps, wayland_client, alsa, dependency('libavformat'), dependency('libavcodec'), dependency('libavutil'), dependency('libswscale'), dependency('libswresample')], install: true)
+  dependencies: [qt_deps, wayland_client, alsa, dependency('libavformat'), dependency('libavcodec'), dependency('libavutil'), dependency('libswscale'), dependency('libswresample')], link_args: nogpu_args, link_depends: nogpu, build_rpath: nogpu_build, install_rpath: nogpu_installed, install: true)
 
 # The browser: a program of its own, because the engine is large. Its flags: smaller caches, as Chromium does on phones with little memory; and pages
 # learn that there are fingers and no mouse (2 is coarse, 1 is none), or they make things small and hide them until something hovers.

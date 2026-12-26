@@ -880,3 +880,23 @@ A test stops the compositor twice for 0.7 seconds; the film has to go on. It fai
 
 **Tested on the PC:** three tracks with a tone each, AAC and Opus; nine taps in half a second; a choice during a pause; the next start.
 **Also:** a binding loop in the browser's new hint (D98) and a test of the headphones that waited for something already true are repaired.
+
+### D100. The clock never goes back
+Found through a picture of a virtual iPad whose status bar and note showed different times.
+
+- **At every start, EliOS would have set the iPad's clock back** to when it was last switched off. OpenRC's `swclock` does that without looking, for machines without a clock of their own. Orchard reports that the kernel sets the right time from the clock of this family of iPads (seen by them on others, not on ours). Until the internet corrects it, alarms and appointments would have been wrong, and secure websites could fail.
+  Our own `elios-clock` only sets it forward, if it is behind the time it kept or the day the system was made.
+- When the clock is set, the shell learns it at once from the kernel (`timerfd`, cancel on set): the status bar follows, and a running timer goes by the time that passes, not by the clock. It took up to a minute, and a timer could have rung at once.
+- **Tested on the virtual iPad** (`clock_is_set`): a right clock stays, one that is behind is corrected; status bar and timer after a jump of 20 minutes. **Not tested:** the clock of a real iPad.
+
+### D101. Benchmarks, and what they led to
+- **`tools/bench`** measures what PROJECT.md section 8 asks for, on the iPad itself over the cable, and installs nothing: time to the first picture, start and memory of each app, processor, drawing, storage, battery. [docs/benchmarks.md](docs/benchmarks.md) keeps the results. The virtual iPad's times compare versions only; its processor is emulated.
+- **No program of EliOS loads the GPU's libraries any more.** Qt and wlroots are linked to them, and Mesa brings a compiler of 190 MB: 3 MB of memory for each program and 31 MB to read. `nogpu/` builds libraries with the same names and nothing in them, which our programs name themselves, before Qt can ask. Other ways don't work: Qt's own search path comes before ours, and `QT_WAYLAND_DISABLE_HW_INTEGRATION` alone changes nothing.
+  The browser and other people's apps keep the real ones. `LD_LIBRARY_PATH=/usr/lib` brings them back for trying the GPU.
+- **Windows are told only what is new.** wlroots sends a window its size and state each time, new or not, and an app answers by painting all of its 12 MB. So every app painted itself again whenever a panel opened, and four times at its start. Now twice; the second one is Qt's own.
+- **Lists stand still.** Qt's `ListView` lets a highlight grow that we don't show: Files, Monitor and Get Apps painted 60 pictures a second for their first 2.5 seconds.
+- **Clock and Calendar make their forms when they are opened.** The wheels with numbers make them when they are first seen.
+- **Result on the virtual iPad**, before and after: an app 60 to 100 MB, now 41 to 68; compositor 40, now 18; shell 108, now 87; start of Clock 2.3 s, now 1.2; Calendar 2.5, now 1.5; the others 5 to 30% less.
+- **Two web engines at once** (as Canvas beside YouTube) in 965 MB, measured with pages of our own: 370 MB stayed free, 200 MB of swap in use, nothing was ended, the video kept its time.
+- A test (`test_apps_paint_no_more_than_needed`) counts the pictures and looks for the libraries.
+- **Not tested on a real iPad.** Not done: musl's memory allocator takes about a tenth of a start; another one would cost memory.

@@ -78,6 +78,7 @@ Window {
         Label { x: 22; height: 60; text: qsTr("Videos"); size: Theme.title; font.weight: Font.Bold }
         Rectangle { y: 56; width: parent.width; height: 1; color: Theme.line }
         ListView {
+            highlightFollowsCurrentItem: false
             id: list
             anchors { fill: parent; topMargin: 68; leftMargin: 14; rightMargin: 14; bottomMargin: 8 }
             clip: true; spacing: 6; model: root.films

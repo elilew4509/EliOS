@@ -72,6 +72,7 @@ AppWindow {
             onTextChanged: root.refresh()
         }
         ListView {
+            highlightFollowsCurrentItem: false
             id: list
             anchors { fill: parent; topMargin: 60; leftMargin: 14; rightMargin: 14 }
             clip: true; spacing: 4; model: root.notes

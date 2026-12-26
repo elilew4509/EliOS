@@ -151,6 +151,8 @@ def memory():
     row = ssh("free -m").splitlines()[1].split()
     print(f"     home screen: {int(row[1]) - int(row[6])} MB of {row[1]} MB in use", end="  ")
     assert int(row[1]) - int(row[6]) < 350
+    for name in ("elios-compositor", "elios-shell"):  # drawing is the processor's work here
+        assert "libLLVM" not in ssh(f"cat /proc/$(pidof {name})/maps"), f"{name} loads the GPU's compiler"
 
 
 def meters():
@@ -191,6 +193,31 @@ def join_wifi():
     width, _, pixels = vm.shot()
     x, y = panel(512, 700)  # where the space bar was
     assert pixels[(y * width + x) * 3:][:3] == bytes(GROUND), "the keyboard should go with the password field"
+
+
+def clock_is_set():
+    """The clock never goes back at a start, and when it is set, everything follows at once."""
+    now = lambda: int(ssh("date +%s"))
+    def restarted(by):  # the clock set to so many seconds after what was kept, then the service as at a start
+        return ssh(f"rc-service elios-clock stop > /dev/null; kept=$(stat -c %Y /var/lib/misc/elios-time); date -s @$((kept + {by})) > /dev/null; rc-service elios-clock start > /dev/null; echo $(($(date +%s) - kept))", root=True)
+    real = now(); began = time.time()
+    back = lambda: ssh(f"date -s @{int(real + time.time() - began)} > /dev/null", root=True)
+    try:
+        ahead = int(restarted(7200).split()[-1]); assert 7200 <= ahead < 7260, f"a right clock was changed: {ahead}"
+        back(); behind = int(restarted(-7200).split()[-1]); assert 0 <= behind < 60, f"a clock that is behind stays so: {behind}"
+        back(); time.sleep(1)
+        conf = "~/.config/elios/settings.conf"
+        end = (now() + 600) * 1000
+        ssh(f"(grep -v '^timerEnd' {conf}; echo timerEnd={end}) > {conf}.new; mv {conf}.new {conf}"); time.sleep(1.5)
+        def bar():
+            w, _, pixels = vm.shot(); return [pixels[(int(py) * w + int(px)) * 3 + 1] > 100 for x in range(12, 60) for y in range(8, 22) for px, py in [panel(x, y)]]
+        before = bar(); ssh("date -s @$(($(date +%s) + 1200)) > /dev/null", root=True)
+        wait(lambda: bar() != before, "the status bar to follow", 4)
+        moved = lambda: float(ssh(f"sed -n 's/^timerEnd=//p' {conf}") or 0) - end
+        wait(lambda: abs(moved() - 1200000) < 3000, f"the timer to go on; {moved()}", 6)
+        ssh(f"grep -v '^timerEnd' {conf} > {conf}.new; mv {conf}.new {conf}")
+    finally:
+        back(); time.sleep(1)
 
 
 def report():
@@ -645,16 +672,17 @@ def bluetooth_keyboard():
     do("key cmd+a"); do("key cmd+c"); do("key right"); do("key cmd+v")
     wait(lambda: note().count("Beans from") == 2, f"copy and paste; {note()!r}", 15)
     # Its volume keys, as the kernel hands them on. (The virtual iPad has no speaker to turn up.)
-    ssh("""(setsid timeout 6 python3 -c '
+    ssh("""(setsid timeout 60 python3 -c '
 import glob, os, select, struct
 files = [os.open(f"/dev/input/{os.path.basename(p)}", os.O_RDONLY) for d in glob.glob("/sys/class/input/input*") if "Test Keyboard" in open(d + "/name").read() for p in glob.glob(d + "/event*")]
+print("ready", flush=True)
 while True:
     for f in select.select(files, [], [])[0]:
         for *_, kind, code, value in struct.iter_unpack("llHHi", os.read(f, 2400)):
             if kind == 1: print(code, value, flush=True)
 ' > /tmp/codes 2>&1 &); sleep 2""", root=True)
-    do("key volume-up"); do("key volume-down")
-    wait(lambda: ssh("cat /tmp/codes").splitlines() == ["115 1", "115 0", "114 1", "114 0"], f"the volume keys; {ssh('cat /tmp/codes')}", 8)
+    wait(lambda: "ready" in ssh("cat /tmp/codes"), "the listener"); do("key volume-up"); do("key volume-down")
+    wait(lambda: ssh("cat /tmp/codes").splitlines() == ["ready", "115 1", "115 0", "114 1", "114 0"], f"the volume keys; {ssh('cat /tmp/codes')}", 8)
     do("battery 8"); time.sleep(2); picture("keyboard-battery")
     # It falls asleep, and is back with the next key: nobody has to open Settings.
     there = lambda: "Test Keyboard" in ssh("cat /proc/bus/input/devices")
@@ -942,7 +970,7 @@ def switch_off_by_touch():
 
 # Parts that don't depend on each other: tools/test runs each on a machine of its own, at the same time.
 PARTS = {
-    "part1": (services, installed, rights, memory, meters, join_wifi, report, shell_and_compositor_recover, lock_screen_without_a_pin, lock_with_pin, switch_off_by_touch),
+    "part1": (services, installed, rights, memory, meters, clock_is_set, join_wifi, report, shell_and_compositor_recover, lock_screen_without_a_pin, lock_with_pin, switch_off_by_touch),
     "part2": (clock_rings, browser, get_an_app),
     "part3": (music, videos, archives, reader, pictures, note_to_word, write_on_pdf, headphones),
     "part4": (sound_limits, app_limits, bluetooth_keyboard, console_when_the_session_cannot_start),

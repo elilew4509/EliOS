@@ -55,6 +55,8 @@ What only the iPad can answer, most important first:
 
 **First save a report**: Settings, About, Developer, or `tools/report` on the computer. Again after anything that goes wrong.
 
+- [ ] **Numbers.** `tools/bench` right after a restart, unlocked; put the table into [benchmarks.md](benchmarks.md).
+- [ ] **Clock.** Without Wi-Fi: is the time right after switching off for an hour? `dmesg | grep -i rtc`
 - [ ] **Speed.** Settings, About, Developer, Measure, upright and in landscape. Then with Files open and scrolling, upright and in landscape, send `stats` to the control socket
       ([compositor-protocol.md](compositor-protocol.md)). Landscape is the slow case.
 - [ ] The picture has the right orientation, and rotation follows the iPad in all four directions. If two

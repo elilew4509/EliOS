@@ -57,6 +57,7 @@ AppWindow {
         visible: !root.large
         anchors { fill: parent; bottomMargin: bar.visible ? bar.height + 12 : 0 }
         GridView {
+            highlightFollowsCurrentItem: false
             id: grid
             readonly property int columns: Math.max(2, Math.round(width / 200))
             visible: root.view === "albums" && !root.album
@@ -81,6 +82,7 @@ AppWindow {
             anchors.fill: parent; visible: root.view === "songs" && !root.album
             Field { id: search; x: 16; width: parent.width - 32; color: Theme.surface; placeholder: qsTr("Search songs, artists and albums") }
             ListView {
+                highlightFollowsCurrentItem: false
                 id: list
                 anchors { fill: parent; topMargin: 58; leftMargin: 16; rightMargin: 16 }
                 clip: true; model: root.found
@@ -106,6 +108,7 @@ AppWindow {
             text: root.album ? [root.album.artist, root.album.year || ""].filter(t => t).join(" · ") : ""
         }
         ListView {
+            highlightFollowsCurrentItem: false
             visible: front.visible
             anchors { fill: parent; leftMargin: root.wide ? 344 : 16; rightMargin: 16; topMargin: root.wide ? 0 : 264 }
             clip: true; model: root.album ? root.album.songs : []
@@ -200,6 +203,7 @@ AppWindow {
         }
         Label { id: heading; visible: next.count > 0; x: panel.x; y: panel.y + panel.height + 22; text: qsTr("Up next"); color: Theme.muted; size: 14; font.weight: Font.Bold }
         ListView {
+            highlightFollowsCurrentItem: false
             id: next
             anchors { top: heading.bottom; topMargin: 6; bottom: parent.bottom; left: panel.left; right: panel.right; leftMargin: -14; rightMargin: -14 }
             clip: true; model: stage.visible ? Player.upNext : []

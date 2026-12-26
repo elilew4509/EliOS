@@ -12,6 +12,7 @@ Panel {
     Label { x: 22; y: 18; height: 48; text: Clock.longDate; size: Theme.title; font.weight: Font.Bold }
     PushButton { anchors { right: parent.right; rightMargin: 14 } y: 18; visible: list.count; text: qsTr("Clear"); onClicked: Notifications.dismissAll() }
     ListView {
+        highlightFollowsCurrentItem: false
         id: list
         anchors { fill: parent; topMargin: 76; leftMargin: 14; rightMargin: 14; bottomMargin: 14 }
         clip: true; spacing: 8; boundsBehavior: Flickable.StopAtBounds

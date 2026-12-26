@@ -24,6 +24,7 @@ Window {
         Keys.onDeletePressed: if (list.count) Compositor.send("close " + Compositor.windows[list.currentIndex].id)
     }
     ListView {
+        highlightResizeDuration: 0
         id: list
         anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
         height: pictureHeight + 56
