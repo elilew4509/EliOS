@@ -480,7 +480,12 @@ def test_a_website_as_an_app():
         s.wait(lambda: os.path.exists(f"{folder}/web-docs-example-com.desktop"), "the new app")
         entry = open(f"{folder}/web-docs-example-com.desktop").read()
         assert "Name=My docs\n" in entry and '--app "https://docs.example.com/a"' in entry, entry
-        s.pump(0.6); s.shot("test-website"); assert not qml(s), qml(s)
+        s.pump(0.6); s.shot("test-website")
+        s.swipe(500, 700, 500, 100); s.pump(0.8); s.swipe(500, 700, 500, 100); s.pump(1.2); s.shot("test-websites-known")
+        for x in (90, 270, 600, 90): s.tap(x, 558); s.pump(0.8)  # three of the common ones, and the first away again
+        s.shot("test-websites-known"); assert sorted(os.listdir(folder)) == ["web-classroom-google-com.desktop", "web-docs-example-com.desktop", "web-mail-google-com.desktop"], os.listdir(folder)
+        s.send("home"); s.pump(1); assert pixel(s.shot("test-websites-home"), 1008, 1276) == ACCENT, "no second page: they are not on the home screen"
+        assert not qml(s), qml(s)
 
 
 def test_other_apps_run_in_the_sandbox():

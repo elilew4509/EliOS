@@ -926,3 +926,9 @@ Files came onto the iPad only through websites or the cable. Files has a button 
 - If one of the pages is the reason for the end, there is no third try: the browser counts until it has lived for 20 seconds.
 - **Visited pages**: the last 300, on the browser's first page and as suggestions under the address line, those kept first. "Forget them" clears the list. Nothing of it leaves the iPad: there are no suggestions from a search engine. Addresses longer than 300 characters are not listed, since those often carry a key. Apps such as Canvas list nothing.
 - What was typed into a page is lost with it, as before, and so is the place in it.
+
+### D106. Common websites with one tap
+- **Get Apps offers 21 websites** as apps, among them Google Docs, Classroom, Gmail, Microsoft 365, Khan Academy, Quizlet, Kahoot!, Desmos and WhatsApp. Another tap takes one away. Each was opened on the PC in our browser on 2026-12-26 and drew its page; **nobody logged in anywhere**.
+- **Left out:** Discord answered with "no authorisation" in the test. Spotify's page opens, but its songs need copy protection, which our engine doesn't have (known, not tried).
+- **Their icons carry letters of the name** ("GC", "Gma"): several equal ones couldn't be told apart. We copy no logos.
+- **Fixed:** the first website that was ever added appeared on the home screen only after a restart, because its folder didn't exist yet and so wasn't watched. `test_a_website_as_an_app` now looks at the home screen, too.

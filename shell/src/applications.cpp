@@ -125,6 +125,7 @@ void Applications::scan()
     QSet<QString> seen;
     QHash<QString, QStringList> hiddenTypes; // by program or app
     const QString mine = QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation);
+    QDir().mkpath(mine); // what isn't there can't be watched, and the first website would not appear on the home screen
     for (const QString &dir : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation)) {
         if (QDir(dir).exists() && !m_watcher.directories().contains(dir))
             m_watcher.addPath(dir);

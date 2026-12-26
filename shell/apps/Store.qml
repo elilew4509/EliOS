@@ -5,6 +5,12 @@ import EliOS.System
 AppWindow {
     id: root
     title: qsTr("Get Apps")
+    // Each was opened in EliOS on 2026-12-26 without logging in. Not here: Discord turns the browser away, and Spotify's songs need copy protection.
+    readonly property var known: [["Google Docs", "docs.google.com/document/"], ["Google Classroom", "classroom.google.com/"], ["Google Drive", "drive.google.com/"], ["Gmail", "mail.google.com/"],
+        ["Google Translate", "translate.google.com/"], ["Google Maps", "www.google.com/maps"], ["Microsoft 365", "www.office.com/"], ["Outlook", "outlook.office.com/"], ["Wikipedia", "www.wikipedia.org/"],
+        ["Khan Academy", "www.khanacademy.org/"], ["Quizlet", "quizlet.com/"], ["Kahoot!", "kahoot.it/"], ["Desmos", "www.desmos.com/calculator"], ["GeoGebra", "www.geogebra.org/calculator"],
+        ["Wolfram|Alpha", "www.wolframalpha.com/"], ["Duolingo", "www.duolingo.com/"], ["IXL", "www.ixl.com/"], ["Chess.com", "www.chess.com/"], ["GitHub", "github.com/"], ["Reddit", "www.reddit.com/"], ["WhatsApp", "web.whatsapp.com/"]]
+    function appOf(site) { return Applications.list.find(a => a.site && a.exec.includes('"https://' + site[1] + '"')); }
     ListView {
         highlightFollowsCurrentItem: false
         id: list
@@ -21,7 +27,7 @@ AppWindow {
             width: list.width; topPadding: 18; bottomPadding: 18; spacing: 8
             Label { width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; size: Theme.small; text: qsTr("Websites as apps, each with its own icon, window and login. YouTube and Canvas are there already.") }
             Repeater {
-                model: Applications.list.filter(a => a.site)
+                model: Applications.list.filter(a => a.site && !root.known.some(k => { const app = root.appOf(k); return app && app.id === a.id; }))
                 Row2 {
                     required property var modelData
                     title: modelData.name; detail: (/--app "https:\/\/([^\/?#"]+)/.exec(modelData.exec) || ["", ""])[1]
@@ -29,6 +35,19 @@ AppWindow {
                 }
             }
             PushButton { glyph: "plus"; text: qsTr("Add a website"); onClicked: { name.text = address.text = ""; wrong.text = ""; adding.open(); address.input.forceActiveFocus(); } }
+            Label { width: parent.width; topPadding: 10; wrapMode: Text.Wrap; color: Theme.muted; size: Theme.small; text: qsTr("One tap puts these on the home screen, another takes them away.") }
+            Flow {
+                width: parent.width; spacing: 8
+                Repeater {
+                    model: root.known
+                    PushButton { // on or off, always in its place
+                        required property var modelData
+                        readonly property var app: root.appOf(modelData)
+                        glyph: app ? "home" : "plus"; primary: app !== undefined; text: modelData[0]
+                        onClicked: if (app) Applications.removeSite(app.id); else Applications.addSite(modelData[0], "https://" + modelData[1])
+                    }
+                }
+            }
         }
         delegate: Row2 {
             id: row
