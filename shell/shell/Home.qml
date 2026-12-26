@@ -6,6 +6,7 @@ import EliOS.Ui
 import EliOS.System
 import "qrc:/qt/qml/EliOS/Ui/pages.mjs" as Pages
 import "qrc:/qt/qml/EliOS/Apps/calc.mjs" as Calc
+import "units.mjs" as Units
 import "qrc:/qt/qml/EliOS/Shell/finding.mjs" as Finding
 Window {
     id: root
@@ -238,12 +239,13 @@ Window {
         clip: true; spacing: 4
         property bool picked: false // with the arrows
         readonly property string sum: { const v = Calc.evaluate(Finding.written(search.text)); return v === null ? "" : Calc.format(v); }
+        readonly property var measure: { const m = Units.convert(search.text); return m ? { text: Calc.format(m.value) + " " + m.unit, number: Calc.format(m.value) } : null; }
         readonly property var events: { // read again when the calendar changes
             const today = new Date();
             return !root.searching || search.length < 2 || Calendar.serial < 0 ? [] : Calendar.find(search.text.trim(), Qt.formatDate(today, "yyyy-MM-dd"))
                 .map(e => Object.assign({ when: new Date(e.day + "T12:00").toLocaleDateString(Qt.locale(), "ddd d MMM yyyy") + (e.time ? ", " + Theme.time(e.time) : "") }, e));
         }
-        model: Finding.rows(search.text, Applications.search(search.text), Pages.settings, sum, events, Finder.found)
+        model: Finding.rows(search.text, Applications.search(search.text), Pages.settings, sum, events, Finder.found, measure)
         delegate: Row2 {
             required property var modelData
             required property int index

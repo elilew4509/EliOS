@@ -69,4 +69,4 @@
 <file>glyphs/wifi-2.svg</file>
 <file>glyphs/wifi-3.svg</file>
 <file>glyphs/wifi-none.svg</file>
-</qresource><qresource prefix="/qt/qml/EliOS/Apps"><file alias="calc.mjs">apps/calc.mjs</file><file alias="cards.mjs">apps/cards.mjs</file></qresource><qresource prefix="/qt/qml/EliOS/Ui"><file alias="pages.mjs">ui/pages.mjs</file></qresource><qresource prefix="/qt/qml/EliOS/Shell"><file alias="finding.mjs">shell/finding.mjs</file></qresource></RCC>
+</qresource><qresource prefix="/qt/qml/EliOS/Apps"><file alias="calc.mjs">apps/calc.mjs</file><file alias="cards.mjs">apps/cards.mjs</file></qresource><qresource prefix="/qt/qml/EliOS/Ui"><file alias="pages.mjs">ui/pages.mjs</file></qresource><qresource prefix="/qt/qml/EliOS/Shell"><file alias="finding.mjs">shell/finding.mjs</file><file alias="units.mjs">shell/units.mjs</file></qresource></RCC>

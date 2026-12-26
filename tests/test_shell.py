@@ -299,6 +299,7 @@ def test_search_finds_more_than_apps():
         s.tap(400, row(1)); s.wait(lambda: active_app(s) == "elios-notes", "the note"); s.pump(1.2); s.shot("test-search-note")
         look("beans", "-k Return"); s.wait(lambda: active_app(s) == "elios-calendar", "the appointment"); s.pump(1.2); s.shot("test-search-day")
         look("12*7", "-k Return"); s.wait(lambda: active_app(s) == "elios-calculator", "the sum"); s.pump(1.0); s.shot("test-search-sum")
+        look("5 mi in km"); s.shot("test-search-measure"); type_text(s, "-k Return"); s.wait(lambda: active_app(s) == "elios-calculator", "the measure"); s.pump(0.8); s.shot("test-search-measure-open")
         look("wallpaper", "-k Return"); s.wait(lambda: active_app(s) == "elios-settings", "the setting"); s.pump(1.0); s.shot("test-search-page")
         look("shopping", "-k Return"); s.wait(lambda: active_app(s) == "elios-notes", "the other note, in the app that is open"); s.pump(1.0); s.shot("test-search-note-2")
         assert len([a for a in s.apps if a["app_id"] == "elios-notes"]) == 1, s.apps

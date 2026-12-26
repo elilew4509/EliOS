@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+import { plain } from "units.mjs";
 // What the search on the home screen shows, in this order. Each row: kind, name, detail, icon or glyph, and what to open.
-export function rows(text, apps, pages, sum, events, found) {
+export function rows(text, apps, pages, sum, events, found, measure) {
     const t = text.trim();
     if (!t)
         return [];
     const out = apps.map(a => ({ kind: "app", name: a.name, detail: "", icon: a.icon, glyph: "", open: a.id }));
     if (sum !== "")
         out.push({ kind: "sum", name: "= " + sum, detail: "", icon: "", glyph: "calculator", open: written(t) });
+    else if (measure)
+        out.push({ kind: "sum", name: "= " + measure.text, detail: "", icon: "", glyph: "calculator", open: measure.number });
     if (t.length > 1) {
         const words = t.toLowerCase().split(/\s+/);
         for (const p of pages)
@@ -27,7 +30,7 @@ export function written(text) {
     const t = text.trim().replace(/=$/, "").trim();
     if (!/\d/.test(t) || !/[-+*\/×÷^%!²√(−]|\dx\d|\d x \d/.test(t) || /^\d{1,4}([-\/.])\d{1,2}\1\d{1,4}$/.test(t)) // the last one is a date
         return "";
-    return t.replace(/(\d)\s*x\s*(?=\d)/g, "$1×").replace(/\*/g, "×").replace(/\//g, "÷").replace(/-/g, "−").replace(/,/g, ".").replace(/sqrt/gi, "√").replace(/\bpi\b/gi, "π").replace(/\s/g, "");
+    return plain(t).replace(/(\d)\s*x\s*(?=\d)/g, "$1×").replace(/\*/g, "×").replace(/\//g, "÷").replace(/-/g, "−").replace(/sqrt/gi, "√").replace(/\bpi\b/gi, "π").replace(/\s/g, "");
 }
 // The row that Return opens: the chosen one. The web only if somebody went there: what is typed here goes nowhere by itself.
 export function chosen(rows, index, picked) {

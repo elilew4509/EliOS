@@ -45,7 +45,7 @@ Move the line between them to give one more room; push it to an edge to have one
 
 Calendar can follow a school's or a team's calendar by its address (the check list button): in Canvas, Calendar, Calendar Feed. What is due then shows in Calendar and on the home screen.
 On the home screen: hold an app and move it to arrange apps and dock; hold and let go for its menu.
-The search on the home screen finds apps, settings, notes, appointments and files, and works out sums.
+The search on the home screen finds apps, settings, notes, appointments and files, and works out sums and measures ("5 mi in km", "72 F in C").
 Settings, Storage saves your documents, notes, pictures and settings as one zip file ("Back up"), and puts them back after a new installation.
 With a keyboard: Cmd for home, type to search, Cmd+Tab to change apps, Cmd+W to close, Esc for back.
 

@@ -508,6 +508,16 @@ int main(int argc, char **argv)
         const auto sum = [&](const char *t) { const QString w = m.property("written").call({QString::fromUtf8(t)}).toString(); return w.isEmpty() ? QString() : show(eval(w.toUtf8())); };
         CHECK(sum("12*7") == "84" && sum("12 x 7 =") == "84" && sum("1,5 + 1.5") == "3" && sum("sqrt(9)") == "3" && sum("200+10%") == "220" && sum("2^10") == "1024" && sum("10 - 4") == "6");
         CHECK(sum("2048") == "" && sum("e") == "" && sum("beans") == "" && sum("2026-12-24") == "" && sum("24.12.2026") == "" && sum("24/12/2026") == "" && sum("") == "");
+        CHECK(sum("1,000 + 500") == "1500" && sum("1,234,567.5*2") == "2469135" && sum("0,125*2") == "0.25" && sum("2*1,5") == "3");
+        const QJSValue u = js.importModule(QFileInfo(QString::fromLocal8Bit(argv[1])).path() + "/../shell/units.mjs");
+        const auto to = [&](const char *t) { const QJSValue v = u.property("convert").call({QString::fromUtf8(t)}); return v.isObject() ? QString::number(v.property("value").toNumber(), 'g', 8) + ' ' + v.property("unit").toString() : QString(); };
+        const auto is = [&](const char *t, const char *want) { const QString got = to(t); if (got != QString::fromUtf8(want)) printf("     \"%s\" is \"%s\"\n", t, qPrintable(got)); return got == QString::fromUtf8(want); };
+        CHECK(!u.isError() && is("5 mi in km", "8.04672 km") && is("72 F to C", "22.222222 °C") && is("-40 °C in °F", "-40 °F") && is("0 degrees celsius in kelvin", "273.15 K") && is("32F in c", "0 °C"));
+        CHECK(is("1/2 cup in ml", "118.29412 ml") && is("5 1/2 ft in inches", "66 in") && is("5'11\" in cm", "180.34 cm") && is("5 ft 11 in to cm", "180.34 cm") && is("5 in in cm", "12.7 cm") && is("1,000 ft in m", "304.8 m") && is("2,5 kg in lbs", "5.5115566 lb"));
+        CHECK(is("1 mi in mm", "1609344 mm") && is("100 km/h in mph", "62.137119 mph") && is("180 degrees in rad", "3.1415927 rad") && is("1 acre in m2", "4046.8564 m²") && is("10 square feet in sq m", "0.9290304 m²") && is("2 gallons into liters", "7.5708236 l") && is("1 cubic meter in l = ?", "1000 l"));
+        CHECK(is("3 days in hours", "72 h") && is("1 GB in MB", "1000 MB") && is("1 atm in kPa", "101.325 kPa") && is("8 fl oz in cups", "1 cup") && is("500 kcal in kJ", "2092 kJ"));
+        for (const char *none : {"5 mi", "5 mi in kg", "beans in a pot", "5 in km", "1/0 m in cm", "in", "", "5 to 6", "born in 2005 in m", "1.2.3 m in cm", "meet at 5 in m"})
+            CHECK(is(none, ""));
         const auto rows = [&](const char *text) { return m.property("rows").call({QString(text), js.newArray(), js.newArray(), "", js.newArray(), js.newArray()}); };
         const auto web = [&](const char *text) { return rows(text).property(0).property("open").toString(); };
         CHECK(web("fish & chips") == "https://duckduckgo.com/?q=fish%20%26%20chips" && web("example.com/a") == "https://example.com/a" && web("http://a.org") == "http://a.org" && web("javascript:alert(1)").startsWith("https://duckduckgo.com/"));

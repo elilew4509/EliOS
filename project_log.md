@@ -998,3 +998,9 @@ Photos of written work reach the iPad over Wi-Fi (D104), and Canvas mostly wants
 - Pictures are decoded in their sandbox as everywhere; the PDF is written beside the first one.
 - **A picture that can't be read ends it,** with its name in the message. A page missing in something handed in must not go unnoticed.
 - No cutting to size and no straightening: that would need a camera's view of the page, and phones do it already.
+
+### D114. The search converts measures
+"5 mi in km", "72 F in C", "1/2 cup in ml", "5'11\" in cm": length, weight, volume, area, speed, time, temperature, energy, pressure, power, data, angles. Only when the unit it is wanted in is typed, so nothing else is taken for one. Worked out on the iPad; money isn't in it, since rates would have to come from somewhere.
+
+- Cups, gallons and tons are those of the United States, like the paper sizes there (letter.h).
+- **Fault found and fixed: "1,000 + 500" gave 501.** Every comma was a decimal sign. Now commas before groups of three digits part thousands; "1,5" is still 1.5. ("1,000" as one with three decimals can't be written any more; that is how the interface's language reads it.)
