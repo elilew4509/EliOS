@@ -10,12 +10,14 @@
 #include "../src/images.h"
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
 #include <QUrl>
 #include <QtWebEngineQuick/qtwebenginequickglobal.h>
+#include <dlfcn.h>
 
 int main(int argc, char *argv[])
 {
@@ -27,6 +29,9 @@ int main(int argc, char *argv[])
     // Pages that have a dark side show it when EliOS is dark. Without a desktop's theme Qt can't be told so; the engine can.
     const QByteArray scheme = qgetenv("ELIOS_LOOK").contains(" light ") ? ",preferredColorScheme=1" : ",preferredColorScheme=0";
     qputenv("QTWEBENGINE_CHROMIUM_FLAGS", ELIOS_WEB_FLAGS + scheme + ' ' + qgetenv("QTWEBENGINE_CHROMIUM_FLAGS"));
+    // The engine's processes are Qt's own program. They take the same libraries for the GPU as this one: none (nogpu/meson.build).
+    if (Dl_info egl; dladdr(dlsym(RTLD_DEFAULT, "eglGetDisplay"), &egl) && !qEnvironmentVariableIsSet("LD_LIBRARY_PATH"))
+        qputenv("LD_LIBRARY_PATH", QFileInfo(QFile::decodeName(egl.dli_fname)).path().toUtf8());
     QtWebEngineQuick::initialize();
 
     QGuiApplication app(argc, argv);

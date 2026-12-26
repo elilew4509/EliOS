@@ -242,8 +242,29 @@ int main(int argc, char **argv)
     const auto show = [&](double v) { return calc.property("format").call({v}).toString(); };
     CHECK(eval("2+3×4") == 14 && eval("(2+3)×4") == 20 && eval("8÷4÷2") == 1 && eval("2−−3") == 5);
     CHECK(eval("−5+2") == -3 && eval("50%×80") == 40 && eval("2(3)") == 6 && eval(".5+.5") == 1);
-    CHECK(qIsNaN(eval("1÷0")) && qIsNaN(eval("2+")) && qIsNaN(eval("(2")) && qIsNaN(eval("")) && qIsNaN(eval("1.2.3")) && qIsNaN(eval("alert(1)")));
-    CHECK(qIsNaN(eval(QByteArray(200000, '(').constData())));
+    CHECK(qIsNaN(eval("1÷0")) && qIsNaN(eval("2+")) && qIsNaN(eval("")) && qIsNaN(eval("1.2.3")) && qIsNaN(eval("alert(1)")));
+    for (const char *deep : {"(", "√", "2^", "sin(", "−"})
+        CHECK(qIsNaN(eval(QByteArray(deep).repeated(200000).constData())));
+    for (const auto &[text, expected] : std::initializer_list<std::pair<const char *, const char *>>{ // "": doesn't work out
+             {"2+3×4", "14"}, {"−3²", "−9"}, {"(−3)²", "9"}, {"2^3^2", "512"}, {"2^−1", "0.5"}, {"200+10%", "220"}, {"200−10%", "180"}, {"50%", "0.5"}, {"200×10%",
+             "20"}, {"5+10%×2", "5.2"}, {"sin(30)", "0.5"}, {"sin(180)", "0"}, {"cos(90)", "0"}, {"cos(60)", "0.5"}, {"tan(90)", ""}, {"sin⁻¹(1)", "90"},
+             {"cos⁻¹(0.5)", "60"}, {"√9", "3"}, {"√(9+16", "5"}, {"2√9", "6"}, {"2π", "6.28318530718"}, {"3!", "6"}, {"170!+1", "7.25741561531×10^306"}, {"171!",
+             ""}, {"2.5!", ""}, {"ln(e)", "1"}, {"log(1000)", "3"}, {"1÷0", ""}, {"0.1+0.2", "0.3"}, {"2(3+4)", "14"}, {"(2)(3)", "6"}, {"1.5×10^21÷3", "5×10^20"},
+             {"", ""}, {"2+", ""}, {"()", ""}, {")", ""}, {"2)", ""}, {"5−−3", "8"}, {"√−4", ""}, {"2e", "5.43656365692"}, {"1÷3×3", "1"}, {"100+5%+5%", "110.25"},
+             {"5%%", "0.0005"}, {"−2^2", "−4"}, {"1..2", ""}, {"3 4", "34"}, {"π2", "6.28318530718"}, {"sin", ""}, {"sin(", ""}, {"1÷10^9", "1×10^−9"}, {"9^0.5",
+             "3"}, {"8^(1÷3)", "2"}, {"(−8)^(1÷3)", ""}, {"tan(45)", "1"}}) {
+        const double v = eval(text);
+        const bool right = (qIsNaN(v) ? QString() : show(v)) == expected;
+        CHECK(right);
+        if (!right)
+            printf("%s: %s, expected %s\n", text, qPrintable(show(v)), expected);
+    }
+    const auto radians = [&](const char *t) { return calc.property("evaluate").call({QString::fromUtf8(t), false}).toNumber(); };
+    CHECK(radians("sin(π)") == 0 && radians("sin(π÷2)") == 1 && radians("tan⁻¹(1)×4") == M_PI);
+    const auto add = [&](const char *t, const char *key) { return calc.property("append").call({QString::fromUtf8(t), QString::fromUtf8(key), true}).toString(); };
+    CHECK(add("−3", "²") == "(−3)²" && add("5", "²") == "5²" && add("5", "π") == "π" && add("5", "×") == "5×"); // after a result
+    const auto shorter = [&](const char *t) { return calc.property("shorten").call({QString::fromUtf8(t)}).toString(); };
+    CHECK(shorter("2+sin⁻¹(") == "2+" && shorter("2+ln(") == "2+" && shorter("12") == "1" && shorter("") == "");
     CHECK(show(0.1 + 0.2) == "0.3" && show(-4) == "−4" && show(-0.0) == "0");
     CHECK(eval(show(1e21).toUtf8().constData()) == 1e21); // a result can be used again
     // Alarms. 24 December 2026 is a Thursday.

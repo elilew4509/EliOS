@@ -173,6 +173,21 @@ def test_shell_crash_keeps_apps_and_light():
         assert [x["id"] for x in s.apps] == [a["id"]]
 
 
+def test_calculator():
+    with ShellSession() as s:
+        ready(s); s.start("elios-calculator"); s.pump(0.6)
+        def after(keys, *taps):
+            """What the large line shows then."""
+            if keys: subprocess.run(["wtype", keys], env=s.env, check=True)
+            for t in taps: s.tap(*t); s.pump(0.1)
+            s.pump(0.4); w, _, data = s.shot("test-calculator"); return [data[(y * w + 1500) * 3:(y * w + 2020) * 3] for y in range(340, 430)]
+        four, five, equals = (512, 512), (654, 512), (938, 704)
+        typed = after("s30)*8="); assert after("C", four) == typed, "sin(30°) × 8 is not 4"  # as 4 looks from its key
+        assert after("C") != typed and after("", (900, 137)) == typed, "the last result, from the list"
+        half = after("C", (86, 320), (796, 608), (512, 704), equals)  # sin 30 =
+        assert after("C0.5") == half and after("", five) != half
+
+
 def test_notifications():
     with ShellSession() as s:
         ready(s)

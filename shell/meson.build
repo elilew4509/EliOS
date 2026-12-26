@@ -65,7 +65,8 @@ if get_option('web')
   executable('elios-web', 'web/main.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp', qt.compile_moc(headers: files('src/config.h', 'web/awake.h', 'web/doorbell.h', 'web/shelf.h'), dependencies: qt_deps), ui_module,
     qt.qml_module('EliOS.Web', version: '1.0', qml_sources: files('web/Page.qml', 'web/Picker.qml', 'web/Web.qml'), dependencies: qt_deps),
     resources, qt.compile_resources(name: 'web', sources: 'web/web.qrc'),
-    dependencies: [qt_deps, web_engine, wayland_client], cpp_args: ['-DELIOS_WEB_FLAGS="--enable-low-end-device-mode --blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"'], install: true)
+    dependencies: [qt_deps, web_engine, wayland_client], cpp_args: ['-DELIOS_WEB_FLAGS="--enable-low-end-device-mode --blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"'],
+    link_args: nogpu_args, link_depends: nogpu, build_rpath: nogpu_build, install_rpath: nogpu_installed, install: true)
 endif
 
 names = ['shell', 'settings', 'files', 'monitor', 'calculator', 'text', 'viewer', 'store', 'notes', 'clock', 'calendar', 'sketch', 'music', 'reader']

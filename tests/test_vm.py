@@ -199,7 +199,7 @@ def clock_is_set():
     """The clock never goes back at a start, and when it is set, everything follows at once."""
     now = lambda: int(ssh("date +%s"))
     def restarted(by):  # the clock set to so many seconds after what was kept, then the service as at a start
-        return ssh(f"rc-service elios-clock stop > /dev/null; kept=$(stat -c %Y /var/lib/misc/elios-time); date -s @$((kept + {by})) > /dev/null; rc-service elios-clock start > /dev/null; echo $(($(date +%s) - kept))", root=True)
+        return ssh(f"rc-service --nodeps elios-clock stop > /dev/null; kept=$(stat -c %Y /var/lib/misc/elios-time); date -s @$((kept + {by})) > /dev/null; rc-service --nodeps elios-clock start > /dev/null; echo $(($(date +%s) - kept))", root=True)
     real = now(); began = time.time()
     back = lambda: ssh(f"date -s @{int(real + time.time() - began)} > /dev/null", root=True)
     try:
@@ -218,6 +218,7 @@ def clock_is_set():
         ssh(f"grep -v '^timerEnd' {conf} > {conf}.new; mv {conf}.new {conf}")
     finally:
         back(); time.sleep(1)
+    assert "started" in ssh("rc-status -a | grep syslog"), "the log was stopped with the clock"
 
 
 def report():
