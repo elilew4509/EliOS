@@ -11,21 +11,33 @@ AppWindow {
         ["Khan Academy", "www.khanacademy.org/"], ["Quizlet", "quizlet.com/"], ["Kahoot!", "kahoot.it/"], ["Desmos", "www.desmos.com/calculator"], ["GeoGebra", "www.geogebra.org/calculator"],
         ["Wolfram|Alpha", "www.wolframalpha.com/"], ["Duolingo", "www.duolingo.com/"], ["IXL", "www.ixl.com/"], ["Chess.com", "www.chess.com/"], ["GitHub", "github.com/"], ["Reddit", "www.reddit.com/"], ["WhatsApp", "web.whatsapp.com/"]]
     function appOf(site) { return Applications.list.find(a => a.site && a.exec.includes('"https://' + site[1] + '"')); }
-    ListView {
-        highlightFollowsCurrentItem: false
-        id: list
-        anchors { fill: parent; leftMargin: 16; rightMargin: 16 }
-        clip: true; spacing: 8; boundsBehavior: Flickable.StopAtBounds
-        model: Catalogue.list
-        header: Column {
-            width: list.width; bottomPadding: 10; spacing: 8
-            Label { width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; size: Theme.small; text: qsTr("From Alpine Linux. Every app runs in a sandbox: it can't see your files or other apps unless you allow it in Settings.") }
-            Label { width: parent.width; visible: text; wrapMode: Text.Wrap; color: Theme.danger; text: Catalogue.error }
-        }
-        // Many apps of other tablets are websites as well. One of those can have its icon here too.
-        footer: Column {
-            width: list.width; topPadding: 18; bottomPadding: 18; spacing: 8
-            Label { width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; size: Theme.small; text: qsTr("Websites as apps, each with its own icon, window and login. YouTube and Canvas are there already.") }
+    // Always in sight, wherever the list is.
+    Label { id: failed; anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 16; rightMargin: 16 } wrapMode: Text.Wrap; color: Theme.danger; text: Catalogue.error }
+    // No ListView: that one jumps when the catalogue is read again, and these are few.
+    Flickable {
+        anchors { fill: parent; topMargin: failed.text ? failed.height + 10 : 0; leftMargin: 16; rightMargin: 16 }
+        clip: true; boundsBehavior: Flickable.StopAtBounds
+        contentHeight: list.height
+        Column {
+            id: list
+            width: parent.width; topPadding: 8; bottomPadding: 18; spacing: 8
+            Label { bottomPadding: 6; width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; size: Theme.small; text: qsTr("From Alpine Linux. Every app runs in a sandbox: it can't see your files or other apps unless you allow it in Settings.") }
+            Repeater {
+                model: Catalogue.list
+                Row2 {
+                    id: row
+                    required property var modelData
+                    readonly property bool mine: Catalogue.busy === modelData.key
+                    readonly property var app: Applications.find(modelData.id)
+                    title: modelData.name; detail: modelData.summary
+                    implicitHeight: 76
+                    Label { visible: row.mine; height: Theme.touch; color: Theme.muted; text: Catalogue.progress > 0 ? Math.round(Catalogue.progress * 100) + "%" : qsTr("Starting...") }
+                    PushButton { visible: !row.mine && row.modelData.installed; text: qsTr("Remove"); enabled: !Catalogue.busy; onClicked: Catalogue.remove(row.modelData.key) }
+                    PushButton { visible: !row.mine && !row.modelData.installed; text: qsTr("Install"); primary: true; enabled: !Catalogue.busy; onClicked: Catalogue.install(row.modelData.key) }
+                }
+            }
+            // Many apps of other tablets are websites as well. One of those can have its icon here too.
+            Label { topPadding: 14; width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; size: Theme.small; text: qsTr("Websites as apps, each with its own icon, window and login. YouTube and Canvas are there already.") }
             Repeater {
                 model: Applications.list.filter(a => a.site && !root.known.some(k => { const app = root.appOf(k); return app && app.id === a.id; }))
                 Row2 {
@@ -48,17 +60,6 @@ AppWindow {
                     }
                 }
             }
-        }
-        delegate: Row2 {
-            id: row
-            required property var modelData
-            readonly property bool mine: Catalogue.busy === modelData.key
-            readonly property var app: Applications.find(modelData.id)
-            title: modelData.name; detail: modelData.summary
-            implicitHeight: 76
-            Label { visible: row.mine; height: Theme.touch; color: Theme.muted; text: Catalogue.progress > 0 ? Math.round(Catalogue.progress * 100) + "%" : qsTr("Starting...") }
-            PushButton { visible: !row.mine && row.modelData.installed; text: qsTr("Remove"); enabled: !Catalogue.busy; onClicked: Catalogue.remove(row.modelData.key) }
-            PushButton { visible: !row.mine && !row.modelData.installed; text: qsTr("Install"); primary: true; enabled: !Catalogue.busy; onClicked: Catalogue.install(row.modelData.key) }
         }
     }
     Dialog {

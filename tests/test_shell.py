@@ -467,6 +467,11 @@ def test_get_apps():
         s.tap(950, row(4)); s.pump(0.4); s.shot("test-store-busy"); s.wait(lambda: "gnome-mines" in world(), "mines")
         s.pump(0.5); s.tap(950, row(5)); s.pump(1.2); s.shot("test-store-error")
         s.tap(950, row(4) + 32); s.wait(lambda: "gnome-mines" not in world(), "mines removed")
+        # The list stays where the finger left it while apps are installed: it is longer than the screen.
+        s.swipe(500, 700, 500, 100); s.pump(1.2); before = s.shot("test-store-end")
+        s.tap(950, 270); s.wait(lambda: "gnome-mines" in world(), "mines again"); s.pump(1); after = s.shot("test-store-end-2")
+        assert all(pixel(before, x, y) == pixel(after, x, y) for x in range(40, 1600, 7) for y in range(880, 1500, 7)), "the list has moved"
+        assert not qml(s), qml(s)
 
 
 def test_a_website_as_an_app():

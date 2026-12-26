@@ -932,3 +932,4 @@ Files came onto the iPad only through websites or the cable. Files has a button 
 - **Left out:** Discord answered with "no authorisation" in the test. Spotify's page opens, but its songs need copy protection, which our engine doesn't have (known, not tried).
 - **Their icons carry letters of the name** ("GC", "Gma"): several equal ones couldn't be told apart. We copy no logos.
 - **Fixed:** the first website that was ever added appeared on the home screen only after a restart, because its folder didn't exist yet and so wasn't watched. `test_a_website_as_an_app` now looks at the home screen, too.
+- **Get Apps no longer jumps.** With the longer list Qt's `ListView` lost its place whenever an app was installed or removed, and hid an error half under the title. It is a plain column now, and an error stays in sight above it.
