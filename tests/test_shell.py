@@ -282,6 +282,31 @@ def test_search_and_keyboard():
         s.wait(lambda: active_app(s) == "elios-calculator", "calculator")
 
 
+def test_search_finds_more_than_apps():
+    """Settings, notes by their text, appointments, files and sums; a running app is told what to show."""
+    with ShellSession() as s:
+        import datetime
+        day = datetime.date.today() + datetime.timedelta(days=9)
+        write(f"{s.home}/Documents/Notes/a.txt", "Biology\nBeans climb because of light.\n"); write(f"{s.home}/Documents/Notes/b.txt", "Shopping\nmilk\n")
+        write(f"{s.home}/Documents/Calendar.ics", f"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Beans essay due\r\nDTSTART:{day:%Y%m%d}T140000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+        write(f"{s.home}/Downloads/School/beans report.txt", "Everything about them"); write(f"{s.home}/.cache/beans.txt", "hidden")
+        ready(s)
+        def look(text, *keys):
+            if active_app(s): s.send("home"); s.pump(0.8)
+            s.events.clear(); s.tap(860, 180); s.wait(lambda: ("typing", "on") in s.events, "search field"); s.pump(0.3); type_text(s, text, *keys); s.pump(0.9)
+        look("beans"); s.shot("test-search-more")
+        row = lambda n: 72 + 56 + 8 + 30 + n * 64
+        s.tap(400, row(1)); s.wait(lambda: active_app(s) == "elios-notes", "the note"); s.pump(1.2); s.shot("test-search-note")
+        look("beans", "-k Return"); s.wait(lambda: active_app(s) == "elios-calendar", "the appointment"); s.pump(1.2); s.shot("test-search-day")
+        look("12*7", "-k Return"); s.wait(lambda: active_app(s) == "elios-calculator", "the sum"); s.pump(1.0); s.shot("test-search-sum")
+        look("wallpaper", "-k Return"); s.wait(lambda: active_app(s) == "elios-settings", "the setting"); s.pump(1.0); s.shot("test-search-page")
+        look("shopping", "-k Return"); s.wait(lambda: active_app(s) == "elios-notes", "the other note, in the app that is open"); s.pump(1.0); s.shot("test-search-note-2")
+        assert len([a for a in s.apps if a["app_id"] == "elios-notes"]) == 1, s.apps
+        look("nothing is called this", "-k Return"); assert not active_app(s), "the web is not searched by itself"; s.shot("test-search-none")
+        type_text(s, "-k Escape"); s.pump(0.5); look("beans report", "-k Return"); s.wait(lambda: active_app(s) == "elios-text", "the file"); s.pump(0.8); s.shot("test-search-file")
+        assert not qml(s), qml(s)
+
+
 def test_bluetooth_pairing():
     with ShellSession(headphones=True) as s:
         ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 170); s.pump(0.9); s.shot("test-bluetooth")

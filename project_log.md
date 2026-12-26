@@ -933,3 +933,12 @@ Files came onto the iPad only through websites or the cable. Files has a button 
 - **Their icons carry letters of the name** ("GC", "Gma"): several equal ones couldn't be told apart. We copy no logos.
 - **Fixed:** the first website that was ever added appeared on the home screen only after a restart, because its folder didn't exist yet and so wasn't watched. `test_a_website_as_an_app` now looks at the home screen, too.
 - **Get Apps no longer jumps.** With the longer list Qt's `ListView` lost its place whenever an app was installed or removed, and hid an error half under the title. It is a plain column now, and an error stays in sight above it.
+
+### D107. The search finds more than apps
+On the home screen it now shows, below the apps: a sum (`12*7`), pages of Settings (also by other words: "wallpaper", "pin"), appointments of the next year, notes by their text, files by their name, and last the web.
+
+- **No index.** A thread reads the disk 0.15 s after the last letter, and stops at the next one. An index would cost memory and battery all day for a tablet with few files. Limits: 30,000 files, notes up to 2 MB. Hidden folders are left out.
+- **Nothing typed here leaves the iPad by itself.** "Search the web" is a line one has to tap or go to with the arrows; Return alone never opens it, even if nothing else was found.
+- **An app that is open is told what to show**, instead of being started twice: the shell leaves the word in a file in the runtime folder, and the app takes it when it comes to the front. Apps in the sandbox don't see that folder. After a minute it no longer counts.
+- The names of the pages of Settings are in one table now, for Settings and the search.
+- Checked by touch and keys on the PC (`test_search_finds_more_than_apps`) and in the unit tests. **Not measured on the iPad:** how long a search takes there.

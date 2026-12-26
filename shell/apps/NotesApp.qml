@@ -23,6 +23,7 @@ AppWindow {
     onActiveChanged: active ? refresh() : keep()
     onClosing: event => { keep(); event.accepted = message === ""; message = ""; }
     Component.onCompleted: if (wide && notes.length) show(notes[0].path)
+    Asked { onCame: what => { search.text = ""; root.show(what); } } // from the search
 
     Shortcut { sequences: [StandardKey.New]; onActivated: root.begin() }
     Shortcut { sequences: [StandardKey.Find]; onActivated: { if (!root.wide && root.open) root.leave(); search.input.forceActiveFocus(); } }

@@ -34,10 +34,10 @@ apps_module = qt.qml_module('EliOS.Apps', version: '1.0',
   dependencies: qt_deps)
 
 backend_sources = [virtual_keyboard, idle_inhibit, files('web/awake.cpp', 'src/alarms.cpp', 'src/applications.cpp', 'src/audio.cpp', 'src/bluetooth.cpp', 'src/calendar.cpp', 'src/catalogue.cpp', 'src/chime.cpp', 'src/compositor.cpp',
-  'src/config.cpp', 'src/device.cpp', 'src/exchange.cpp', 'src/feeds.cpp', 'src/filework.cpp', 'src/document.cpp', 'src/files.cpp', 'src/headphones.cpp', 'src/helperstart.cpp', 'media/remote.cpp', 'src/images.cpp', 'src/keyboard.cpp', 'src/marks.cpp', 'src/meters.cpp',
+  'src/config.cpp', 'src/device.cpp', 'src/exchange.cpp', 'src/feeds.cpp', 'src/filework.cpp', 'src/finder.cpp', 'src/document.cpp', 'src/files.cpp', 'src/headphones.cpp', 'src/helperstart.cpp', 'media/remote.cpp', 'src/images.cpp', 'src/keyboard.cpp', 'src/marks.cpp', 'src/meters.cpp',
   'src/notes.cpp', 'src/notifications.cpp', 'src/nowplaying.cpp', 'src/paper.cpp', 'src/pictures.cpp', 'src/pin.cpp', 'src/player.cpp', 'src/pond.cpp', 'src/report.cpp', 'src/screenshot.cpp', 'src/arrivals.cpp', 'src/sketchpad.cpp', 'src/storage.cpp', 'src/textfile.cpp', 'src/wifi.cpp', 'src/words.cpp')]
 backend_moc = qt.compile_moc(headers: files('src/alarms.h', 'src/applications.h', 'src/audio.h', 'src/bluetooth.h', 'src/calendar.h', 'src/catalogue.h', 'src/compositor.h',
-  'src/config.h', 'src/device.h', 'src/document.h', 'src/exchange.h', 'web/awake.h', 'src/files.h', 'src/filework.h', 'src/headphones.h', 'src/keyboard.h', 'src/marks.h', 'src/meters.h', 'src/notes.h', 'src/notifications.h', 'src/nowplaying.h', 'src/paper.h', 'src/pin.h', 'src/player.h', 'src/pond.h', 'src/report.h', 'src/screenshot.h', 'src/shown.h', 'src/arrivals.h', 'src/sketchpad.h', 'src/storage.h', 'src/textfile.h', 'src/wifi.h', 'src/words.h'),
+  'src/config.h', 'src/device.h', 'src/document.h', 'src/exchange.h', 'web/awake.h', 'src/files.h', 'src/filework.h', 'src/finder.h', 'src/headphones.h', 'src/keyboard.h', 'src/marks.h', 'src/meters.h', 'src/notes.h', 'src/notifications.h', 'src/nowplaying.h', 'src/paper.h', 'src/pin.h', 'src/player.h', 'src/pond.h', 'src/report.h', 'src/screenshot.h', 'src/shown.h', 'src/arrivals.h', 'src/sketchpad.h', 'src/storage.h', 'src/textfile.h', 'src/wifi.h', 'src/words.h'),
   sources: files('src/player.cpp'), dependencies: qt_deps)
 shell_args = ['-DELIOS_VERSION="' + meson.project_version() + '"']
 

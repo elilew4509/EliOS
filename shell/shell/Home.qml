@@ -4,12 +4,16 @@ import QtQuick.Window
 import org.kde.layershell as LayerShell
 import EliOS.Ui
 import EliOS.System
+import "qrc:/qt/qml/EliOS/Ui/pages.mjs" as Pages
+import "qrc:/qt/qml/EliOS/Apps/calc.mjs" as Calc
+import "qrc:/qt/qml/EliOS/Shell/finding.mjs" as Finding
 Window {
     id: root
     property bool searching: false
     property var menuApp: null
     property string opening: "" // the app that was tapped, until its window is there
     signal launch(string id)
+    signal find(var row) // open what the search found
     readonly property color ink: Theme.text
     readonly property var dockApps: Config.dock.map(id => Applications.find(id)).filter(a => a.id !== undefined)
     readonly property var gridApps: {
@@ -128,17 +132,17 @@ Window {
             width: root.searching ? parent.width : 220; height: 48
             color: Theme.background; border { width: 1; color: root.searching ? Theme.accent : Theme.line }
             Label { x: 16; height: parent.height; text: ">"; color: Theme.accent; font.weight: Font.Bold }
-            Label { x: 34; height: parent.height; text: qsTr("Search apps"); color: Theme.muted; visible: !search.text }
+            Label { x: 34; height: parent.height; text: qsTr("Search"); color: Theme.muted; visible: !search.text }
             TextInput {
                 id: search
                 enabled: root.searching
                 anchors { fill: parent; leftMargin: 34; rightMargin: 56 }
                 verticalAlignment: TextInput.AlignVCenter; clip: true
                 color: Theme.text; font { family: Theme.face(Theme.body); pixelSize: Theme.snap(Theme.body) }
-                onAccepted: if (results.count) root.launch(results.model[Math.max(0, results.currentIndex)].id)
-                onTextChanged: results.currentIndex = 0
-                Keys.onUpPressed: results.decrementCurrentIndex()
-                Keys.onDownPressed: results.incrementCurrentIndex()
+                onAccepted: { const row = Finding.chosen(results.model, results.currentIndex, results.picked); if (row) root.find(row); }
+                onTextChanged: { results.currentIndex = 0; results.picked = false; Finder.text = text; }
+                Keys.onUpPressed: { results.picked = true; results.decrementCurrentIndex(); }
+                Keys.onDownPressed: { results.picked = true; results.incrementCurrentIndex(); }
                 Keys.onEscapePressed: root.closeSearch()
                 TextTools {}
             }
@@ -229,17 +233,23 @@ Window {
         visible: root.searching
         anchors { top: header.bottom; topMargin: 8; left: header.left; right: header.right; bottom: parent.bottom }
         clip: true; spacing: 4
-        model: Applications.search(search.text)
+        property bool picked: false // with the arrows
+        readonly property string sum: { const v = Calc.evaluate(Finding.written(search.text)); return v === null ? "" : Calc.format(v); }
+        readonly property var events: { // read again when the calendar changes
+            const today = new Date();
+            return !root.searching || search.length < 2 || Calendar.serial < 0 ? [] : Calendar.find(search.text.trim(), Qt.formatDate(today, "yyyy-MM-dd"))
+                .map(e => Object.assign({ when: new Date(e.day + "T12:00").toLocaleDateString(Qt.locale(), "ddd d MMM yyyy") + (e.time ? ", " + Theme.time(e.time) : "") }, e));
+        }
+        model: Finding.rows(search.text, Applications.search(search.text), Pages.settings, sum, events, Finder.found)
         delegate: Row2 {
             required property var modelData
             required property int index
             chosen: Compositor.keyboard && search.text && ListView.isCurrentItem // what Return opens
             width: ListView.view.width
-            title: modelData.name; pressable: true
-            onClicked: root.launch(modelData.id)
-            AppIcon { icon: parent.parent.modelData.icon; name: parent.parent.modelData.name; size: 40; color: parent.parent.chosen ? Theme.inverse : Theme.accent }
+            title: modelData.name; detail: modelData.detail; glyph: modelData.glyph; pressable: true
+            onClicked: root.find(modelData)
+            AppIcon { readonly property var row: parent.parent; visible: row.modelData.kind === "app"; icon: visible ? row.modelData.icon : ""; name: row.modelData.name; size: 40; color: row.chosen ? Theme.inverse : Theme.accent }
         }
-        Label { visible: search.text && !results.count; y: 16; text: qsTr("No app is called that."); color: root.ink }
     }
 
     // Where the carried app would go, and the app under the finger. Only these move; nothing else is drawn again.

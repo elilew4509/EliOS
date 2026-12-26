@@ -35,6 +35,7 @@ AppWindow {
     readonly property string file: Arguments[0] || ""
     readonly property int inFile: file ? Calendar.count(file) : 0
     Component.onCompleted: if (file) taking.open()
+    Asked { onCame: what => { if (!root.editing && /^\d{4}-\d\d-\d\d$/.test(what)) { root.view = ""; root.go(what); } } } // from the search
     actions: [
         PushButton { visible: root.width >= 480; glyph: "back"; onClicked: root.turn(-1) },
         PushButton { text: qsTr("Today"); onClicked: root.go(root.today) },

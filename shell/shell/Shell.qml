@@ -61,6 +61,21 @@ Scope {
             Applications.launch(app.id);
         }
     }
+    // What the search found.
+    function openFound(row) {
+        const app = { sum: "elios-calculator", page: "elios-settings", event: "elios-calendar", note: "elios-notes" }[row.kind];
+        if (app) { Finder.ask(app, row.open); openApp(app); return; }
+        if (row.kind === "app") { openApp(row.open); return; }
+        home.closeSearch();
+        if (row.kind === "web") {
+            const running = Compositor.windows.find(w => Applications.find(w.app_id).id === "web");
+            Applications.launch("web", row.open); // one that runs takes the address from the new one
+            if (running) Compositor.send("show " + running.id);
+        } else {
+            const reader = Applications.openers(row.open)[0];
+            if (reader) Applications.launch(reader.id, row.open); else Applications.launch("elios-files", FileSystem.parentOf(row.open));
+        }
+    }
     // What a message is about, where that is a file: a screenshot, a download.
     property var files: ({}) // the message's number: { app, file }
     function openNote(note) {
@@ -293,7 +308,7 @@ Scope {
     Binding { target: Words; property: "language"; value: shell.wantsWords ? Config.suggestions : "" }
     Binding { target: Words; property: "learns"; value: Config.learnWords }
     TouchKeyboard { terminal: { const w = Compositor.windows.find(w => w.id === Compositor.active); return !!w && w.app_id === "foot"; } }
-    Home { id: home; opening: shell.launching; onLaunch: id => shell.openApp(id) }
+    Home { id: home; opening: shell.launching; onLaunch: id => shell.openApp(id); onFind: row => shell.openFound(row) }
     StatusBar { unread: Notifications.list.length }
     Instantiator {
         active: shell.panel === "control-center"

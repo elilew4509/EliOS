@@ -9,6 +9,7 @@
 #include "../shell/src/config.h"
 #include "../shell/src/device.h"
 #include "../shell/src/filework.h"
+#include "../shell/src/finder.h"
 #include "../shell/src/meters.h"
 #include "../shell/src/sketchpad.h"
 #include "../shell/src/storage.h"
@@ -302,6 +303,10 @@ int main(int argc, char **argv)
         run("2027-01-07 17:59:59");
         CHECK(run("2027-01-07 18:00:00").startsWith("remind Choir"));
         const QVariantMap back = Calendar().on("2026-12-31").value(0).toMap(); // read by another program
+        { // The search: the next day of a repeated one, all words, any case, nothing older.
+            const auto found = [&](const char *text, const char *from) { const QVariantMap f = calendar.find(text, from).value(0).toMap(); return f["day"].toString() + ' ' + f["time"].toString(); };
+            CHECK(found("choir", "2026-12-31") == "2026-12-31 19:00" && found("LOW cho", "2027-01-01") == "2027-01-07 19:00" && found("cello", "2027-01-01") == " " && found(" ", "2027-01-01") == " " && found("choir", "x") == " ");
+        }
         CHECK(back["title"] == e["title"] && back["notes"] == e["notes"] && back["start"] == "19:00" && back["end"] == "20:30" && back["remind"] == 60 && back["colour"] == 4 && back["repeat"] == "weekly");
         QFile file(home.path() + "/Documents/Calendar.ics");
         CHECK(file.open(QIODevice::ReadOnly));
@@ -435,6 +440,47 @@ int main(int argc, char **argv)
     int steps = 0;
     while (pad.canUndo()) { pad.undo(); steps++; }
     CHECK(steps > 20 && steps < 200);
+    { // The search on the home screen: what is a sum, and what Return opens.
+        const QJSValue m = js.importModule(QFileInfo(QString::fromLocal8Bit(argv[1])).path() + "/../shell/finding.mjs");
+        CHECK(!m.isError());
+        const auto sum = [&](const char *t) { const QString w = m.property("written").call({QString::fromUtf8(t)}).toString(); return w.isEmpty() ? QString() : show(eval(w.toUtf8())); };
+        CHECK(sum("12*7") == "84" && sum("12 x 7 =") == "84" && sum("1,5 + 1.5") == "3" && sum("sqrt(9)") == "3" && sum("200+10%") == "220" && sum("2^10") == "1024" && sum("10 - 4") == "6");
+        CHECK(sum("2048") == "" && sum("e") == "" && sum("beans") == "" && sum("2026-12-24") == "" && sum("24.12.2026") == "" && sum("24/12/2026") == "" && sum("") == "");
+        const auto rows = [&](const char *text) { return m.property("rows").call({QString(text), js.newArray(), js.newArray(), "", js.newArray(), js.newArray()}); };
+        const auto web = [&](const char *text) { return rows(text).property(0).property("open").toString(); };
+        CHECK(web("fish & chips") == "https://duckduckgo.com/?q=fish%20%26%20chips" && web("example.com/a") == "https://example.com/a" && web("http://a.org") == "http://a.org" && web("javascript:alert(1)").startsWith("https://duckduckgo.com/"));
+        CHECK(rows("  ").property("length").toInt() == 0 && rows("a").property("length").toInt() == 0);
+        const QJSValue only = rows("beans");
+        CHECK(m.property("chosen").call({only, 0, false}).isNull() && m.property("chosen").call({only, 0, true}).property("kind").toString() == "web" && m.property("chosen").call({js.newArray(), 0, true}).toVariant().isNull());
+    }
+    { // What it finds on the disk.
+        QTemporaryDir there;
+        const auto put = [&](const char *name, const QByteArray &text) { const QString p = there.path() + '/' + name; QDir().mkpath(QFileInfo(p).path()); QFile f(p); return f.open(QIODevice::WriteOnly) && f.write(text) == text.size(); };
+        CHECK(put("Documents/Notes/a.txt", "Biology\n\nBeans climb.\n") && put("Documents/Notes/b.md", "Beans\nsoup") && put("Documents/Notes/c.txt", QByteArray("Long\n") + QByteArray(500, 'x') + " beans " + QByteArray(500, 'y')));
+        CHECK(put("Downloads/School/Beans report.pdf", "") && put("Pictures/my beans.png", "") && put(".cache/beans", "") && put("Documents/other.txt", "beans"));
+        CHECK(QFile::link("/", there.path() + "/beans everywhere"));
+        std::atomic_bool stop = false;
+        const auto names = [&](const char *text) { QStringList out; for (const QVariant &v : Finder::search(there.path(), text, stop)) out << v.toMap()["title"].toString(); std::sort(out.begin(), out.end()); return out.join('|'); };
+        CHECK(names("BEANS") == "Beans|Beans report.pdf|Biology|Long|my beans.png" && names("beans climb") == "Biology" && names("report beans") == "Beans report.pdf" && names("nothing") == "" && names("") == "");
+        for (const QVariant &v : Finder::search(there.path(), "beans", stop)) {
+            const QVariantMap f = v.toMap();
+            if (f["title"] == "Biology") CHECK(f["detail"] == "Beans climb." && f["kind"] == "note");
+            if (f["title"] == "Beans") CHECK(f["detail"] == "");
+            if (f["title"] == "Long") CHECK(f["detail"].toString().contains(" beans ") && f["detail"].toString().size() <= 160);
+            if (f["title"] == "my beans.png") CHECK(f["detail"] == "Pictures" && f["kind"] == "file");
+        }
+        stop = true;
+        CHECK(names("beans") == "");
+        const QByteArray before = qgetenv("XDG_RUNTIME_DIR");
+        qputenv("XDG_RUNTIME_DIR", there.path().toUtf8());
+        CHECK(Asked::leave("elios-notes", "/a b\nc") && Asked::take("elios-files") == "" && Asked::take("elios-notes") == "/a b\nc" && Asked::take("elios-notes") == "" && !Asked::leave("../x", "y") && !Asked::leave("", "y"));
+        CHECK(Asked::leave("elios-notes", "old"));
+        QFile old(there.path() + "/elios-asked-elios-notes");
+        CHECK(old.open(QIODevice::ReadWrite) && old.setFileTime(QDateTime::currentDateTime().addSecs(-100), QFileDevice::FileModificationTime));
+        old.close();
+        CHECK(Asked::take("elios-notes") == "" && !QFile::exists(old.fileName()));
+        qputenv("XDG_RUNTIME_DIR", before);
+    }
     { // Addresses, as the browser understands them
         QJSEngine js;
         const QJSValue m = js.importModule(QFileInfo(QString::fromLocal8Bit(argv[1])).path() + "/../web/sites.mjs");

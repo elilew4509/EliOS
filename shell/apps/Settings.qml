@@ -2,20 +2,13 @@
 import QtQuick
 import EliOS.Ui
 import EliOS.System
+import "qrc:/qt/qml/EliOS/Ui/pages.mjs" as Pages
 AppWindow {
     id: root
     property string page: pages.some(p => p.id === Arguments[0]) ? Arguments[0] : "wifi" // "elios-settings developer"
     readonly property bool wide: width >= 760
     property bool showingPage: false
-    readonly property var pages: [
-        { id: "wifi", name: qsTr("Wi-Fi"), glyph: "wifi-3" }, { id: "bluetooth", name: qsTr("Bluetooth"), glyph: "bluetooth" },
-        { id: "display", name: qsTr("Display"), glyph: "sun" }, { id: "sound", name: qsTr("Sound"), glyph: "volume" },
-        { id: "appearance", name: qsTr("Appearance"), glyph: "moon" }, { id: "time", name: qsTr("Date and time"), glyph: "clock" }, { id: "gestures", name: qsTr("Gestures"), glyph: "hand" },
-        { id: "keyboard", name: qsTr("Keyboard"), glyph: "keyboard" },
-        { id: "lock", name: qsTr("Screen lock"), glyph: "lock" },
-        { id: "apps", name: qsTr("Apps"), glyph: "grid" }, { id: "battery", name: qsTr("Battery"), glyph: "power" },
-        { id: "storage", name: qsTr("Storage"), glyph: "folder" },
-        { id: "about", name: qsTr("About"), glyph: "info" }, { id: "developer", name: qsTr("Developer"), glyph: "terminal", hidden: true }] // through About
+    readonly property var pages: Pages.settings
     title: wide || !showingPage ? qsTr("Settings") : pages.find(p => p.id === page).name
     canGoBack: !wide && showingPage
     onBack: () => {
@@ -24,6 +17,7 @@ AppWindow {
         if (!canGoBack) return false;
         showingPage = false; return true;
     }
+    Asked { onCame: what => { if (root.pages.some(p => p.id === what)) { touch.active = false; root.page = what; root.showingPage = true; sheet.contentY = 0; } } } // from the search
     ListView {
         highlightFollowsCurrentItem: false
         id: menu

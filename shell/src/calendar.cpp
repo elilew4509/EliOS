@@ -506,6 +506,33 @@ QVariantList Calendar::on(const QString &iso) const
     return out;
 }
 
+QVariantList Calendar::find(const QString &text, const QString &from) const
+{
+    const QStringList words = text.split(' ', Qt::SkipEmptyParts);
+    const QDate first = QDate::fromString(from, Qt::ISODate);
+    if (words.isEmpty() || !first.isValid())
+        return {};
+    QList<std::pair<QDateTime, const Event *>> found;
+    for (const QList<Event> *list : {&m_events, &m_others})
+        for (const Event &e : *list) {
+            const QString all = e.title + '\n' + e.place + '\n' + e.notes;
+            if (!std::all_of(words.begin(), words.end(), [&](const QString &w) { return all.contains(w, Qt::CaseInsensitive); }))
+                continue;
+            // One that isn't repeated is there on its own days only.
+            const QDate begin = std::max(first, e.date), end = e.repeat.isEmpty() ? e.date.addDays(e.days) : first.addDays(366);
+            for (QDate d = begin; d <= end && d <= first.addDays(366); d = d.addDays(1))
+                if (e.covers(d)) {
+                    found.append({QDateTime(d, e.start.isValid() ? e.start : QTime(0, 0)), &e});
+                    break;
+                }
+        }
+    std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    QVariantList out;
+    for (const auto &[when, e] : std::as_const(found).first(std::min<qsizetype>(5, found.size())))
+        out << QVariantMap{{"title", e->title}, {"day", when.date().toString(Qt::ISODate)}, {"time", e->start.toString("HH:mm")}};
+    return out;
+}
+
 QVariantList Calendar::month(const QString &iso) const
 {
     const QDate first = QDate::fromString(iso, Qt::ISODate);

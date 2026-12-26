@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
 import EliOS.Ui
+import EliOS.System
 import "calc.mjs" as Calc
 AppWindow {
     id: root
@@ -36,6 +37,7 @@ AppWindow {
         press(k);
         return true;
     }
+    Asked { onCame: what => { root.expression = what; root.done = false; root.press("="); } } // from the search
     ListModel { id: tape }
     component Key: PushButton {
         required property string modelData

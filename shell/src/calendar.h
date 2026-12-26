@@ -36,6 +36,7 @@ public:
     int serial() const { return m_serial; }
     QString problem() const { return m_problem; }
     Q_INVOKABLE QVariantList on(const QString &day) const; // 2026-12-24; all-day ones first, then by time
+    Q_INVOKABLE QVariantList find(const QString &text, const QString &from) const; // the next day of each, at most 5; within a year
     Q_INVOKABLE QVariantList month(const QString &first) const; // 42 days: the colours of each day's events, at most 4
     Q_INVOKABLE QString save(const QVariantMap &event);  // error text or ""
     Q_INVOKABLE QString remove(const QString &uid);

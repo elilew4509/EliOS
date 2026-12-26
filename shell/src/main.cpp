@@ -18,6 +18,7 @@
 #include "shown.h"
 #include "files.h"
 #include "filework.h"
+#include "finder.h"
 #include "headphones.h"
 #include "images.h"
 #include "keyboard.h"
@@ -110,6 +111,7 @@ int main(int argc, char *argv[])
         return Calendar::shared();
     });
     singleton<Notes>("Notes");
+    qmlRegisterType<Asked>("EliOS.System", 1, 0, "Asked");
     singleton<Paper>("Paper");
     qmlRegisterType<NoteStyle>("EliOS.System", 1, 0, "NoteStyle");
     qmlRegisterType<Shown>("EliOS.System", 1, 0, "Shown");
@@ -133,6 +135,7 @@ int main(int argc, char *argv[])
         singleton<Compositor>("Compositor"); // Settings only measures with it
     if (shell) {
         singleton<NowPlaying>("NowPlaying");
+        singleton<Finder>("Finder");
         singleton<Notifications>("Notifications");
         singleton<Keyboard>("Keyboard");
         singleton<Headphones>("Headphones");
