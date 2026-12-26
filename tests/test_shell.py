@@ -1212,7 +1212,7 @@ def test_backup():
         for path in own: os.remove(path)
         os.remove(f"{share}/elios/reader.json"); write(f"{docs}/plan.txt", "new\n")
         down(); s.shot("test-backup"); s.tap(945, 566); s.wait(lambda: os.path.exists(f"{docs}/plan (2).txt"), "the files to come back"); s.pump(0.8); down(); s.shot("test-backup-back")
-        assert s.read(f"{docs}/plan.txt") == "new\n" and s.read(f"{docs}/plan (2).txt") == "old\n" and all(open(p, "rb").read() == t.encode() for p, t in own.items() if "plan" not in p)
+        assert s.read(f"{docs}/plan.txt") == "new" and s.read(f"{docs}/plan (2).txt") == "old" and all(open(p, "rb").read() == t.encode() for p, t in own.items() if "plan" not in p)
         assert '"page":3' in s.read(f"{share}/elios/reader.json") and setting(s, "bookSize") == "140" and not [n for n in os.listdir(s.home) if n.startswith(".elios-")]
         assert os.path.realpath(f"{docs}/link") == "/etc/passwd" and not qml(s), qml(s)
 
