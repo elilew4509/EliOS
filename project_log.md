@@ -726,3 +726,11 @@ screen, and as reminders (1 day before unless changed).
 - Tried with a real public calendar over HTTPS (56 events), a page that is no calendar, a site that doesn't exist and one with an expired certificate. **Not tried**: a real Canvas feed; its form (addresses of
   assignments, the doubled `VALUE=DATE`) is from my knowledge of it.
 - PC suites: shell 56, browser 12, unit tests, 0 failed; two older tests (`notifications`, `headphones`) failed beside two other suites, passed three times alone, and now wait instead of counting on time.
+
+### D84. Dark pages; and no filter for trackers, because it made pages slower
+- **Dark.** The engine now tells pages whether EliOS is dark. YouTube is dark by itself since then. "Darken bright pages" in the browser's menu turns the others round, off at first since it can spoil pictures.
+  Qt can't pass this on without a desktop's theme (`setColorScheme` does nothing here, measured), so it goes to the engine as a flag.
+- **Tried and taken out: keeping big trackers and ad hosts out** (84 hosts, own list). It worked, 16 to 36 requests per page were stopped, but it was meant to save time and memory and doesn't. Measured on the PC, 40 s per
+  page, processor time and memory with and without: Ars Technica 4.7 and 5.3 s, 500 and 505 MB; the Guardian 18.0 and 18.3 s, 613 and 610 MB (once each); weather.com, five times each, **77 to 109 s with it, 24 to 27 without**,
+  and 830 to 920 MB instead of 570 to 580. Reason, seen in the requests: once Google's ad host is missing, the site loads a script that brings the ads another way, with 2,244 requests of its own. Such scripts change their names all
+  the time; keeping up needs a large list and somebody who tends it. What it would still give is privacy, which nobody asked for at this price.

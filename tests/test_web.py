@@ -202,6 +202,17 @@ def test_an_address_for_a_browser_that_is_open():
         assert not qml(s), qml(s)
 
 
+def test_dark_pages():
+    """A page with a dark side shows it, since EliOS is dark; the others stay as they are until the user wants them dark."""
+    PAGES["/dark"] = LARGE + "<title>Dark</title><script>fetch('/hit?dark=' + matchMedia('(prefers-color-scheme: dark)').matches)</script>"
+    with Site() as site, Web() as s:
+        s.browse(site.address + "/dark"); assert s.hit(site, "dark=") == "/hit?dark=true"; s.pump(1.5)
+        assert min(pixel(s.shot(), 1000, 1400)) > 240, "it is dark by itself"
+        s.tap(986, 58); s.pump(0.8); s.shot("web-menu"); s.tap(682, 372); s.pump(0.5); s.tap(100, 700)
+        s.wait(lambda: max(pixel(s.shot("web-darkened"), 1000, 1400)) < 60, "a dark page")
+        assert not qml(s), qml(s)
+
+
 def test_canvas_asks_for_the_school():
     with Web() as s:
         s.run("elios-web", "--id", "web-canvas", "--app", "canvas")

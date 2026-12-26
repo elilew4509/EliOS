@@ -23,8 +23,9 @@ int main(int argc, char *argv[])
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
         qputenv("QT_QPA_PLATFORM", "wayland");
     qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
-    if (!qEnvironmentVariableIsSet("QTWEBENGINE_CHROMIUM_FLAGS"))
-        qputenv("QTWEBENGINE_CHROMIUM_FLAGS", ELIOS_WEB_FLAGS);
+    // Pages that have a dark side show it when EliOS is dark. Without a desktop's theme Qt can't be told so; the engine can.
+    const QByteArray scheme = qgetenv("ELIOS_LOOK").contains(" light ") ? ",preferredColorScheme=1" : ",preferredColorScheme=0";
+    qputenv("QTWEBENGINE_CHROMIUM_FLAGS", ELIOS_WEB_FLAGS + scheme + ' ' + qgetenv("QTWEBENGINE_CHROMIUM_FLAGS"));
     QtWebEngineQuick::initialize();
 
     QGuiApplication app(argc, argv);

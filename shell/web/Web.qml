@@ -22,7 +22,7 @@ Window {
     visible: true; width: 1024; height: 740; color: Theme.background
     visibility: filled ? Window.FullScreen : Window.AutomaticVisibility
 
-    Settings { id: store; property string school; property string marks: "[]" }
+    Settings { id: store; property string school; property string marks: "[]"; property bool dark: false }
     readonly property var marks: JSON.parse(store.marks || "[]")
     function mark(address, title) {
         const rest = marks.filter(m => m.address !== address);
@@ -76,7 +76,7 @@ Window {
     Awake { on: root.page !== null && root.page.showing }
     Component { id: maker; Page { } }
     function add(address, request) {
-        const made = maker.createObject(sheet, { profile: profile, grown: request !== undefined });
+        const made = maker.createObject(sheet, { profile: profile, darkens: Qt.binding(() => store.dark), grown: request !== undefined });
         made.anchors.fill = sheet;
         made.visible = Qt.binding(() => root.page === made && !overview.visible);
         made.opens.connect(r => { if (root.pages.length < 8) root.add("", r); else notice.show(qsTr("Close a page first"), 4000); });
@@ -240,6 +240,11 @@ Window {
             Label { height: Theme.touch; text: root.page ? qsTr("Size %1%").arg(Math.round(root.page.zoomFactor * 100)) : ""; width: 120 }
             PushButton { text: "-"; onClicked: root.page.zoomFactor = Math.max(0.5, root.page.zoomFactor - 0.1) }
             PushButton { text: "+"; onClicked: root.page.zoomFactor = Math.min(3, root.page.zoomFactor + 0.1) }
+        }
+        Item {
+            width: parent.width; height: 40
+            Label { height: 40; text: qsTr("Darken bright pages") }
+            Toggle { anchors { right: parent.right; verticalCenter: parent.verticalCenter } checked: store.dark; onToggled: on => store.dark = on }
         }
         PushButton { visible: StartApp === "canvas"; width: parent.width; text: qsTr("Another school"); onClicked: { more.close(); while (root.pages.length) { const p = root.pages[0]; root.pages = root.pages.slice(1); p.destroy(); } root.current = -1; store.school = ""; } }
         PushButton { width: parent.width; text: qsTr("Close this page"); onClicked: { more.close(); root.close1(root.page); } }

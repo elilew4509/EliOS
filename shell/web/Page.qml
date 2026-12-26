@@ -41,7 +41,9 @@ WebEngineView {
     signal fills(bool on)
 
     backgroundColor: "white"
+    property bool darkens: false
     settings {
+        forceDarkMode: view.darkens
         fullScreenSupportEnabled: true
         errorPageEnabled: false               // there is one below
         pdfViewerEnabled: true
