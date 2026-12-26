@@ -12,16 +12,18 @@ Item {
     signal carried(point at)  // and moved since
     signal dropped(point at)
     property bool faint: false // it is being carried
+    property bool opening: false // tapped, and no window yet
+    readonly property bool lit: tap.pressed || opening
     Rectangle { // feedback at once, whatever the app's own start takes
         anchors { horizontalCenter: parent.horizontalCenter; top: icon.top; margins: -7 }
         width: icon.width + 14; height: icon.height + 14
-        visible: tap.pressed; color: Theme.accent
+        visible: root.lit; color: Theme.accent
     }
     AppIcon {
         id: icon
         anchors.horizontalCenter: parent.horizontalCenter
         y: root.labelled ? 10 : (root.height - height) / 2
-        icon: root.app.icon; name: root.app.name; size: root.iconSize; color: tap.pressed ? Theme.inverse : Theme.accent
+        icon: root.app.icon; name: root.app.name; size: root.iconSize; color: root.lit ? Theme.inverse : Theme.accent
     }
     Label {
         visible: root.labelled

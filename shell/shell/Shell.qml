@@ -242,7 +242,7 @@ Scope {
     Binding { target: Words; property: "language"; value: shell.wantsWords ? Config.suggestions : "" }
     Binding { target: Words; property: "learns"; value: Config.learnWords }
     TouchKeyboard { terminal: { const w = Compositor.windows.find(w => w.id === Compositor.active); return !!w && w.app_id === "foot"; } }
-    Home { id: home; onLaunch: id => shell.openApp(id) }
+    Home { id: home; opening: shell.launching; onLaunch: id => shell.openApp(id) }
     StatusBar { unread: Notifications.list.length }
     Instantiator {
         active: shell.panel === "control-center"

@@ -667,3 +667,8 @@ PROJECT.md section 6 lists storage management and developer settings. Both were 
 - **Release** built once from a3d38ca (`root.blocks.zst` sha256 9f7af29b…). The first rehearsal stopped at two faults of the tests: the one for Music tapped where the album would be while the home screen
   was still there, and the one for the report took "no sound card" for a fault of the helper. Both corrected (d0fc7f0), then the whole rehearsal again on the same release: all passed, nothing skipped,
   210 MB of 965 MB in use at the home screen. PC suites: compositor 23, shell 53, PIN 5, unit tests, 0 failed. Storage, Developer and word suggestions are clean in the sanitizer build.
+
+### D79. An app that opens stays lit
+Found through the test of Music: between the tap and the window, about two seconds on the virtual iPad, nothing showed that something was happening. The icon now stays lit from the tap until there is a
+window, until the app has ended without one, or for 8 seconds at most. No animation: that would cost drawing time just when the app needs it. Two tests of the shell that waited a fixed 2.5 seconds
+for the home screen (D77) now wait until it is there. Not in the release of D78.

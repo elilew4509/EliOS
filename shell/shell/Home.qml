@@ -8,6 +8,7 @@ Window {
     id: root
     property bool searching: false
     property var menuApp: null
+    property string opening: "" // the app that was tapped, until its window is there
     signal launch(string id)
     readonly property color ink: Theme.text
     readonly property var dockApps: Config.dock.map(id => Applications.find(id)).filter(a => a.id !== undefined)
@@ -173,7 +174,7 @@ Window {
                     model: root.gridApps.slice(page.index * pages.perPage, (page.index + 1) * pages.perPage)
                     AppTile {
                         required property var modelData
-                        app: modelData; ink: root.ink
+                        app: modelData; ink: root.ink; opening: root.opening === app.id
                         width: (pages.width - 80) / pages.columns; height: pages.rowHeight
                         faint: root.moved && root.lifted !== null && !root.fromDock && root.lifted.id === app.id
                         onOpened: root.launch(app.id)
@@ -210,7 +211,7 @@ Window {
                 model: root.dockApps
                 AppTile {
                     required property var modelData
-                    app: modelData; labelled: false; iconSize: 60; width: 84; height: 84
+                    app: modelData; labelled: false; opening: root.opening === app.id; iconSize: 60; width: 84; height: 84
                     faint: root.moved && root.lifted !== null && root.fromDock && root.lifted.id === app.id
                     onOpened: root.launch(app.id)
                     onHeld: at => root.lift(app, true, at)

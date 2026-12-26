@@ -47,7 +47,7 @@ def test_tap_opens_an_app_once_and_again_resumes_it():
 def test_the_terminal_looks_like_the_rest():
     for name, ink in ("green", ACCENT), ("amber", (0xFF, 0xB0, 0x2E)), ("violet", (0xB9, 0xA0, 0xFF)), ("#ff7a4d", (0xFF, 0x7A, 0x4D)):
         with ShellSession(config=f"phosphor={name}\n") as s:
-            s.pump(2.5)
+            until_pixel(s, 380, 700, mix(mix((0, 0, 0), ink, 0.035), ink, 0.05), "the dock", 15); s.pump(0.3)
             s.tap(596, 702); s.wait(lambda: active_app(s) == "foot", "the terminal"); s.pump(1.2)
             shot = s.shot(f"test-terminal-{name}")
             ground = mix((0, 0, 0), ink, 0.035)
@@ -83,9 +83,9 @@ def test_every_glow():
 
 
 def test_chosen_things_can_be_read():
-    for dark in "true", "false":
+    for dark, dock in ("true", SURFACE), ("false", (192, 244, 209)):
         with ShellSession(config=f"darkTheme={dark}\n") as s:
-            s.pump(2.5); s.swipe(900, 1, 900, 300); s.pump(1.0); shot = s.shot(f"test-control-{dark}")
+            until_pixel(s, 380, 700, dock, "the dock", 15); s.pump(0.3); s.swipe(900, 1, 900, 300); s.pump(1.0); shot = s.shot(f"test-control-{dark}")
             tile = [pixel(shot, x, y) for x in range(1330, 1620, 2) for y in range(90, 210, 2)]  # Wi-Fi, which is on
             full = max(set(tile), key=tile.count)
             assert sum(max(abs(a - b) for a, b in zip(p, full)) > 150 for p in tile) > 100, f"no words on {full}, dark={dark}"
@@ -864,6 +864,23 @@ def test_an_app_that_ends_is_explained():
         open_it(); s.wait(lambda: starts() == 2, "a second start without a wait", 3)
         write(f"{group}/memory.events", "oom_kill 3\n"); write(f"{group}/cgroup.events", "populated 0\n")
         s.pump(0.8); s.shot("test-app-out-of-memory")
+
+
+def test_an_opening_app_stays_lit():
+    """From the tap until there is a window, or until it is clear that there will be none."""
+    with ShellSession() as s:
+        group = f"{s.root}/sys/fs/cgroup/elios/apps/org.test.Slow"
+        write(f"{group}/cgroup.events", "populated 0\n")
+        write(f"{s.home}/share/applications/org.test.Slow.desktop", f"[Desktop Entry]\nType=Application\nName=Zslow\nExec=sh {s.home}/slow.sh\n"); write(f"{s.home}/slow.sh", "sleep 5\n")
+        ready(s); s.pump(1.2); lit = lambda x, y: near(pixel(s.shot(), x * 2, y * 2), ACCENT)
+        slow = 432 - 40, 510  # the corners of their fields
+        settings = 512 - 34, 702 - 34
+        s.shot("test-opening-before"); assert not lit(*slow) and not lit(*settings)
+        s.tap(432, 545); s.pump(1.0); s.shot("test-opening"); assert lit(*slow) and not lit(*settings), "only the app that opens"
+        write(f"{group}/cgroup.events", "populated 1\n"); s.pump(0.3); assert lit(*slow)
+        write(f"{group}/cgroup.events", "populated 0\n"); s.wait(lambda: not lit(*slow), "an end when the app ended", 3)
+        s.tap(512, 702); s.wait(lambda: active_app(s) == "elios-settings", "settings"); s.pump(0.5)
+        s.swipe(500, 766, 500, 450); s.wait(lambda: s.active == 0, "the home screen"); s.pump(0.5); assert not lit(*settings), "still lit with its window there"
 
 
 def test_a_file_goes_to_one_sandboxed_app():
