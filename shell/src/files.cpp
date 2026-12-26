@@ -40,7 +40,7 @@ QVariantMap Files::list(const QString &path, bool hidden) const
 QStringList Files::pictures(const QString &folder, bool inside) const
 {
     QList<std::pair<QDateTime, QString>> found;
-    QDirIterator it(folder, {"*.jpg", "*.jpeg", "*.png", "*.gif", "*.bmp", "*.svg"}, QDir::Files | QDir::Readable,
+    QDirIterator it(folder, {"*.jpg", "*.jpeg", "*.png", "*.gif", "*.bmp", "*.svg", "*.webp"}, QDir::Files | QDir::Readable,
                     inside ? QDirIterator::Subdirectories : QDirIterator::NoIteratorFlags);
     while (it.hasNext() && found.size() < 5000) {
         const QFileInfo i = it.nextFileInfo();

@@ -60,21 +60,24 @@ Plain files that other programs can read, so nothing is locked in:
 
 | App | Place |
 |---|---|
-| Notes | `~/Documents/Notes`, one text file each; the first line is the title, `☐` and `☑` are the boxes |
+| Notes | `~/Documents/Notes`, one text file each; the first line is the title, `☐` and `☑` are the boxes. Word and PDF files made of them (`shell/src/paper.cpp`) go to `~/Downloads` |
 | Calendar | `~/Documents/Calendar.ics` (iCalendar). What EliOS doesn't know in it is kept |
 | Calendars that are followed | `~/.local/share/elios/calendars`, for the user alone: `list.json` (with the addresses, which are secrets), `state.json`, and what was fetched. `elios-calendar --update` fetches, a process of a few seconds; the shell starts it every three hours while the screen is on |
 | Sketch | `~/Pictures/Sketches`, PNG |
 | Clock | settings. The **shell** watches the time and rings (`shell/src/alarms.cpp`), so the app may be closed |
 
 Music reads `~/Music` and `~/Downloads`; what the songs' tags say is kept in `~/.cache/elios/music.json`. Its decoders are
-in `/usr/lib/elios/media.so`, which only Music loads. It speaks MPRIS on the session bus: the shell shows and steers it from
+in `/usr/libexec/elios/sounds`, Pictures' in `/usr/libexec/elios/pictures`: helpers in a sandbox without network and files, which are handed
+one open file at a time (`shell/src/helper.h`). It speaks MPRIS on the session bus: the shell shows and steers it from
 there (control center, lock screen, buttons on headphones), pauses it for alarms, and does not sleep while it plays.
 
-Reader shows the PDFs and EPUBs in `~/Documents` and `~/Downloads` and remembers the page in `~/.local/share/elios/reader.json`. The files
+Files copies and packs with `cp` and `bsdtar`, and unpacks in a sandbox (`shell/src/filework.cpp`); what isn't finished is called `.elios-part`.
+
+Reader shows the PDFs, EPUBs, Word and PowerPoint files in `~/Documents` and `~/Downloads` and remembers the page in `~/.local/share/elios/reader.json`. The files
 themselves are read by `/usr/libexec/elios/pages` in a sandbox without network and files; it is handed the open document and
 answers with pictures of pages. What it answers is checked, and if it crashes over a page, only that page stays empty.
 
-An EPUB is laid out by the same helper (`shell/pages/book.cpp`, with Qt's own text engine), on pages in the shape of the iPad's screen. Its
+Word and PowerPoint files become simple HTML (`shell/pages/office.cpp`) and are then treated like a book. An EPUB is laid out by the same helper (`shell/pages/book.cpp`, with Qt's own text engine), on pages in the shape of the iPad's screen. Its
 styles are kept but tamed: no colours or sizes of its own, so that night mode and A-/A+ work. Copy-protected books are recognised and refused.
 
 **Words.** The on-screen keyboard's suggestions come from word lists in `/usr/share/elios/words` (`shell/src/words.cpp`; mapped, not loaded).

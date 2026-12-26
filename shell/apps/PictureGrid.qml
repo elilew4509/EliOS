@@ -19,9 +19,9 @@ GridView {
             width: parent.width - 10; height: parent.height - 10; color: Theme.surface
             Image {
                 anchors.fill: parent
-                asynchronous: true; cache: false; autoTransform: true; fillMode: Image.PreserveAspectCrop; clip: true
+                asynchronous: true; cache: false; fillMode: Image.PreserveAspectCrop; clip: true
                 sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
-                source: Theme.fileUrl(cell.modelData)
+                source: width > 0 ? "image://picture/crop/" + encodeURIComponent(cell.modelData) : ""
             }
             Rectangle { anchors.fill: parent; visible: tap.pressed; color: "transparent"; border { width: 4; color: Theme.accent } }
             TapHandler { id: tap; gesturePolicy: TapHandler.DragThreshold; onTapped: root.chosen(cell.index) }

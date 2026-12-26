@@ -575,6 +575,35 @@ def test_sketch_and_pictures():
         s.tap(986, 58); s.pump(0.4); s.shot("test-picture-trash"); s.tap(512, 320); s.wait(lambda: files() == [], "the trash")
 
 
+def test_pictures_are_decoded_elsewhere():
+    """In the sandbox: photos turned as the camera was, WebP, drawings; what is damaged or ends the decoder takes nothing else with it."""
+    with ShellSession() as s:
+        d = f"{s.home}/Pictures"; os.makedirs(d, exist_ok=True); made = []
+        def add(name, data=None, *how):  # the newest comes first
+            path = f"{d}/{name}"
+            if data is None: subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", how[0], "-frames:v", "1", *how[1:], path], check=True)
+            else: open(path, "wb").write(data)
+            os.utime(path, (1e9 - len(made),) * 2); made.append(name)
+        two = "color=red:s=400x200,drawbox=x=200:w=200:h=200:color=blue:t=fill"
+        add("turned.jpg", None, two, "-q:v", "2")
+        exif = b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0"  # "turn it by 90 degrees to the right"
+        jpg = open(f"{d}/turned.jpg", "rb").read(); made.clear(); add("turned.jpg", jpg[:2] + b"\xff\xe1" + struct.pack(">H", len(exif) + 2) + exif + jpg[2:])
+        add("broken.jpg", jpg[:300] + bytes(range(256)) * 9)
+        add("web.webp", None, "color=lime:s=3000x3000")
+        add("empty.png", b"")
+        add("drawing.svg", b"<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='#ffff00'/></svg>")
+        ready(s); s.start("elios-viewer"); s.pump(1.6); shot = s.shot("test-pictures-kinds")
+        at = lambda column, dx=0, dy=0: pixel(shot, 2 * (16 + 200 * column + 95) + dx, 2 * (88 + 95) + dy)
+        assert near(at(0, 0, -100), (254, 0, 0), 12) and near(at(0, 0, 100), (0, 0, 254), 12), ("turned", at(0, 0, -100), at(0, 0, 100))
+        assert near(at(2), (0, 255, 0), 12) and near(at(4), (255, 255, 0)), (at(2), at(4))
+        calls = [l for l in open(f"{s.home}/bwrap.log") if l.rstrip().endswith("elios/pictures")]
+        assert len(calls) == 1 and "--unshare-net" in calls[0] and s.home not in calls[0].split(" -- ")[0], calls
+        # Whatever ends it, the next picture gets a new one.
+        subprocess.run(["pkill", "-f", "elios/pictures$"], check=True); s.tap(511, 183); s.pump(1.5); shot = s.shot("test-pictures-after")
+        assert near(pixel(shot, 1024, 800), (0, 255, 0), 12), pixel(shot, 1024, 800)
+        assert all("can't be shown" in w for w in qml(s)), qml(s)
+
+
 def make_song(path, tone, seconds, **tags):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={tone}:duration={seconds}:sample_rate=44100", "-ac", "2",
@@ -609,7 +638,11 @@ def test_music():
         make_song(f"{music}/One/50% #3?.flac", 900, 30, title="Third", artist="Ada", album="One", track=3)
         make_song(f"{music}/Two/a.ogg", 1100, 30, title="Alone", artist="Bo", album="Two", track=1)
         write(f"{music}/broken.mp3", "not a song")
-        ready(s); s.start("elios-music"); s.pump(1.5); s.shot("test-music")
+        # Pictures: one inside a song, one beside it. White, so that in dots they are full.
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=white:s=300x300", "-frames:v", "1", f"{music}/Two/cover.png"], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{music}/One/01.mp3", "-i", f"{music}/Two/cover.png", "-map", "0", "-map", "1", "-c:a", "copy", "-c:v", "mjpeg", "-disposition:v", "attached_pic",
+                        "-metadata:s:v", "comment=Cover (front)", f"{music}/new.mp3"], check=True); os.replace(f"{music}/new.mp3", f"{music}/One/01.mp3")
+        ready(s); s.start("elios-music"); s.pump(1.5); shot = s.shot("test-music")
         s.tap(110, 180); s.pump(0.6); s.shot("test-music-album")
         s.tap(600, 118); speaker.plays(500)                          # its first song
         s.tap(400, 724); s.pump(0.8); s.shot("test-music-large")     # the bar
@@ -628,6 +661,18 @@ def test_music():
         os.rename(path + ".new", path)
         s.pump(3); speaker.silent(); s.tap(512, 612); speaker.plays(900)
         assert not [w for w in s.warnings() if ".qml" in w], s.warnings()
+
+
+def test_songs_are_decoded_elsewhere():
+    """In the sandbox, not in Music itself, which outlives the decoder and goes on with the next song."""
+    with ShellSession() as s:
+        speaker = Speaker(s)
+        for n, tone in enumerate((500, 700, 900)): make_song(f"{s.home}/Downloads/{n}.{('mp3', 'm4a', 'flac')[n]}", tone, 40)
+        ready(s); s.start("elios-music", f"{s.home}/Downloads/0.mp3"); speaker.plays(500); pid = s.pid("elios-music")
+        calls = [l for l in open(f"{s.home}/bwrap.log") if "elios/sounds" in l]
+        assert len(calls) == 2 and all("--unshare-net" in l and s.home not in l.split(" -- ")[0] for l in calls), calls  # one for tags, one that plays
+        assert not re.search("sndfile|faad|libtag|libmp3", s.read(f"/proc/{pid}/maps")), "a decoder in Music"
+        for tone in (700, 900): subprocess.run(["pkill", "-f", "elios/sounds playing$"], check=True); speaker.plays(tone, 8)
 
 
 def test_searches_end_and_low_battery_is_told():

@@ -4,8 +4,8 @@
 #include <QString>
 #include <memory>
 
-// What Music needs of the decoders. They are in a module of their own, media.so, which only Music
-// loads: in the one program that the shell and all apps share they would cost memory in each.
+// What Music needs of the decoders. Songs come from strangers, so they run in a sandbox (sounds.cpp, shell/src/helper.h);
+// remote.cpp stands in for them on Music's side.
 class Decoder {
 public:
     virtual ~Decoder() = default;
@@ -21,10 +21,17 @@ struct Tags {
 };
 
 struct Media {
-    std::unique_ptr<Decoder> (*open)(const QString &path, QString *error);
-    bool (*tags)(const QString &path, Tags *out); // false: not a sound file
-    QByteArray (*cover)(const QString &path);     // a picture file, or nothing
-    static const Media *load(); // null if the module is missing
+    static std::unique_ptr<Decoder> open(const QString &path, QString *error); // one at a time: the one before falls silent
+    static bool tags(const QString &path, Tags *out); // false: not a sound file
+    static QByteArray cover(const QString &path);     // a picture file, or nothing
 };
 
-std::unique_ptr<Decoder> openAac(const QString &path, QString *error); // aac.cpp
+// Between the two. A question may bring the open file; the answer is a size and that many bytes.
+namespace Sounds {
+enum Kind : qint32 { Open, Read, Seek, Describe, Cover }; // Read: value frames; Seek: no answer
+struct Question { Kind kind; char ending[8]; qint64 value; }; // ending: of the file's name, by which some formats are told apart
+struct Opened { qint32 rate; qint32 trouble; qint64 length; }; // trouble: 1 not this kind of file, 2 copy-protected, 3 damaged
+constexpr qint32 MOST = 32 * 1024 * 1024;
+}
+
+std::unique_ptr<Decoder> openAac(const QString &path, QString *error); // aac.cpp; error: protected, damaged or kind

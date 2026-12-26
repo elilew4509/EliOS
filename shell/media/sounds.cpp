@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// Decodes songs and reads their tags for Music, in a sandbox (shell/src/helper.h): no network, no files but the one it is handed.
 #include "media.h"
-#include <QCoreApplication>
+#include "../src/helper.h"
+#include <QDataStream>
 #include <QFileInfo>
 #include <fileref.h>
 #include <sndfile.h>
@@ -8,6 +10,10 @@
 #include <tpropertymap.h>
 #include <tvariant.h>
 #include <algorithm>
+#include <cctype>
+#include <fcntl.h>
+#include <string>
+#include <unistd.h>
 #include <vector>
 
 namespace {
@@ -61,8 +67,6 @@ std::unique_ptr<Decoder> openFile(const QString &path, QString *error)
     auto d = std::make_unique<Snd>();
     if (d->open(path))
         return d;
-    *error = QFileInfo(path).isReadable() ? QCoreApplication::translate("Media", "Music can't play this kind of file.")
-                                          : QCoreApplication::translate("Media", "This file is no longer there.");
     return nullptr;
 }
 
@@ -106,8 +110,64 @@ QByteArray cover(const QString &path)
 }
 }
 
-extern "C" Q_DECL_EXPORT const Media *elios_media()
+int main(int argc, char *[])
 {
-    static const Media media{openFile, tags, cover};
-    return &media;
+    Helper::limit(200u << 20);
+    if (argc > 1) // what plays is not to be the first to go when memory is short; Music itself says the same of itself
+        if (QFile f("/proc/self/oom_score_adj"); f.open(QIODevice::WriteOnly))
+            f.write("300");
+    std::unique_ptr<Decoder> sound;
+    std::vector<qint16> buffer;
+    int kept = -1; // the open song
+    const auto answer = [](const void *data, size_t size) {
+        const qint32 n = qint32(size);
+        Helper::say(&n, sizeof n);
+        Helper::say(data, size);
+    };
+    Sounds::Question q;
+    for (int file; Helper::hear(&q, sizeof q, &file);) {
+        // The libraries want a name, some of them with the right ending.
+        QString path;
+        if (file >= 0) {
+            std::string name = "/tmp/song.";
+            for (const char c : q.ending)
+                if (isalnum(uchar(c)))
+                    name += c;
+            unlink(name.c_str());
+            if (symlink(("/proc/self/fd/" + std::to_string(file)).c_str(), name.c_str()) == 0)
+                path = QString::fromStdString(name);
+        }
+        if (q.kind == Sounds::Open) {
+            sound.reset();
+            if (kept >= 0)
+                close(kept);
+            kept = std::exchange(file, -1);
+            QString error;
+            sound = openFile(path, &error);
+            const Sounds::Opened o{sound ? sound->rate() : 0, sound ? 0 : error == "protected" ? 2 : error == "damaged" ? 3 : 1, sound ? sound->length() : 0};
+            answer(&o, sizeof o);
+        } else if (q.kind == Sounds::Read) {
+            const int want = int(std::clamp<qint64>(q.value, 1, 65536));
+            buffer.resize(size_t(want) * 2);
+            const int n = sound ? sound->read(buffer.data(), want) : 0;
+            answer(buffer.data(), size_t(std::max(0, n)) * 4);
+        } else if (q.kind == Sounds::Seek) {
+            if (sound)
+                sound->seek(q.value);
+        } else if (q.kind == Sounds::Describe) {
+            QByteArray out;
+            QDataStream to(&out, QIODevice::WriteOnly);
+            if (Tags t; tags(path, &t))
+                to << t.title << t.artist << t.album << t.albumArtist << t.track << t.disc << t.year << t.seconds;
+            answer(out.constData(), size_t(out.size()));
+        } else if (q.kind == Sounds::Cover) {
+            const QByteArray out = cover(path);
+            answer(out.constData(), size_t(out.size()));
+        }
+        if (file >= 0)
+            close(file);
+        if (!path.isEmpty())
+            unlink(path.toUtf8().constData());
+    }
+    return 0;
 }

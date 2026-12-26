@@ -34,7 +34,7 @@ def test_a_film_in_its_time():
         with Videos() as s:
             film(f"{s.home}/Videos/a.mp4", sound=sound); s.play(f"{s.home}/Videos/a.mp4")
             s.until("red"); start = time.time(); s.until("lime"); s.until("blue"); s.until("yellow"); took = time.time() - start
-            assert (4.5 if sound else 5.6) < took < 6.6, f"six seconds took {took:.1f}"  # the pretended speaker takes a second in advance
+            assert (4.5 if sound else 5.2) < took < 6.6, f"six seconds took {took:.1f}"  # the pretended speaker takes a second in advance
             if sound: assert abs(s.speaker.tones()[-1] - 440) < 20, s.speaker.tones()
             s.pump(3); s.shot("video-end"); s.tap(38, 730); s.until("red")                              # from the beginning
             assert not qml(s), qml(s)

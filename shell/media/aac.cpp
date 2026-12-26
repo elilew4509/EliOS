@@ -2,7 +2,6 @@
 // AAC in MP4 files (.m4a), as iTunes makes them. The file is not trusted: every number in it is
 // checked against what is really there.
 #include "media.h"
-#include <QCoreApplication>
 #include <QFile>
 #include <neaacdec.h>
 #include <algorithm>
@@ -86,7 +85,7 @@ public:
     }
     bool open(const QString &path, QString *error)
     {
-        *error = QCoreApplication::translate("Media", "This file is damaged.");
+        *error = "damaged";
         m_file.setFileName(path);
         if (!m_file.open(QIODevice::ReadOnly))
             return false;
@@ -175,8 +174,8 @@ private:
             return false;
         if (memcmp(kinds.p + 12, "mp4a", 4) != 0) {
             *error = memcmp(kinds.p + 12, "drms", 4) == 0 || memcmp(kinds.p + 12, "enca", 4) == 0
-                ? QCoreApplication::translate("Media", "This file is copy-protected.")
-                : QCoreApplication::translate("Media", "Music can't play this kind of file.");
+                ? "protected"
+                : "kind";
             return false;
         }
         const Span sound{kinds.p + 16, qsizetype(entry) - 8};
@@ -219,7 +218,7 @@ private:
         unsigned long rate = 0;
         unsigned char channels = 0;
         if (NeAACDecInit2(m_decoder, const_cast<uchar *>(config.p), size_t(config.n), &rate, &channels) < 0 || rate < 8000 || rate > 96000) {
-            *error = QCoreApplication::translate("Media", "Music can't play this kind of file.");
+            *error = "kind";
             return false;
         }
         m_rate = int(rate);

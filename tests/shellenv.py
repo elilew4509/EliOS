@@ -58,7 +58,7 @@ class ShellSession(Session):
             os.symlink(f"{HERE}/fake_{name}", f"{bindir}/{name}")
         os.symlink(f"{HERE}/fake_sound", f"{bindir}/wpctl")
         os.makedirs(f"{root}/usr/libexec/elios"); os.symlink(f"{HERE}/fake_sound", f"{root}/usr/libexec/elios/headphones")
-        os.symlink(f"{BUILD}/shell/pages", f"{root}/usr/libexec/elios/pages")
+        os.symlink(f"{BUILD}/shell/pages", f"{root}/usr/libexec/elios/pages"); [os.symlink(f"{BUILD}/shell/{h}", f"{root}/usr/libexec/elios/{h}") for h in ("pictures", "sounds")]
         os.makedirs(f"{root}/sys/fs/cgroup/elios/apps")
         os.makedirs(f"{root}/etc/apk"); write(f"{root}/etc/apk/world", "foot\nmpv\n")
         os.makedirs(f"{root}/usr/share/elios"); shutil.copy("/src/system/overlay/usr/share/elios/catalogue", f"{root}/usr/share/elios/")
@@ -71,7 +71,7 @@ class ShellSession(Session):
         session_bus, system_bus = self.bus(), self.bus()
         env = dict(PATH=f"{bindir}:{os.environ['PATH']}", XDG_CONFIG_HOME=f"{self.home}/.config", ELIOS_SYSROOT=root, ELIOS_POLL_MS=os.environ.get("ELIOS_POLL_MS","150"),
                    HOME=self.home, ELIOS_HOME=self.home, PIN_TEST=f"{BUILD}/helpers/pin-test", HEADPHONES_PAIRED="1" if headphones else "0",
-                   ELIOS_MEDIA=f"{BUILD}/shell/media.so", ELIOS_ALSA_CARD="none", ELIOS_CHIME_DEVICE="none", XDG_DATA_DIRS=f"{share}", DBUS_SESSION_BUS_ADDRESS=session_bus, DBUS_SYSTEM_BUS_ADDRESS=system_bus, QT_FORCE_STDERR_LOGGING="1") | (more or {})
+                   ELIOS_ALSA_CARD="none", ELIOS_CHIME_DEVICE="none", XDG_DATA_DIRS=f"{share}", DBUS_SESSION_BUS_ADDRESS=session_bus, DBUS_SYSTEM_BUS_ADDRESS=system_bus, QT_FORCE_STDERR_LOGGING="1") | (more or {})
         if pin:
             subprocess.run([f"{bindir}/doas", "-n", "/usr/libexec/elios/pin", "set"], input=f"\n{pin}\n", text=True, check=True, stdout=subprocess.DEVNULL,
                            env=dict(os.environ, ELIOS_SYSROOT=root, PIN_TEST=f"{BUILD}/helpers/pin-test"))

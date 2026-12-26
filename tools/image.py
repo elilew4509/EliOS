@@ -203,7 +203,7 @@ def check(root):
     dangling = [name for name, (info, _) in root.entries.items() if info.issym() and root.resolve(name) is None
                 and not info.linkname.startswith(("/proc", "/run", "../run", "../proc", "/usr/lib/orchard", "/dev"))]
     for name in ("usr/sbin/init", "usr/bin/doas", "usr/sbin/resize2fs", "usr/sbin/chpasswd",
-                 "usr/bin/python3", "usr/libexec/elios/pin", "usr/libexec/elios/pages", "usr/libexec/elios/apps", "usr/libexec/elios/update", "usr/libexec/elios/report", "usr/bin/bwrap", "usr/libexec/elios/headphones", "usr/bin/pipewire", "usr/bin/wpctl",
+                 "usr/bin/python3", "usr/libexec/elios/pin", "usr/libexec/elios/pages", "usr/libexec/elios/pictures", "usr/libexec/elios/sounds", "usr/libexec/elios/apps", "usr/libexec/elios/update", "usr/libexec/elios/report", "usr/bin/bwrap", "usr/libexec/elios/headphones", "usr/bin/pipewire", "usr/bin/wpctl",
                  "usr/bin/elios-shell", "usr/bin/elios-compositor", "usr/sbin/apk", "usr/libexec/elios/session"):
         if root.resolve(name) is None:
             raise SystemExit(f"missing: {name}")

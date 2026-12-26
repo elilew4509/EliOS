@@ -72,6 +72,7 @@ public:
     Q_INVOKABLE int remembered(const QString &file) const; // the page it was left at
     Q_INVOKABLE void remember(int page);
     void enqueue(PageResponse *response);
+    static QStringList confined(const QString &program); // for bwrap: one of the helpers, with nothing of the user's and no network
     static bool start(QProcess *process, const QString &file, const QStringList &arguments);
 
 signals:

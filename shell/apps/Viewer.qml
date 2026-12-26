@@ -55,8 +55,8 @@ AppWindow {
                 id: image
                 // Decoded for the screen, or for twice its size: a photo in full would take 60 MB.
                 width: page.contentWidth; height: page.contentHeight
-                asynchronous: true; cache: false; autoTransform: true; fillMode: Image.PreserveAspectFit
-                source: Theme.fileUrl(page.modelData)
+                asynchronous: true; cache: false; fillMode: Image.PreserveAspectFit
+                source: "image://picture/fit/" + encodeURIComponent(page.modelData)
                 sourceSize: Qt.size(page.width * Screen.devicePixelRatio * (page.big ? 1.5 : 1), page.height * Screen.devicePixelRatio * (page.big ? 1.5 : 1))
             }
             TapHandler {

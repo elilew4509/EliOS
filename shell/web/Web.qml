@@ -38,7 +38,7 @@ Window {
             download.accept();
             notice.show(qsTr("Downloading %1").arg(download.downloadFileName), 0);
             download.stateChanged.connect(() => {
-                if (download.state === WebEngineDownloadRequest.DownloadCompleted) notice.show(qsTr("%1 is in Downloads").arg(download.downloadFileName), 5000);
+                if (download.state === WebEngineDownloadRequest.DownloadCompleted) notice.visible = false; // the shell says it, and can open it
                 else if (download.state === WebEngineDownloadRequest.DownloadInterrupted) notice.show(qsTr("%1 did not arrive: %2").arg(download.downloadFileName).arg(download.interruptReasonString), 8000);
             });
         }

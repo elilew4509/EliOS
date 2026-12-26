@@ -2,8 +2,8 @@
 """The browser with its real engine, driven by touch. The pages come from a small server here: no internet is needed."""
 import http.server, os, socket, subprocess, tempfile, threading
 from harness import BUILD, pixel, run_all
-from shellenv import ShellSession, write
-from test_shell import qml, ready
+from shellenv import ACCENT, ShellSession, write
+from test_shell import active_app as active, qml, ready
 
 LARGE = "<!doctype html><meta name=viewport content='width=device-width'><style>body{margin:0;font:20px sans-serif}a,button,input{display:block;width:90%;height:90px;margin:10px;font-size:24px}</style>"
 PAGES = {
@@ -97,12 +97,20 @@ def test_a_page_by_touch():
         assert not qml(s), qml(s)
 
 
+def told(s): return pixel(s.shot(), 352, 14) == ACCENT  # "1 new" in the status bar
+
+
 def test_new_pages_and_downloads():
     with Site() as site, Web() as s:
         s.browse(site.address + "/second"); s.hit(site, "second"); s.pump(1.5)
         s.tap(*place(1)); s.wait(lambda: os.path.exists(f"{s.home}/Downloads/file.txt"), "download"); s.pump(0.5)
         assert open(f"{s.home}/Downloads/file.txt").read() == "hello from the web\n"
-        s.shot("web-download")
+        s.pump(0.8); s.shot("web-download"); s.tap(512, 70); s.wait(lambda: active(s) == "elios-text", "a tap on the message to open it"); s.pump(0.8); s.shot("web-download-opened")
+        write(f"{s.home}/Downloads/mine.txt", "from an app of EliOS\n"); s.pump(1.2); assert not told(s)  # not a download: the front app is no browser
+        s.ok(f"close {s.active}"); s.wait(lambda: not active(s), "the home screen"); s.pump(1)
+        for n in range(2): write(f"{s.home}/Downloads/{n}.zip", "x")
+        s.wait(lambda: told(s), "two at once"); s.pump(0.4); s.shot("web-downloads"); s.tap(512, 70); s.wait(lambda: active(s) == "elios-files", "Files, to see them")
+        s.ok(f"close {s.active}"); s.wait(lambda: not active(s), "the home screen"); s.ok(f"show {s.apps[0]['id']}"); s.wait(lambda: active(s) == "web", "the browser again"); s.pump(1)
         s.tap(*place(0)); s.hit(site, "new", "a page of its own"); s.pump(1)
         site.hits.clear(); s.swipe(1, 400, 260, 400); s.pump(1)                    # back closes it: the first is still there
         s.tap(*place(0)); s.hit(site, "new", "the first page after the second was closed")

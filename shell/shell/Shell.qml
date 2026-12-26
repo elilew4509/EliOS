@@ -61,11 +61,11 @@ Scope {
             Applications.launch(app.id);
         }
     }
-    // What a message is about; for a screenshot that is the picture itself.
-    property var shots: ({}) // the message's number: the file
+    // What a message is about, where that is a file: a screenshot, a download.
+    property var files: ({}) // the message's number: { app, file }
     function openNote(note) {
-        const shot = shots[note.id];
-        if (shot) { panel = ""; Applications.launch("elios-viewer", shot); }
+        const about = files[note.id];
+        if (about) { panel = ""; Applications.launch(about.app, about.file); }
         else openApp(note.desktop || note.app);
     }
     function openBanner() { // not in the banner's own handler: that ends with the banner
@@ -87,7 +87,20 @@ Scope {
         function onTaken(path) {
             const id = Notifications.Notify("Screenshot", 0, "", path ? qsTr("Screenshot saved") : qsTr("The screenshot could not be saved"), path ? qsTr("In Pictures, Screenshots. Tap to see it.") : qsTr("Is there room left?"),
                 [], { "desktop-entry": path ? "elios-viewer" : "elios-settings" }, 0);
-            if (path) shell.shots[id] = path;
+            if (path) shell.files[id] = { app: "elios-viewer", file: path };
+        }
+    }
+    readonly property bool browsing: Compositor.windows.some(w => /^web(-|$)/.test(w.app_id))
+    onBrowsingChanged: Arrivals.watching = browsing
+    Connections {
+        target: Arrivals
+        function onArrived(path, more) {
+            const front = Compositor.windows.find(w => w.id === Compositor.active);
+            if (front && !/^web(-|$)/.test(front.app_id)) return; // Files or Notes made it
+            const app = more ? null : Applications.openers(path)[0], folder = path.slice(0, path.lastIndexOf("/"));
+            const id = Notifications.Notify("Downloads", 0, "", path.split("/").pop(), more ? qsTr("And %n more, in Downloads. Tap to see them.", "", more) : app ? qsTr("In Downloads. Tap to open it with %1.").arg(app.name) : qsTr("In Downloads. Tap to see it there."),
+                [], { "desktop-entry": app ? app.id : "elios-files" }, 0);
+            shell.files[id] = app ? { app: app.id, file: path } : { app: "elios-files", file: folder };
         }
     }
     function lock() {

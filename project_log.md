@@ -791,3 +791,22 @@ One could write on EliOS, but nothing made a file that a course accepts.
   browser's file picker looks first. Letter paper where the time zone's country uses it, otherwise A4.
 - **Why not an editor for Word files**: opening somebody's file, changing it and saving it without losing what we don't understand is a different size of work. This only ever makes new files.
 - Checked with LibreOffice and poppler on the PC, and by looking at the pages. The first PDF had every margin 12 times too large while the test, which only looked for the text, passed; it now measures places on the page. Not opened with Microsoft Word itself.
+
+### D91. A tap opens what the browser has just downloaded
+The browser said "is in Downloads", and one had to find it in Files.
+
+- **The shell notices the file itself** and shows a message; a tap opens it with the app for its kind, or Files if there is none or if several came at once. It looks only while a browser or a website's app runs, and not at files that
+  another EliOS app in front has made.
+- **Why not from the browser**: its sandbox has no way to have anything opened, and gets none. A page can put a file into Downloads, as before; it can't open it, and the message shows the file's name and which app would open it.
+- This brought a weakness closer that had been there before: see D92.
+
+### D92. Pictures and songs are decoded in the sandbox
+EliOS's own apps don't run in the sandbox. Reader had always left its files to a confined helper, but Pictures and Music read theirs themselves, with all the rights of the user: PNG, JPEG, SVG, MP3, FLAC, AAC, tags. Music does that with everything
+in Downloads as soon as it opens, and a web page can put a file there without asking. One fault in one of those libraries would have been enough.
+
+- **Two more helpers, `pictures` and `sounds`** (`shell/src/helper.h`): no network, no files; they are handed one open file at a time and answer with pixels, sound or tags. What they answer is checked. If a file ends one, that file is left out.
+- Music itself didn't change: a stand-in with the decoders' interface talks to the helper. The module `media.so` is gone.
+- **WebP** comes with it (`qt6-qtimageformats`): most pictures on websites are WebP, and Pictures didn't know it.
+- Tests: a photo turned by its camera, WebP, SVG, damaged and empty files, covers in and beside songs, helpers that are killed while they work, and that Music has no decoder loaded any more.
+- The music test failed once right after a build and then passed 19 times, 16 of them eight at a time. I have no explanation for the one.
+- Still read outside a sandbox: text files, notes, calendars (also those from the internet; our own parser) and the icons of installed packages.

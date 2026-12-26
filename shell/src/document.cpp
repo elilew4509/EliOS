@@ -55,17 +55,21 @@ bool Document::start(QProcess *process, const QString &file, const QStringList &
     const int fd = ::open(QFile::encodeName(file).constData(), O_RDONLY | O_CLOEXEC);
     if (fd < 0)
         return false;
-    const QString program = qEnvironmentVariable("ELIOS_SYSROOT") + "/usr/libexec/elios/pages";
     process->setProgram("bwrap");
-    process->setArguments(QStringList{"--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-net", "--unshare-cgroup-try",
-        "--new-session", "--die-with-parent", "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
-        "--ro-bind-try", "/etc/fonts", "/etc/fonts", "--ro-bind-try", "/var/cache/fontconfig", "/var/cache/fontconfig", "--proc", "/proc", "--dev", "/dev",
-        "--tmpfs", "/tmp", "--clearenv", "--setenv", "HOME", "/tmp", "--setenv", "LANG", "C.UTF-8", "--", program} + arguments);
+    process->setArguments(confined("pages") + arguments);
     process->setChildProcessModifier([fd] { fd == 3 ? fcntl(3, F_SETFD, 0) : dup2(fd, 3); });
     process->start();
     const bool started = process->waitForStarted(5000);
     ::close(fd);
     return started;
+}
+
+QStringList Document::confined(const QString &program)
+{
+    return {"--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-net", "--unshare-cgroup-try",
+        "--new-session", "--die-with-parent", "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
+        "--ro-bind-try", "/etc/fonts", "/etc/fonts", "--ro-bind-try", "/var/cache/fontconfig", "/var/cache/fontconfig", "--proc", "/proc", "--dev", "/dev",
+        "--tmpfs", "/tmp", "--clearenv", "--setenv", "HOME", "/tmp", "--setenv", "LANG", "C.UTF-8", "--", qEnvironmentVariable("ELIOS_SYSROOT") + "/usr/libexec/elios/" + program};
 }
 
 void Document::setState(const QString &state)

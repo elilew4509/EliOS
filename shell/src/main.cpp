@@ -2,6 +2,7 @@
 // One program for the shell and every EliOS app, chosen by the name it is started with
 // (elios-shell, elios-settings, ...). Running apps then share its code in memory.
 #include "alarms.h"
+#include "arrivals.h"
 #include "applications.h"
 #include "audio.h"
 #include "bluetooth.h"
@@ -21,6 +22,7 @@
 #include "notifications.h"
 #include "nowplaying.h"
 #include "paper.h"
+#include "pictures.h"
 #include "pin.h"
 #include "player.h"
 #include "report.h"
@@ -119,12 +121,15 @@ int main(int argc, char *argv[])
         singleton<Keyboard>("Keyboard");
         singleton<Headphones>("Headphones");
         singleton<Screenshot>("Screenshot");
+        singleton<Arrivals>("Arrivals");
     }
     QQmlApplicationEngine engine;
     engine.addImageProvider("icon", new IconProvider);
     engine.addImageProvider("glyph", new GlyphProvider);
     if (name == "elios-music")
         engine.addImageProvider("cover", new CoverProvider);
+    if (name == "elios-viewer" || name == "elios-sketch")
+        engine.addImageProvider("picture", new PictureProvider);
     if (name == "elios-reader")
         engine.addImageProvider("page", new PageProvider);
     engine.rootContext()->setContextProperty("Arguments", app.arguments().mid(1));

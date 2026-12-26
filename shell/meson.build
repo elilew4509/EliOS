@@ -28,13 +28,12 @@ apps_module = qt.qml_module('EliOS.Apps', version: '1.0',
   dependencies: qt_deps)
 
 backend_sources = [virtual_keyboard, files('src/alarms.cpp', 'src/applications.cpp', 'src/audio.cpp', 'src/bluetooth.cpp', 'src/calendar.cpp', 'src/catalogue.cpp', 'src/chime.cpp', 'src/compositor.cpp',
-  'src/config.cpp', 'src/device.cpp', 'src/feeds.cpp', 'src/filework.cpp', 'src/document.cpp', 'src/files.cpp', 'src/headphones.cpp', 'src/images.cpp', 'src/keyboard.cpp', 'src/meters.cpp',
-  'src/notes.cpp', 'src/notifications.cpp', 'src/nowplaying.cpp', 'src/paper.cpp', 'src/pin.cpp', 'src/player.cpp', 'src/pond.cpp', 'src/report.cpp', 'src/screenshot.cpp', 'src/sketchpad.cpp', 'src/storage.cpp', 'src/textfile.cpp', 'src/wifi.cpp', 'src/words.cpp')]
+  'src/config.cpp', 'src/device.cpp', 'src/feeds.cpp', 'src/filework.cpp', 'src/document.cpp', 'src/files.cpp', 'src/headphones.cpp', 'src/helperstart.cpp', 'media/remote.cpp', 'src/images.cpp', 'src/keyboard.cpp', 'src/meters.cpp',
+  'src/notes.cpp', 'src/notifications.cpp', 'src/nowplaying.cpp', 'src/paper.cpp', 'src/pictures.cpp', 'src/pin.cpp', 'src/player.cpp', 'src/pond.cpp', 'src/report.cpp', 'src/screenshot.cpp', 'src/arrivals.cpp', 'src/sketchpad.cpp', 'src/storage.cpp', 'src/textfile.cpp', 'src/wifi.cpp', 'src/words.cpp')]
 backend_moc = qt.compile_moc(headers: files('src/alarms.h', 'src/applications.h', 'src/audio.h', 'src/bluetooth.h', 'src/calendar.h', 'src/catalogue.h', 'src/compositor.h',
-  'src/config.h', 'src/device.h', 'src/document.h', 'src/files.h', 'src/filework.h', 'src/headphones.h', 'src/keyboard.h', 'src/meters.h', 'src/notes.h', 'src/notifications.h', 'src/nowplaying.h', 'src/paper.h', 'src/pin.h', 'src/player.h', 'src/pond.h', 'src/report.h', 'src/screenshot.h', 'src/sketchpad.h', 'src/storage.h', 'src/textfile.h', 'src/wifi.h', 'src/words.h'),
+  'src/config.h', 'src/device.h', 'src/document.h', 'src/files.h', 'src/filework.h', 'src/headphones.h', 'src/keyboard.h', 'src/meters.h', 'src/notes.h', 'src/notifications.h', 'src/nowplaying.h', 'src/paper.h', 'src/pin.h', 'src/player.h', 'src/pond.h', 'src/report.h', 'src/screenshot.h', 'src/arrivals.h', 'src/sketchpad.h', 'src/storage.h', 'src/textfile.h', 'src/wifi.h', 'src/words.h'),
   sources: files('src/player.cpp'), dependencies: qt_deps)
-shell_args = ['-DELIOS_VERSION="' + meson.project_version() + '"',
-  '-DELIOS_MEDIA_MODULE="' + get_option('prefix') / 'lib/elios/media.so' + '"']
+shell_args = ['-DELIOS_VERSION="' + meson.project_version() + '"']
 
 resources = qt.compile_resources(sources: 'resources.qrc') # glyphs and fonts, also for the browser
 
@@ -43,10 +42,10 @@ elios = executable('elios', 'src/main.cpp', backend_sources, backend_moc, ui_mod
 
 executable('pages', 'pages/pages.cpp', 'pages/book.cpp', 'pages/office.cpp', dependencies: [dependency('qt6', modules: ['Core', 'Gui'], private_headers: true), dependency('poppler-qt6')],
   install: true, install_dir: 'libexec/elios')
-# The decoders, loaded by Music alone (media/media.h).
-shared_module('media', 'media/media.cpp', 'media/aac.cpp', name_prefix: '',
-  dependencies: [dependency('qt6', modules: ['Core']), dependency('sndfile'), dependency('taglib'), dependency('faad2')],
-  gnu_symbol_visibility: 'hidden', install: true, install_dir: get_option('prefix') / 'lib/elios')
+# Helpers in the sandbox (src/helper.h) for Pictures and Music.
+executable('pictures', 'pages/pictures.cpp', 'src/helper.cpp', dependencies: dependency('qt6', modules: ['Core', 'Gui', 'Quick']), install: true, install_dir: 'libexec/elios')
+executable('sounds', 'media/sounds.cpp', 'media/aac.cpp', 'src/helper.cpp',
+  dependencies: [dependency('qt6', modules: ['Core']), dependency('sndfile'), dependency('taglib'), dependency('faad2')], install: true, install_dir: 'libexec/elios')
 
 idle_xml = dependency('wayland-protocols').get_variable('pkgdatadir') / 'unstable/idle-inhibit/idle-inhibit-unstable-v1.xml'
 idle_inhibit = [

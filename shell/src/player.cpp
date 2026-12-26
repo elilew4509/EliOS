@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "player.h"
+#include "pictures.h"
 #include "images.h"
 #include "../media/media.h"
 #include <QBuffer>
@@ -13,10 +14,8 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QGuiApplication>
-#include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLibrary>
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -25,21 +24,13 @@
 #include <chrono>
 #include <cmath>
 #include <alsa/asoundlib.h>
+#include <fcntl.h>
 #include <numeric>
+#include <sys/mman.h>
+#include <unistd.h>
 
 static const QStringList SOUND_FILES{"*.mp3", "*.m4a", "*.m4b", "*.flac", "*.ogg", "*.oga", "*.opus", "*.wav", "*.aiff", "*.aif"};
 static const QString SERVICE = "org.mpris.MediaPlayer2.elios", OBJECT = "/org/mpris/MediaPlayer2";
-
-const Media *Media::load()
-{
-    static const Media *media = [] {
-        const auto get = reinterpret_cast<const Media *(*)()>(QLibrary::resolve(qEnvironmentVariable("ELIOS_MEDIA", ELIOS_MEDIA_MODULE), "elios_media"));
-        if (!get)
-            qWarning("elios: the decoders (media.so) are missing");
-        return get ? get() : nullptr;
-    }();
-    return media;
-}
 
 // ---- D-Bus. The interfaces' names and types are those of the MPRIS specification, version 2.2.
 
@@ -302,8 +293,8 @@ void Player::show(const QString &file, double duration)
     m_file = file;
     m_duration = duration;
     Tags t;
-    if (Media::load() && !file.isEmpty())
-        Media::load()->tags(file, &t);
+    if (!file.isEmpty())
+        Media::tags(file, &t);
     m_title = t.title.isEmpty() ? QFileInfo(file).completeBaseName() : t.title;
     m_artist = t.artist;
     m_album = t.album;
@@ -313,7 +304,6 @@ void Player::show(const QString &file, double duration)
 void Player::run()
 {
     constexpr int CHUNK = 4096;
-    const Media *media = Media::load();
     std::vector<qint16> buffer(CHUNK * 2);
     std::unique_ptr<Decoder> sound;
     snd_pcm_t *pcm = nullptr;
@@ -368,8 +358,8 @@ void Player::run()
             if (pcm && !seamless)
                 snd_pcm_drop(pcm), snd_pcm_prepare(pcm);
             seamless = false;
-            QString error = tr("The decoders are missing from this system.");
-            sound = media ? media->open(file, &error) : nullptr;
+            QString error;
+            sound = Media::open(file, &error);
             done = 0;
             m_position = 0;
             const double duration = sound ? double(sound->length()) / sound->rate() : 0;
@@ -485,8 +475,7 @@ void Player::run()
 static QVariantMap describeFile(const QFileInfo &i)
 {
     Tags t;
-    if (Media::load())
-        Media::load()->tags(i.filePath(), &t);
+    Media::tags(i.filePath(), &t);
     return {{"path", i.filePath()}, {"title", t.title.isEmpty() ? i.completeBaseName() : t.title}, {"artist", t.artist}, {"album", t.album},
         {"albumArtist", t.albumArtist}, {"track", t.track}, {"disc", t.disc}, {"year", t.year}, {"seconds", t.seconds},
         {"stamp", QString::number(i.lastModified().toMSecsSinceEpoch()) + '/' + QString::number(i.size())}};
@@ -637,27 +626,20 @@ QVariantMap Songs::describe(const QString &file) const
 QImage CoverProvider::requestImage(const QString &id, QSize *size, const QSize &requested)
 {
     const QString file = QUrl::fromPercentEncoding(id.section('/', 1).toUtf8()); // RRGGBB/PATH
-    const auto read = [&](QIODevice *from) {
-        QImageReader reader(from);
-        reader.setDecideFormatFromContent(true);
-        const QSize real = reader.size();
-        if (!real.isValid() || real.width() > 8192 || real.height() > 8192)
-            return QImage();
-        if (requested.width() > 0)
-            reader.setScaledSize(real.scaled(requested.width(), requested.width(), Qt::KeepAspectRatioByExpanding));
-        return reader.read();
-    };
+    const QSize box(std::max(1, requested.width()), std::max(1, requested.width()));
     QImage out;
-    if (Media::load()) {
-        QByteArray data = Media::load()->cover(file);
-        if (QBuffer b(&data); !data.isEmpty() && b.open(QIODevice::ReadOnly))
-            out = read(&b);
+    const QByteArray data = Media::cover(file);
+    if (const int fd = data.isEmpty() ? -1 : memfd_create("cover", MFD_CLOEXEC); fd >= 0) {
+        if (write(fd, data.constData(), size_t(data.size())) == data.size())
+            out = Pictures::shared()->read(fd, box, true);
+        else
+            ::close(fd);
     }
     if (out.isNull()) {
         const QDir folder = QFileInfo(file).dir();
         for (const QString &n : folder.entryList({"cover.*", "folder.*", "front.*"}, QDir::Files | QDir::Readable))
-            if (QFile f(folder.filePath(n)); out.isNull() && f.open(QIODevice::ReadOnly))
-                out = read(&f);
+            if (const int fd = out.isNull() ? ::open(QFile::encodeName(folder.filePath(n)).constData(), O_RDONLY | O_CLOEXEC) : -1; fd >= 0)
+                out = Pictures::shared()->read(fd, box, true);
     }
     if (out.isNull()) { // no picture is not an error: a dot, which Cover.qml knows
         out = QImage(1, 1, QImage::Format_ARGB32_Premultiplied);
