@@ -817,3 +817,9 @@ The third kind that courses hand out.
 - **What each cell last showed**, as a table for each sheet: dates, times, money, percentages and thousands as the file asks. Nothing is calculated again; hidden sheets, charts, colors and joined cells are left out.
 - **Wide sheets are cut**: as many columns as fit, the rest below, each time with the first column, which mostly says what a row is about. 2,000 rows of a sheet, then their number.
 - Checked with 16 files of Apache POI's collection; a 17th, made to exhaust programs that read it, is refused. 360 damaged files of the three kinds don't end the helper.
+
+### D94. Several files at once in Files
+Hold a file, or "Choose several" in its menu; taps add others. A bar offers copy, move, zip and trash for all of them. A zip file of several is named after their folder. Several are copied one after the other; the first error ends it and is shown.
+
+The virtual iPads found nothing wrong with D85 to D92 (25 tests; the two new ones look at Pictures' helper in its real sandbox, and make a Word file of a note by touch and open it in Reader). One test of the Bluetooth keyboard tapped before Settings was
+drawn, on a PC that was busy with other tests; it now waits for the window itself.

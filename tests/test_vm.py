@@ -80,6 +80,16 @@ def settled(name, timeout=30):
     wait(same, name, timeout)
 
 
+def lit(x, y, name, timeout=30):
+    """Until this place is bright. While an app starts, the home screen stands still too: settled() can be too early for it."""
+    def bright():
+        w, _, pixels = vm.shot()
+        px, py = panel(x, y)
+        return pixels[(int(py) * w + int(px)) * 3 + 1] > 200
+    wait(bright, name, timeout)
+    settled(name)
+
+
 def drawn():
     """Until the screen shows more than one color: on a busy PC a new session stays black for longer than a few seconds."""
     wait(lambda: (lambda w, h, p: len({p[i:i + 3] for i in range(0, len(p), 3 * 997)}) > 3)(*vm.shot()), "a picture on the screen", 90)
@@ -564,7 +574,7 @@ def bluetooth_keyboard():
     note = lambda: ssh("find Documents -name '*.txt' -exec cat {} +")
     swipe(512, 766, 512, 300)
     tap(512, 702)  # Settings
-    wait(lambda: running("elios-settings"), "settings"); settled("settings drawn")
+    wait(lambda: running("elios-settings"), "settings"); lit(250, 100, "Settings' window")
     tap(120, 170, 1)  # Bluetooth
     wait(lambda: FOUND in known(), "the keyboard to be found", 40)
     time.sleep(2)
@@ -623,7 +633,7 @@ def headphones():
     wait(lambda: "ready" in heard(), "the headphones", 10)
     swipe(512, 766, 512, 300)
     tap(512, 702)  # Settings
-    wait(lambda: running("elios-settings"), "settings"); settled("settings drawn")
+    wait(lambda: running("elios-settings"), "settings"); lit(250, 100, "Settings' window")
     tap(120, 170, 1)  # Bluetooth
     wait(lambda: FOUND in known(), "the headphones to be found", 30)
     time.sleep(2)

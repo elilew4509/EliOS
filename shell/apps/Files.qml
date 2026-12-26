@@ -10,12 +10,19 @@ AppWindow {
     readonly property var listing: { serial; return FileSystem.list(path, hidden); }
     property var chosen: null
     property string message: ""
-    property var carried: null // { path, name, move }: waits for its new folder
+    property var carried: null // { paths, name, move }: waits for its new folder
+    property bool picking: false // several at once
+    property var picked: []
+    property var rest: [] // of several, those that are still to be copied or moved
+    function pick(path) { picked = picked.includes(path) ? picked.filter(p => p !== path) : picked.concat([path]); }
+    function pickFrom(path) { chosen = null; carried = null; message = ""; picked = [path]; picking = true; }
     title: path === FileSystem.home ? qsTr("Home") : path === "/" ? qsTr("Computer") : path.split("/").pop()
     canGoBack: path !== "/" && path !== FileSystem.home
     onBack: () => {
         if (nameDialog.visible) { nameDialog.close(); return true; }
         if (chosen) { chosen = null; return true; }
+        if (removal.visible) { removal.close(); return true; }
+        if (picking) { picking = false; return true; }
         if (carried && (path === "/" || path === FileSystem.home)) { carried = null; return true; }
         if (path === "/" || path === FileSystem.home) return false;
         path = FileSystem.parentOf(path); return true;
@@ -24,15 +31,24 @@ AppWindow {
         chosen = null;
         message = !app ? qsTr("No app opens this kind of file. Get Apps may have one.") : Applications.launch(app.id, path) ? "" : qsTr("%1 could not be started.").arg(app.name);
     }
-    function carry(move) { carried = { path: chosen.path, name: chosen.name, move: move }; chosen = null; message = ""; }
-    function put() {
-        const what = carried; carried = null; message = "";
-        if (what.move) FileWork.move(what.path, path); else FileWork.copy(what.path, path);
+    function carry(paths, move) {
+        carried = { paths: paths, name: paths.length === 1 ? paths[0].split("/").pop() : qsTr("%n files", "", paths.length), move: move, to: "" };
+        chosen = null; picking = false; message = "";
+    }
+    property var moving: null
+    function put() { moving = carried; moving.to = path; carried = null; message = ""; rest = moving.paths; step(); }
+    function step() {
+        const left = rest.filter(p => !moving.move || FileSystem.parentOf(p) !== moving.to); // those that are there already
+        if (!left.length) { rest = []; serial++; return; }
+        rest = left.slice(1);
+        if (moving.move) FileWork.move(left[0], moving.to); else FileWork.copy(left[0], moving.to);
     }
     function unpack(path) { chosen = null; message = ""; if (FileWork.busy) return; unpacks = true; FileWork.unpack(path); }
     Connections {
         target: FileWork
         function onFinished(error, path) {
+            if (root.rest.length && !error) { Qt.callLater(root.step); return; }
+            root.rest = [];
             root.report(error);
             if (path && root.unpacks) root.path = path; // to see what was in it
             root.unpacks = false;
@@ -45,7 +61,8 @@ AppWindow {
         PushButton { glyph: "plus"; onClicked: { nameDialog.target = null; name.text = ""; nameDialog.open(); name.input.forceActiveFocus(); } },
         PushButton { glyph: "home"; onClicked: root.path = FileSystem.home }
     ]
-    onPathChanged: message = ""
+    onPathChanged: { message = ""; picking = false; }
+    onPickingChanged: if (!picking) picked = []
     Label { id: note; visible: text; x: 22; width: parent.width - 44; height: visible ? 36 : 0; text: root.message || root.listing.error; color: Theme.danger }
     ListView {
         id: list
@@ -55,11 +72,13 @@ AppWindow {
         delegate: Row2 {
             id: row
             required property var modelData
-            width: ListView.view.width; color: Theme.background; implicitHeight: 60
+            width: ListView.view.width; color: chosen ? Theme.accent : Theme.background; implicitHeight: 60
             title: modelData.name; glyph: modelData.kind; pressable: true
             detail: (modelData.folder ? "" : Theme.bytes(modelData.size) + "  ·  ") + modelData.modified.toLocaleDateString(Qt.locale(), "d MMM yyyy")
-            onClicked: { if (modelData.folder) root.path = modelData.path; else if (modelData.kind === "archive") root.unpack(modelData.path); else root.open(modelData.path, Applications.openers(modelData.path)[0]); }
-            PushButton { glyph: "more"; color: Theme.background; onClicked: root.chosen = row.modelData }
+            chosen: root.picking && root.picked.includes(modelData.path)
+            onHeld: if (!root.picking) root.pickFrom(modelData.path)
+            onClicked: { if (root.picking) root.pick(modelData.path); else if (modelData.folder) root.path = modelData.path; else if (modelData.kind === "archive") root.unpack(modelData.path); else root.open(modelData.path, Applications.openers(modelData.path)[0]); }
+            PushButton { visible: !root.picking; glyph: "more"; color: Theme.background; onClicked: root.chosen = row.modelData }
         }
     }
     // What is on its way, and what waits for "here".
@@ -67,12 +86,12 @@ AppWindow {
         id: bar
         readonly property bool here: root.carried !== null && !FileWork.busy
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: here || FileWork.busy ? 68 : 0; visible: height > 0; color: Theme.surface
+        height: here || FileWork.busy || root.picking ? 68 : 0; visible: height > 0; color: Theme.surface
         Rectangle { width: parent.width; height: 1; color: Theme.line }
         Rectangle { visible: FileWork.busy && FileWork.progress >= 0; width: parent.width * FileWork.progress; height: 3; color: Theme.accent }
         Label {
             anchors { left: parent.left; leftMargin: 22; right: buttons.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
-            text: FileWork.busy ? FileWork.text + (FileWork.progress >= 0 ? "  " + Math.floor(FileWork.progress * 100) + "%" : " ...") : root.carried ? root.carried.name : ""
+            text: FileWork.busy ? FileWork.text + (FileWork.progress >= 0 ? "  " + Math.floor(FileWork.progress * 100) + "%" : " ...") + (root.rest.length ? qsTr(", then %n more", "", root.rest.length) : "") : root.picking ? qsTr("%n chosen", "", root.picked.length) : root.carried ? root.carried.name : ""
             elide: Text.ElideMiddle
         }
         Row {
@@ -80,7 +99,12 @@ AppWindow {
             anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
             spacing: 10
             PushButton { visible: bar.here; primary: true; text: root.carried && root.carried.move ? qsTr("Move here") : qsTr("Copy here"); onClicked: root.put() }
-            PushButton { text: qsTr("Cancel"); onClicked: { if (FileWork.busy) FileWork.cancel(); else root.carried = null; } }
+            Repeater {
+                model: root.picking && !FileWork.busy ? [[qsTr("Copy"), () => root.carry(root.picked, false)], [qsTr("Move"), () => root.carry(root.picked, true)],
+                    [qsTr("Zip"), () => { const p = root.picked; root.picking = false; FileWork.pack(p); }], [qsTr("Trash"), () => removal.open()]] : []
+                PushButton { required property var modelData; text: modelData[0]; enabled: root.picked.length > 0; onClicked: modelData[1]() }
+            }
+            PushButton { text: qsTr("Cancel"); onClicked: { if (FileWork.busy) { root.rest = []; FileWork.cancel(); } else if (root.picking) root.picking = false; else root.carried = null; } }
         }
     }
     Label { anchors.centerIn: parent; visible: !list.count && !root.listing.error; text: qsTr("This folder is empty"); color: Theme.muted }
@@ -93,17 +117,31 @@ AppWindow {
         }
         Row {
             width: parent.width; spacing: 12
-            PushButton { width: (parent.width - 12) / 2; text: qsTr("Copy"); onClicked: root.carry(false) }
-            PushButton { width: (parent.width - 12) / 2; text: qsTr("Move"); onClicked: root.carry(true) }
+            PushButton { width: (parent.width - 12) / 2; text: qsTr("Copy"); onClicked: root.carry([root.chosen.path], false) }
+            PushButton { width: (parent.width - 12) / 2; text: qsTr("Move"); onClicked: root.carry([root.chosen.path], true) }
         }
         PushButton {
             readonly property bool packed: root.chosen !== null && root.chosen.kind === "archive"
             width: parent.width; glyph: "archive"; text: packed ? qsTr("Unpack") : qsTr("Pack into a zip file"); enabled: !FileWork.busy
-            onClicked: { const path = root.chosen.path; root.chosen = null; root.message = ""; if (packed) root.unpack(path); else FileWork.pack(path); }
+            onClicked: { const path = root.chosen.path; root.chosen = null; root.message = ""; if (packed) root.unpack(path); else FileWork.pack([path]); }
         }
+        PushButton { width: parent.width; text: qsTr("Choose several"); glyph: "check-list"; onClicked: root.pickFrom(root.chosen.path) }
         PushButton { width: parent.width; text: qsTr("Rename"); glyph: "edit"; onClicked: { nameDialog.target = root.chosen; name.text = root.chosen.name; nameDialog.open(); name.input.forceActiveFocus(); } }
         PushButton { width: parent.width; text: qsTr("Move to trash"); glyph: "trash"; danger: true; onClicked: { root.report(FileSystem.trash(root.chosen.path)); root.chosen = null; } }
         PushButton { width: parent.width; text: qsTr("Cancel"); onClicked: root.chosen = null }
+    }
+    Dialog {
+        id: removal
+        title: qsTr("Move %n to the trash?", "", root.picked.length)
+        PushButton {
+            width: parent.width; danger: true; text: qsTr("Move to trash")
+            onClicked: {
+                let error = "";
+                for (const p of root.picked) if ((error = FileSystem.trash(p))) break;
+                removal.close(); root.picking = false; root.report(error);
+            }
+        }
+        PushButton { width: parent.width; text: qsTr("Keep them"); onClicked: removal.close() }
     }
     Dialog {
         id: nameDialog

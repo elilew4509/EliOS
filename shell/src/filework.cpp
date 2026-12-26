@@ -174,13 +174,21 @@ void FileWork::unpack(const QString &path)
         {"bsdtar", "-x", "--no-same-owner", "--no-same-permissions", "--no-xattrs", "--no-acls", "--no-fflags", "-f", "/archive"}));
 }
 
-void FileWork::pack(const QString &path)
+void FileWork::pack(const QStringList &paths)
 {
-    const QFileInfo from(path);
-    if (begin(tr("Packing %1").arg(from.fileName()), from.absolutePath(), (from.isDir() ? from.fileName() : from.fileName().first(stem(from.fileName()))) + ".zip", false).isEmpty())
+    if (paths.isEmpty())
         return;
+    const QFileInfo from(paths.first());
+    // Several are named after their folder.
+    const QString name = paths.size() > 1 ? (QDir(from.absolutePath()) == QDir::home() ? tr("Files") : from.dir().dirName())
+        : from.isDir() ? from.fileName() : from.fileName().first(stem(from.fileName()));
+    if (begin(tr("Packing %1").arg(paths.size() > 1 ? tr("%n files", nullptr, int(paths.size())) : from.fileName()), from.absolutePath(), name + ".zip", false).isEmpty())
+        return;
+    QStringList names;
+    for (const QString &p : paths)
+        names << "./" + QFileInfo(p).fileName();
     // "./": a name that begins with @ or - would mean something else to bsdtar.
-    run("bsdtar", {"-c", "--format", "zip", "-f", m_part, "-C", from.absolutePath(), "./" + from.fileName()});
+    run("bsdtar", QStringList{"-c", "--format", "zip", "-f", m_part, "-C", from.absolutePath()} + names);
 }
 
 void FileWork::look()

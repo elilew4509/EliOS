@@ -21,7 +21,7 @@ public:
     Q_INVOKABLE void copy(const QString &path, const QString &folder);
     Q_INVOKABLE void move(const QString &path, const QString &folder);
     Q_INVOKABLE void unpack(const QString &path);
-    Q_INVOKABLE void pack(const QString &path); // into a .zip beside it
+    Q_INVOKABLE void pack(const QStringList &paths); // of one folder, into a .zip beside them
     Q_INVOKABLE void cancel();
     static QString freeName(const QString &folder, const QString &name, bool isFolder = false); // name, or "name (2).ext"
     static qint64 sizeOf(const QString &path);

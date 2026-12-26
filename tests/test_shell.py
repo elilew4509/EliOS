@@ -1046,16 +1046,16 @@ def test_copy_move_and_archives():
         more = lambda n: (s.tap(974, row(n)), s.pump(0.5))
         listed = lambda f: sorted(os.listdir(f))
         # Aaa is the first. Copy it beside itself: a name of its own.
-        more(0); s.shot("test-files-menu"); s.tap(406, 258); s.pump(0.4); s.shot("test-files-carry")
+        more(0); s.shot("test-files-menu"); s.tap(406, 239); s.pump(0.4); s.shot("test-files-carry")
         s.tap(862, 734); s.wait(lambda: os.path.exists(f"{home}/Aaa (2)/Inner/deep.txt"), "the copy"); assert ".elios-part" not in listed(home)
         # Into itself: refused, and nothing changes.
-        more(0); s.tap(406, 258); s.pump(0.3); s.tap(300, row(0)); s.pump(0.4); s.tap(862, 734); s.pump(0.6); s.shot("test-files-itself")
+        more(0); s.tap(406, 239); s.pump(0.3); s.tap(300, row(0)); s.pump(0.4); s.tap(862, 734); s.pump(0.6); s.shot("test-files-itself")
         assert listed(f"{home}/Aaa") == ["Inner", "report.v2.txt"], listed(f"{home}/Aaa")
         # Back at home the copy moves into the first folder.
-        s.tap(984, 56); s.pump(0.4); more(1); s.tap(618, 258); s.pump(0.3); s.tap(300, row(0)); s.pump(0.4); s.tap(862, 734)
+        s.tap(984, 56); s.pump(0.4); more(1); s.tap(618, 239); s.pump(0.3); s.tap(300, row(0)); s.pump(0.4); s.tap(862, 734)
         s.wait(lambda: os.path.exists(f"{home}/Aaa/Aaa (2)/report.v2.txt") and not os.path.exists(f"{home}/Aaa (2)"), "the move")
         # Pack it, unpack it.
-        s.tap(984, 56); s.pump(0.4); more(0); s.tap(512, 322); s.wait(lambda: os.path.exists(f"{home}/Aaa.zip"), "the zip file")
+        s.tap(984, 56); s.pump(0.4); more(0); s.tap(512, 303); s.wait(lambda: os.path.exists(f"{home}/Aaa.zip"), "the zip file")
         names = subprocess.run(["bsdtar", "-tf", f"{home}/Aaa.zip"], stdout=subprocess.PIPE, text=True, check=True).stdout.split("\n")
         assert any(n.endswith("Aaa/Inner/deep.txt") for n in names), names
         os.rename(f"{home}/Aaa", f"{home}/Zzz"); os.makedirs(f"{home}/Aaa"); shutil.move(f"{home}/Aaa.zip", f"{home}/Aaa/Aaa.zip")
@@ -1085,6 +1085,26 @@ def test_copy_move_and_archives():
         assert not os.path.exists(f"{home}/Aaa/c"), "a damaged file left something"
         assert not any(os.stat(f"{home}/{f}").st_mode & 0o4000 for f in seen if os.path.exists(f"{home}/{f}")), "a program with someone else's rights"
         print(seen)
+
+
+def test_several_files():
+    """Hold one, tap others; then pack, copy, move and throw away all of them."""
+    with ShellSession() as s:
+        home = s.home; d = f"{home}/Aaa"; os.makedirs(f"{d}/In"); listed = lambda f=d: sorted(os.listdir(f)); row = lambda n: 85 + 60 * n + 30
+        for n in "bcdef": write(f"{d}/{n}.txt", n)
+        ready(s); s.start("elios-files", d); s.pump(0.8)
+        def choose(*rows):
+            s.send(f"touch down 1 300 {row(rows[0])}"); s.pump(1.1); s.send("touch up 1"); s.pump(0.3)
+            for n in rows[1:]: s.tap(300, row(n)); s.pump(0.2)
+        choose(1, 3, 4, 2, 4); s.shot("test-files-several"); s.tap(800, 734); s.wait(lambda: "Aaa.zip" in listed(), "the zip file")
+        assert sorted(zipfile.ZipFile(f"{d}/Aaa.zip").namelist()) == ["./b.txt", "./c.txt", "./d.txt"], zipfile.ZipFile(f"{d}/Aaa.zip").namelist()
+        os.remove(f"{d}/Aaa.zip"); write(f"{d}/In/c.txt", "mine"); s.pump(0.3); s.tap(984, 56); s.pump(0.3); s.tap(300, row(0)); s.pump(0.5)
+        choose(1, 2); s.tap(648, 734); s.pump(0.3); s.tap(300, row(0)); s.pump(0.4); s.tap(862, 734); s.wait(lambda: len(listed(f"{d}/In")) == 3, "the copies"); s.pump(0.5); s.shot("test-files-copied")
+        assert listed(f"{d}/In") == ["b.txt", "c (2).txt", "c.txt"] and open(f"{d}/In/c.txt").read() == "mine", listed(f"{d}/In")
+        s.swipe(1, 400, 260, 400); s.pump(0.5); choose(3, 4, 5); s.tap(726, 734); s.pump(0.3); s.tap(300, row(0)); s.pump(0.4); s.tap(862, 734)
+        s.wait(lambda: listed() == ["In", "b.txt", "c.txt"], "the move"); assert {"d.txt", "e.txt", "f.txt"} <= set(listed(f"{d}/In"))
+        s.pump(0.4); s.swipe(1, 400, 260, 400); s.pump(0.5); choose(1); s.swipe(1, 400, 260, 400); s.pump(0.4); choose(2, 1); s.tap(878, 734); s.pump(0.4); s.shot("test-files-trash"); s.tap(512, 316)
+        s.wait(lambda: listed() == ["In"], "the trash"); assert not qml(s), qml(s)
 
 
 def test_screenshots():
