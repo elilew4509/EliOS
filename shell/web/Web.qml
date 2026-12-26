@@ -101,8 +101,8 @@ Window {
             () => from.printToPdf(Shelf.place(from.title || Sites.hostOf(from.address)), size));
     }
     // Without the bar there is no button for this menu; so it is said once.
-    readonly property bool quiet: site !== null && !bar && !filled && page !== null && !page.loading && !page.failed && !store.told
-    onQuietChanged: if (quiet) { store.told = true; notice.show(qsTr("Hold a finger on an empty place for more: find, save as PDF, size"), 9000); }
+    readonly property bool quiet: site !== null && !bar && !filled && page !== null && !page.loading && !page.failed
+    onQuietChanged: if (quiet && !store.told) { store.told = true; notice.show(qsTr("Hold a finger on an empty place for more: find, save as PDF, size"), 9000); }
     function close1(which) {
         const at = pages.indexOf(which);
         if (at < 0) return;

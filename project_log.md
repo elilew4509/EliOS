@@ -872,3 +872,11 @@ A test stops the compositor twice for 0.7 seconds; the film has to go on. It fai
 
 **Tested on the PC:** by touch, with pages from this machine; the hint with a real https page. A PDF of a page is read by our own helper.
 **Not tested:** Canvas after a login; how long a long page takes on the iPad.
+
+### D99. Videos: choice of the sound track
+- Films with several tracks of sound (languages, a commentary) get a button with the one that is heard; a tap goes to the next. The choice is remembered by name and used in the next film that has it.
+- The new decoder is made before the old one goes, and the film goes on from the same place through the way that seeking already takes. So there is no second way in which the threads have to agree.
+- Two tracks with one name get a number.
+
+**Tested on the PC:** three tracks with a tone each, AAC and Opus; nine taps in half a second; a choice during a pause; the next start.
+**Also:** a binding loop in the browser's new hint (D98) and a test of the headphones that waited for something already true are repaired.

@@ -48,6 +48,52 @@ QStringList Film::captions() const
     return out;
 }
 
+QStringList Film::voices() const
+{
+    const std::lock_guard l(m_mutex);
+    QStringList out;
+    for (const Voice &v : m_voices)
+        out << v.name;
+    return out;
+}
+
+int Film::voice() const
+{
+    const std::lock_guard l(m_mutex);
+    for (size_t i = 0; i < m_voices.size(); i++)
+        if (m_voices[i].stream == m_sound.stream)
+            return int(i);
+    return -1;
+}
+
+static AVCodecContext *decoder(const AVStream *s, const AVCodec *codec)
+{
+    AVCodecContext *c = codec ? avcodec_alloc_context3(codec) : nullptr;
+    if (!c || avcodec_parameters_to_context(c, s->codecpar) < 0 || (c->pkt_timebase = s->time_base, avcodec_open2(c, codec, nullptr) < 0))
+        avcodec_free_context(&c);
+    return c;
+}
+
+// From the same place on: what is read already has only the old one.
+void Film::setVoice(int track)
+{
+    if (track < 0 || track == voice())
+        return;
+    {
+        const std::lock_guard l(m_mutex);
+        if (size_t(track) >= m_voices.size() || !m_sound.stream)
+            return;
+        AVStream *s = m_voices[size_t(track)].stream;
+        AVCodecContext *c = decoder(s, avcodec_find_decoder(s->codecpar->codec_id));
+        if (!c)
+            return;
+        avcodec_free_context(&m_other); // chosen a moment ago and never used
+        m_other = c;
+        m_sound.stream = s;
+    }
+    seek(position());
+}
+
 QString Film::words(int track) const
 {
     const std::lock_guard l(m_mutex);
@@ -94,6 +140,8 @@ void Film::close()
         avcodec_free_context(&q->codec);
         *q = {};
     }
+    avcodec_free_context(&m_other);
+    m_voices.clear();
     for (Captions &c : m_captions)
         avcodec_free_context(&c.codec);
     m_captions.clear();
@@ -172,6 +220,33 @@ void Film::clear(Queue &q)
     q.bytes = 0;
 }
 
+QString Film::nameOf(const AVStream *s)
+{
+    const auto tag = [s](const char *key) { const AVDictionaryEntry *e = av_dict_get(s->metadata, key, nullptr, 0); return e ? QString::fromUtf8(e->value).simplified().left(40) : QString(); };
+    if (const QString title = tag("title"); !title.isEmpty())
+        return title;
+    const QLocale::Language l = QLocale::codeToLanguage(tag("language"));
+    return l > QLocale::C ? QLocale::languageToString(l) : QString();
+}
+
+// The tracks of sound that can be decoded.
+void Film::findVoices()
+{
+    const std::lock_guard l(m_mutex);
+    for (unsigned i = 0; m_sound.stream && i < m_format->nb_streams && m_voices.size() < 24; i++) {
+        AVStream *s = m_format->streams[i];
+        if (s != m_sound.stream && (s->codecpar->codec_type != AVMEDIA_TYPE_AUDIO || !avcodec_find_decoder(s->codecpar->codec_id)))
+            continue;
+        QString name = nameOf(s);
+        const auto taken = [&] { return std::any_of(m_voices.begin(), m_voices.end(), [&](const Voice &v) { return v.name == name; }); };
+        if (name.isEmpty())
+            name = tr("Track %1").arg(m_voices.size() + 1);
+        else if (taken())
+            name += QString(" %1").arg(m_voices.size() + 1); // the film and a commentary, both "English"
+        m_voices.push_back({name, s});
+    }
+}
+
 // Every track that is text. (Those of DVDs are pictures.)
 void Film::addCaptions(AVFormatContext *format, const QString &name)
 {
@@ -181,15 +256,10 @@ void Film::addCaptions(AVFormatContext *format, const QString &name)
         const AVCodec *codec = s->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE && d && d->props & AV_CODEC_PROP_TEXT_SUB ? avcodec_find_decoder(d->id) : nullptr;
         if (!codec)
             continue;
-        AVCodecContext *c = avcodec_alloc_context3(codec);
-        if (avcodec_parameters_to_context(c, s->codecpar) < 0 || (c->pkt_timebase = s->time_base, avcodec_open2(c, codec, nullptr) < 0)) {
-            avcodec_free_context(&c);
+        AVCodecContext *c = decoder(s, codec);
+        if (!c)
             continue;
-        }
-        const auto tag = [&](const char *key) { const AVDictionaryEntry *e = av_dict_get(s->metadata, key, nullptr, 0); return e ? QString::fromUtf8(e->value).simplified().left(40) : QString(); };
-        QString called = !name.isEmpty() ? name : tag("title");
-        if (const QLocale::Language l = QLocale::codeToLanguage(tag("language")); called.isEmpty() && l > QLocale::C)
-            called = QLocale::languageToString(l);
+        const QString called = !name.isEmpty() ? name : nameOf(s);
         const std::lock_guard l(m_mutex);
         m_captions.push_back({called.isEmpty() ? tr("Track %1").arg(m_captions.size() + 1) : called, s, c, {}});
     }
@@ -284,6 +354,7 @@ bool Film::open(QString *why)
         return false;
     readBeside();
     addCaptions(m_format, {});
+    findVoices();
     for (unsigned i = 0; i < m_format->nb_streams; i++)
         if (AVStream *s = m_format->streams[i]; s != m_sound.stream && s != m_pictures.stream && std::none_of(m_captions.begin(), m_captions.end(), [s](const Captions &c) { return c.stream == s; }))
             m_format->streams[i]->discard = AVDISCARD_ALL;
@@ -323,6 +394,7 @@ void Film::read()
     for (;;) {
         int serial;
         double target = -1;
+        const AVStream *heard = nullptr;
         {
             std::unique_lock l(m_mutex);
             m_condition.wait(l, [this] { return m_quit || m_wanted || (!m_eof && (m_sound.bytes + m_pictures.bytes < AHEAD || (starved() && m_sound.bytes + m_pictures.bytes < 8 * AHEAD))); });
@@ -330,8 +402,11 @@ void Film::read()
                 break;
             serial = m_serial;
             if (std::exchange(m_wanted, false))
-                target = m_target;
+                target = m_target, heard = m_sound.stream;
         }
+        for (const Voice &v : m_voices)
+            if (heard)
+                v.stream->discard = v.stream == heard ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
         if (target >= 0)
             av_seek_frame(m_format, -1, int64_t((target + m_begin) * AV_TIME_BASE), AVSEEK_FLAG_BACKWARD);
         const int e = av_read_frame(m_format, p);
@@ -394,6 +469,7 @@ void Film::hear()
     size_t at = 0;                // of samples: the next one
     std::vector<qint16> recent;   // the last ones given to the device: after a pause, what was not heard comes again
     double end = 0, target = 0;   // when the last of samples is due
+    const AVStream *stream = nullptr; // set with the first serial
     const auto shut = [&](bool keep) {
         if (!pcm)
             return;
@@ -414,6 +490,11 @@ void Film::hear()
         if (serial != m_serial) {
             serial = m_serial;
             target = m_target;
+            stream = m_sound.stream;
+            if (m_other) {
+                avcodec_free_context(&m_sound.codec);
+                m_sound.codec = std::exchange(m_other, nullptr);
+            }
             l.unlock();
             avcodec_flush_buffers(m_sound.codec);
             samples.clear();
@@ -479,7 +560,7 @@ void Film::hear()
                 if (swr_alloc_set_opts2(&swr, &stereo, AV_SAMPLE_FMT_S16, RATE, &frame->ch_layout, AVSampleFormat(format), rate, 0, nullptr) < 0 || swr_init(swr) < 0)
                     swr_free(&swr);
             }
-            const double start = frame->best_effort_timestamp == AV_NOPTS_VALUE ? end : double(frame->best_effort_timestamp) * av_q2d(m_sound.stream->time_base) - m_begin;
+            const double start = frame->best_effort_timestamp == AV_NOPTS_VALUE ? end : double(frame->best_effort_timestamp) * av_q2d(stream->time_base) - m_begin;
             if (swr && rate > 0) {
                 const int room = swr_get_out_samples(swr, frame->nb_samples);
                 samples.resize(size_t(std::max(room, 0)) * 2);
@@ -815,6 +896,9 @@ static QString key(const QString &file)
 
 QString Shelf::captions() const { return QSettings().value("captions").toString(); }
 void Shelf::setCaptions(const QString &name) const { QSettings().setValue("captions", name); }
+
+QString Shelf::voice() const { return QSettings().value("voice").toString(); }
+void Shelf::setVoice(const QString &name) const { QSettings().setValue("voice", name); }
 
 double Shelf::stoppedAt(const QString &file) const { return QSettings().value(key(file)).toDouble(); }
 

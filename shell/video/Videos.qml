@@ -30,11 +30,19 @@ Window {
         const wish = Shelf.captions();
         track = wish ? Math.max(0, film.captions.indexOf(wish)) : -1;
     }
+    // The sound: as chosen last, if this film has it.
+    property bool heard: false
+    function findVoice() {
+        if (heard || !film.voices.length) return;
+        heard = true;
+        film.setVoice(film.voices.indexOf(Shelf.voice()));
+    }
+    function nextVoice() { film.setVoice((film.voice + 1) % film.voices.length); Shelf.setVoice(film.voices[film.voice]); wakeUp(); }
     function nextTrack() { track = track + 1 < film.captions.length ? track + 1 : -1; Shelf.setCaptions(track < 0 ? "" : film.captions[track]); words = film.words(track); wakeUp(); }
     Timer { running: root.showing && root.track >= 0; interval: 100; repeat: true; onTriggered: root.words = film.words(root.track) }
     onTrackChanged: if (track < 0) words = ""
     function open(path) { file = path; begin(); }
-    function begin() { track = -1; asked = false; film.file = file; const at = Shelf.stoppedAt(file); if (at > 0) film.seek(at); wakeUp(); }
+    function begin() { track = -1; asked = heard = false; film.file = file; const at = Shelf.stoppedAt(file); if (at > 0) film.seek(at); wakeUp(); }
     function remember() { if (file && film.duration > 0) Shelf.stopped(file, film.ended ? film.duration : film.position(), film.duration); }
     function back() {
         if (!showing) return false;
@@ -84,7 +92,7 @@ Window {
     }
 
     // ---- the film
-    Film { id: film; anchors.fill: parent; visible: root.showing; onChanged: { root.findTrack(); if (ended || problem) root.controls = true; if (!playing) root.at = position(); } }
+    Film { id: film; anchors.fill: parent; visible: root.showing; onChanged: { root.findTrack(); root.findVoice(); if (ended || problem) root.controls = true; if (!playing) root.at = position(); } }
     Awake { on: film.playing }
     Timer { id: rest; interval: 3500; onTriggered: if (film.playing && !line.held) root.controls = false }
     Timer { running: root.showing && root.controls && film.playing; interval: 500; repeat: true; onTriggered: if (!line.held) root.at = film.position() }
@@ -109,7 +117,8 @@ Window {
     Rectangle {
         visible: root.showing && root.controls; width: parent.width; height: 60; color: Theme.background
         PushButton { id: out; x: 10; anchors.verticalCenter: parent.verticalCenter; glyph: "back"; onClicked: root.back() }
-        Label { anchors { left: out.right; leftMargin: 14; right: cc.visible ? cc.left : parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: root.nameOf(root.file) + (film.silence ? " | " + film.silence : ""); textFormat: Text.PlainText }
+        Label { anchors { left: out.right; leftMargin: 14; right: tongue.visible ? tongue.left : cc.visible ? cc.left : parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: root.nameOf(root.file) + (film.silence ? " | " + film.silence : ""); textFormat: Text.PlainText }
+        PushButton { id: tongue; visible: film.voices.length > 1; anchors { right: cc.visible ? cc.left : parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } glyph: "volume"; readonly property string name: film.voices[film.voice] ?? ""; text: root.width < 600 ? "" : name; onClicked: root.nextVoice(); Accessible.name: qsTr("Sound: %1").arg(name) }
         PushButton { id: cc; width: Math.max(150, implicitWidth); visible: film.captions.length > 0; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } text: root.track < 0 ? qsTr("Subtitles: off") : film.captions[root.track]; onClicked: root.nextTrack() }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
     }

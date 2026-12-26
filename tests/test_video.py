@@ -86,6 +86,24 @@ def test_subtitles():
         assert not qml(s), qml(s)
 
 
+def test_the_track_of_the_sound():
+    """Each has its own tone. Chosen by touch, from the same place on, and remembered for the next film."""
+    with Videos() as s:
+        home = f"{s.home}/Videos"; film(f"{home}/plain.mp4", "red lime", each=30, sound=False)
+        tone = lambda hz: ["-f", "lavfi", "-i", f"sine={hz}:d=60"]
+        subprocess.run(["ffmpeg", "-v", "error", "-i", f"{home}/plain.mp4", *tone(440), *tone(880), *tone(1320), "-map", "0:v", "-map", "1", "-map", "2", "-map", "3", "-c:v", "copy", "-c:a:0", "aac", "-c:a:1", "libopus", "-c:a:2", "aac",
+                        "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=ger", "-metadata:s:a:2", "language=eng", f"{home}/two.mkv"], check=True); os.remove(f"{home}/plain.mp4")
+        s.play(f"{home}/two.mkv"); s.until("red"); s.speaker.plays(440); s.shot("video-voices")
+        tap = lambda: s.tap(960, 30)
+        tap(); s.speaker.plays(880, 10); s.shot("video-voices-2"); assert s.colour() == "red", "another place"
+        for _ in range(9): tap(); s.pump(0.05)  # around three times, faster than any of them begins
+        s.speaker.plays(880, 10); tap(); s.speaker.plays(1320, 10); s.shot("video-voices-3")
+        s.ok(f"close {s.active}"); s.wait(lambda: not s.apps, "it to close"); s.speaker.silent()
+        s.play(f"{home}/two.mkv"); s.speaker.plays(1320, 10); s.tap(38, 730); s.speaker.silent(); tap(); s.pump(1); s.speaker.silent()  # chosen in a pause
+        s.tap(38, 730); s.speaker.plays(440, 10)
+        assert not qml(s), qml(s)
+
+
 def test_what_cannot_be_played():
     with Videos(speaker=False) as s:
         write(f"{s.home}/no.mp4", "no film\n" * 500); s.play(f"{s.home}/no.mp4"); s.pump(1.2); s.shot("video-broken")

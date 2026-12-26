@@ -242,7 +242,7 @@ def test_headphones():
         s.wait(lambda: log()[1:] == ["set-volume 0.400"] * 2, "both volumes"); assert volume() == 0.4 and "type pipewire" in open(route).read()  # quiet at first
         # The slider in Settings, and the buttons on the headphones.
         s.tap(120, 282); s.pump(0.8); s.shot("test-headphones-sound")
-        s.tap(700, 150); s.wait(lambda: len(log()) > 2, "a new volume"); s.pump(0.5)
+        s.tap(700, 150); s.wait(lambda: log()[-1] != "set-volume 0.400", "a new volume"); s.pump(0.5)
         assert 0.4 < float(log()[-1].split()[1]) < 0.9 and "headphoneVolume" in settings(), log()
         def device(value):
             write(f"{s.home}/device-volume", value)
