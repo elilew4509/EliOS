@@ -79,11 +79,20 @@ int main(int argc, char **argv) {
 		int bw = turn & 1 ? ch : cw, bh = turn & 1 ? cw : ch;
 		pixman_transform_t t;
 		wl_transform(&t, turn, flip, cx, cy, cw, ch);
+		int twice = !below(3);
+		if (twice) { /* an app with a video, at half the resolution. We never smooth between its pixels */
+			for (int i = 0; i < 2; i++) {
+				t.matrix[i][0] /= 2;
+				t.matrix[i][1] /= 2;
+			}
+			bw *= 2;
+			bh *= 2;
+		}
 		if (!below(20)) {
 			t.matrix[0][2] += below(65536); /* not on whole pixels: pixman's work */
 		}
 		pixman_image_set_transform(S, &t);
-		pixman_image_set_filter(S, below(2) ? PIXMAN_FILTER_BILINEAR : PIXMAN_FILTER_NEAREST, NULL, 0);
+		pixman_image_set_filter(S, !twice && below(2) ? PIXMAN_FILTER_BILINEAR : PIXMAN_FILTER_NEAREST, NULL, 0);
 		pixman_image_set_repeat(S, PIXMAN_REPEAT_PAD);
 		pixman_region32_t region;
 		pixman_region32_init(&region);
@@ -125,12 +134,17 @@ int main(int argc, char **argv) {
 	enum { W = 2048, H = 1536 };
 	uint32_t *s = aligned_alloc(4096, W * H * 4), *d = aligned_alloc(4096, W * H * 4); /* as real buffers are */
 	memset(d, 9, W * H * 4);
-	for (int i = 0; i < 4; i++) {
-		int kind = i & 2, turn = i & 1 ? 3 : 1;
+	for (int i = 0; i < 6; i++) {
+		int kind = i & 2, turn = i & 1 ? 3 : 1, twice = i / 4;
 		fill(s, W * H, kind);
 		pixman_image_t *S = pixman_image_create_bits(PIXMAN_a8r8g8b8, W, H, s, W * 4), *D = pixman_image_create_bits(PIXMAN_x8r8g8b8, H, W, d, H * 4);
 		pixman_transform_t t;
-		wl_transform(&t, turn, 0, 0, 0, W, H);
+		wl_transform(&t, turn, 0, 0, 0, W >> twice, H >> twice);
+		if (twice) {
+			t.matrix[0][1] /= 2;
+			t.matrix[1][0] /= 2;
+			pixman_image_set_filter(S, PIXMAN_FILTER_BILINEAR, NULL, 0); /* as wlroots asks for */
+		}
 		pixman_image_set_transform(S, &t);
 		pixman_image_set_clip_region32(D, NULL);
 		pixman_op_t op = kind ? PIXMAN_OP_OVER : PIXMAN_OP_SRC;
@@ -142,7 +156,7 @@ int main(int argc, char **argv) {
 		for (int i = 0; i < 10; i++) {
 			pixman_image_composite32(op, S, NULL, D, 0, 0, 0, 0, 0, 0, H, W);
 		}
-		printf("%s, %d degrees: pixman %.1f ms, ours %.1f ms\n", kind ? "partly transparent" : "opaque", turn * 90, (t1 - t0) / 10, (ms() - t1) / 10);
+		printf("%s, %d degrees: pixman %.1f ms, ours %.1f ms\n", twice ? "doubled" : kind ? "partly transparent" : "opaque", turn * 90, (t1 - t0) / 10, (ms() - t1) / 10);
 	}
 	return failed != 0;
 }

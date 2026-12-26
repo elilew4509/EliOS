@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The web, for sites that are apps (YouTube, Canvas) and for all others. A program of its own, since the engine is large
+// and must only be loaded by those who need it. It runs in the sandbox for apps that are not part of EliOS
+// (Applications::sandbox), and the engine has one more of its own around each page.
+//   elios-web [--app youtube|canvas|https://...] [--id DESKTOP-ID] [https://...]
+#include "awake.h"
+#include "../src/config.h"
+#include "../src/images.h"
+#include <QCommandLineParser>
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickWindow>
+#include <QUrl>
+#include <QtWebEngineQuick/qtwebenginequickglobal.h>
+
+int main(int argc, char *argv[])
+{
+    if (!qEnvironmentVariableIsSet("QT_QUICK_BACKEND"))
+        QQuickWindow::setSceneGraphBackend("software"); // project_log.md, D4
+    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
+        qputenv("QT_QPA_PLATFORM", "wayland");
+    qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
+    if (!qEnvironmentVariableIsSet("QTWEBENGINE_CHROMIUM_FLAGS"))
+        qputenv("QTWEBENGINE_CHROMIUM_FLAGS", ELIOS_WEB_FLAGS);
+    QtWebEngineQuick::initialize();
+
+    QGuiApplication app(argc, argv);
+    QCommandLineParser options;
+    options.addOptions({{"app", {}, "site"}, {"id", {}, "id", "web"}});
+    options.addPositionalArgument("address", {});
+    options.process(app);
+    app.setApplicationName("elios-web");
+    app.setOrganizationName("elios");
+    app.setDesktopFileName(options.value("id"));
+
+    // The sandbox hides the user's settings. What the look needs comes with the environment.
+    const QStringList look = qEnvironmentVariable("ELIOS_LOOK").split(' '); // "#rrggbb dark 24"
+    if (look.size() == 3) {
+        Config::shared()->set("phosphor", look[0]);
+        Config::shared()->set("darkTheme", look[1] == "dark");
+        Config::shared()->set("clock24h", look[2] == "24");
+    }
+    qmlRegisterSingletonType<Config>("EliOS.System", 1, 0, "Config", [](QQmlEngine *, QJSEngine *) -> QObject * {
+        QJSEngine::setObjectOwnership(Config::shared(), QJSEngine::CppOwnership);
+        return Config::shared();
+    });
+    qmlRegisterType<Awake>("EliOS.System", 1, 0, "Awake");
+    // Only addresses of the web: a file or a script is not what somebody meant to open here.
+    QString address = options.positionalArguments().value(0);
+    if (const QString scheme = QUrl(address).scheme(); scheme != "https" && scheme != "http")
+        address.clear();
+
+    QQmlApplicationEngine engine;
+    engine.addImageProvider("glyph", new GlyphProvider);
+    engine.rootContext()->setContextProperty("StartApp", options.value("app"));
+    engine.rootContext()->setContextProperty("StartAddress", address);
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    engine.loadFromModule("EliOS.Web", "Web");
+    return app.exec();
+}

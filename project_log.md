@@ -672,3 +672,29 @@ PROJECT.md section 6 lists storage management and developer settings. Both were 
 Found through the test of Music: between the tap and the window, about two seconds on the virtual iPad, nothing showed that something was happening. The icon now stays lit from the tap until there is a
 window, until the app has ended without one, or for 8 seconds at most. No animation: that would cost drawing time just when the app needs it. Two tests of the shell that waited a fixed 2.5 seconds
 for the home screen (D77) now wait until it is there. Not in the release of D78.
+
+### D80. A browser, YouTube and Canvas
+The user wants normal apps to work, first of all YouTube and Canvas (2026-12-26). Both exist for iOS and Android only; what Linux can run of them is their websites. So: `elios-web`, a browser that can also be
+one site as an app, with own icon, window, login and storage. YouTube and Canvas are on the home screen, and Get Apps makes an app of any address.
+
+- **Engine: Qt WebEngine 6.11.1 (Chromium 140), Alpine's package.** It fits our Qt and draws without a GPU; its arm64 build doesn't use instructions that the A7 lacks. Price, measured: the packed image grows from
+  199 to 369 MB, of which two fonts are 17 (emoji, Asia's scripts), without which titles on YouTube are boxes. No Widevine: films that are rented or bought don't play.
+- **Two sandboxes.** The engine runs in EliOS's sandbox (D28, D36) plus Downloads, and keeps its own inside. Measured on the virtual iPad: a page's process has its own user, process and
+  network namespaces and one more system call filter than the browser. It may use more memory than other apps (62%, and 45% swap). Camera, microphone, place and notifications are refused.
+- **Canvas** asks for the school first, by the search service that Canvas's own apps use, and opens the school's page. Tried with a real school as far as its login page at Microsoft.
+- **YouTube** is told that this is an Android tablet, which brings the lighter touch site, and that only H.264 up to 480 lines and 30 pictures a second can be shown.
+- **Video at half the resolution.** The engine alone took 165% of one of the PC's cores and still reached only 22 of 30 pictures a second (640 x 360, full width): it is slowest at enlarging. Now the compositor
+  asks an app that keeps the screen on for half the resolution and doubles the pixels while it turns the picture (3.5 ms for the whole screen; pixman needs 28), and a script shows the video on a canvas
+  of just the screen's size: 75%, 30 pictures a second. **My estimate, not a measurement: the A7 has a fifth to a sixth of that speed per core, so 30 a second may still be out of reach.** It should then leave out
+  pictures, not stall. If it's too slow, the next step is a video surface of its own beside the engine; much more work, so only after a measurement on the iPad.
+- The canvas gives way to the video itself while the engine's own controls show, and when a video goes full screen by itself; both would be invisible otherwise.
+- **Keyboard**: Qt says of any page that one can type there, so it came up over every video. The compositor now wants a cursor with a size, or text around it. A program that tells neither gets no keyboard by itself.
+- "The screen stays on" goes by Wayland, because the engine's way, D-Bus, is closed in the sandbox.
+- **A site that doesn't answer** gets EliOS's own message, and the page opens by itself once the site answers (a small request every 4 seconds, only while it is in front). Else YouTube, opened just after
+  waking, would stay on an error until somebody taps. The message had been written before, but lay under the engine's own; a dropped connection on the PC showed it.
+- **Five tests of the virtual iPad corrected**, none for a fault in EliOS: `lock_with_pin` typed the PIN while the screen of the new session was still black; `services` read the start messages of another machine; `sound_limits` didn't wait for the pretended sound card; the two for Bluetooth
+  took a locked screen for a fault, when a slow download had lasted longer than the five minutes until EliOS locks. They also tapped
+  before Settings was drawn. All of them wait for the picture now.
+- `tools/build arm64` hides the arm64 Qt tools that come with the engine's development package, as it did with `libexec`.
+- **Not tested**: a login at Google or at a school (needs an account), a course inside Canvas, anything on a real iPad.
+

@@ -43,7 +43,7 @@ gestures, and apps are ranked for the out-of-memory killer. Existing compositors
 windows or a phone. With wlroots doing the hard work, ours is about 3000 lines of C.
 
 **Qt Quick with its software renderer.** It draws only what changed, needs no GPU, and one library serves
-the shell and all apps. GTK 4 and web engines were ruled out by judgement and size, not measured.
+the shell and all apps. GTK 4 and a shell made of web pages were ruled out by judgement and size, not measured.
 
 **One program for shell and apps** (`elios`, by its name `elios-settings`, `elios-files`, ...), so that all of
 them share one copy of the code in memory.
@@ -104,6 +104,25 @@ The shell starts them with bubblewrap (`Applications::sandbox` in `shell/src/app
 "Get Apps" installs from a fixed list, `system/overlay/usr/share/elios/catalogue`. To add an app, install and open it
 on the virtual iPad first, then add a line.
 
+## The web, YouTube and Canvas
+
+`elios-web` (`shell/web`) is a program of its own on Qt WebEngine, which is Chromium. It is the browser, and with `--app` one site as an app: YouTube, Canvas,
+and any address added under Get Apps. Each has its own icon, window, home folder and login. It is not part of the one program `elios`, so nobody pays for the engine who has no page open.
+
+- It runs like every app from elsewhere: in the sandbox above, plus Downloads, and in a control group with more memory. Chromium's own sandbox stays on inside.
+- An app shows only its site. On any other page, as for logging in, a bar at the top says which site it is.
+- Pages get no camera, microphone, place or notifications. A wrong certificate can't be waved through.
+- The A7 has no video decoder that Linux can use. `youtube.js` tells YouTube that only H.264 up to 480 lines and 30 pictures a second is supported, the cheapest to decode.
+- YouTube is told that this is an Android tablet and answers with its lighter touch site. "Open App" on it leads nowhere.
+- **While a video plays**, three things happen. The app keeps the screen on. The compositor asks it for half the resolution and doubles the pixels in the same step that turns the
+  picture (`turn.c`), since the engine is slowest at enlarging. And `video.js` shows the pictures on a canvas of exactly the screen's size, which the engine passes on without enlarging.
+  Together that is 75% of one of the PC's cores instead of 165% (D80). Not possible, and left to the engine: a video that goes full screen by itself, and one whose own controls show.
+- The keyboard comes up for text fields only. Qt says of every page that text can be typed; what tells a field is a cursor with a size (`typing.c`).
+- A site that can't be reached is asked again every 4 seconds while it is in front, and opens by itself.
+- Fonts for emoji and for Asia's scripts are in the image for web pages.
+- Pages that are not in front are frozen, unless they are heard.
+- The engine is Alpine's package. Its security corrections come with Alpine's, so the image needs renewing for them.
+
 ## Memory
 
 Measured on the virtual iPad with 965 MB visible to Linux. The iPad's own drivers and firmware come on top.
@@ -112,6 +131,7 @@ Measured on the virtual iPad with 965 MB visible to Linux. The iPad's own driver
 |---|---|
 | Home screen | 190 to 230 MB |
 | One app open | about 250 MB |
+| The browser alone, a simple page | about 400 MB, much of it the engine's files, which can be dropped |
 
 What keeps it low: compressed swap in memory (zram, lz4), no transparent huge pages, panels created only
 while open, pictures of background apps instead of live windows, and background apps first in line for the
@@ -137,5 +157,5 @@ on the iPad.**
   EliOS does not fall asleep by itself, and the power menu says what would be missed.
 - EliOS's own apps and the terminal run with the user's full rights.
 - Company Wi-Fi (802.1X) is shown but cannot be joined from Settings.
-- English only. No camera app or full web browser. Bluetooth headphones play, but their microphone is not used, and
+- English only. No camera app. No films from services with copy protection (Netflix and others): there is no Widevine for this system. Bluetooth headphones play, but their microphone is not used, and
   what is already playing changes between them and the speakers only when it starts again. X11 programs do not run.

@@ -389,6 +389,20 @@ def test_get_apps():
         s.tap(950, row(4) + 32); s.wait(lambda: "gnome-mines" not in world(), "mines removed")
 
 
+def test_a_website_as_an_app():
+    with ShellSession() as s:
+        ready(s); s.start("elios-store"); s.pump(0.8)
+        s.tap(100, 672); s.pump(0.5); type_text(s, "nonsense", "-k Return", "Mine", "-k Return"); s.pump(0.4); s.shot("test-website-wrong")
+        folder = f"{s.home}/.local/share/applications"
+        assert not os.path.exists(f"{folder}/web-nonsense.desktop")
+        type_text(s, "-k Escape"); s.pump(0.3); s.tap(100, 672); s.pump(0.5)
+        type_text(s, "docs.example.com/a", "-k Return", "My docs", "-k Return")
+        s.wait(lambda: os.path.exists(f"{folder}/web-docs-example-com.desktop"), "the new app")
+        entry = open(f"{folder}/web-docs-example-com.desktop").read()
+        assert "Name=My docs\n" in entry and '--app "https://docs.example.com/a"' in entry, entry
+        s.pump(0.6); s.shot("test-website"); assert not qml(s), qml(s)
+
+
 def test_other_apps_run_in_the_sandbox():
     with ShellSession() as s:
         ready(s)
@@ -404,8 +418,8 @@ def test_other_apps_run_in_the_sandbox():
         total = int(open("/proc/meminfo").readline().split()[1]) * 1024
         assert s.read(f"{group}/cgroup.procs").isdigit() and int(s.read(f"{group}/memory.max")) == total // 2 and s.read(f"{group}/pids.max") == "256"
         s.ok(f"close {s.active}"); s.start("elios-settings"); s.pump(0.8)
-        s.tap(120, 28 + 60 + 9 * 52 + 25); s.pump(0.8); s.tap(600, 146); s.pump(0.5); s.shot("test-settings-apps")
-        s.tap(964, 208); s.pump(0.4); s.tap(964, 270); s.pump(0.6)  # no network, but the files
+        s.tap(120, 28 + 60 + 9 * 52 + 25); s.pump(0.8); s.tap(600, 350); s.pump(0.5); s.shot("test-settings-apps")  # below Browser, Canvas and YouTube
+        s.tap(964, 412); s.pump(0.4); s.tap(964, 474); s.pump(0.6)  # no network, but the files
         s.ok(f"close {s.active}"); s.pump(0.5); os.remove(f"{s.home}/bwrap.log")
         s.tap(860, 180); s.pump(0.5); subprocess.run(["wtype", "zguest"], env=s.env); s.pump(0.4)
         subprocess.run(["wtype", "-k", "Return"], env=s.env)
@@ -721,9 +735,9 @@ def test_arranging_the_home_screen():
     ids = lambda key: (setting(s, key) or "elios-files, elios-settings, foot").split(", ")  # the dock's default isn't written
     with ShellSession() as s:
         ready(s); plain = s.shot()
-        # Calculator, the first, to the fourth place; all others move up.
-        carry(s, *place(0), place(3)); s.shot("test-carry"); s.send("touch up 1"); s.wait(lambda: setting(s, "homeOrder"), "the new order"); s.pump(0.5)
-        assert ids("homeOrder")[3] == "elios-calculator" and ids("homeOrder")[0] == "elios-calendar", ids("homeOrder")
+        # Calculator, the second, to the fourth place; those between move up.
+        carry(s, *place(1), place(3)); s.shot("test-carry"); s.send("touch up 1"); s.wait(lambda: setting(s, "homeOrder"), "the new order"); s.pump(0.5)
+        assert ids("homeOrder")[3] == "elios-calculator" and ids("homeOrder")[:2] == ["web", "elios-calendar"], ids("homeOrder")
         s.tap(*place(3)); s.wait(lambda: active_app(s) == "elios-calculator", "what lies there now")
         s.swipe(512, 767, 512, 300); s.wait(lambda: not active_app(s), "home"); s.pump(0.3)
         # Into the dock, as the second of four; out of it again.
@@ -741,11 +755,11 @@ def test_arranging_the_home_screen():
         for i in range(8):
             open(f"{s.home}/share/applications/zed{i}.desktop", "w").write(f"[Desktop Entry]\nType=Application\nName=Zed {i}\nExec=true\n")
         ready(s); s.pump(1.0)
-        carry(s, *place(1), (1010, 400)); s.pump(1.0)
+        carry(s, *place(2), (1010, 400)); s.pump(1.0)
         for x, y in ((700, 350), place(0)):
             s.send(f"touch move 1 {x} {y}"); s.pump(0.3)
         s.shot("test-carry-page"); s.send("touch up 1"); s.wait(lambda: setting(s, "homeOrder"), "the new order")
-        order = setting(s, "homeOrder").split(", "); assert order.index("elios-calendar") == 18 and len(order) == 22, order
+        order = setting(s, "homeOrder").split(", "); assert order.index("elios-calendar") == 18 and len(order) == 25, order
 
 
 def test_settings_reach_the_shell():
@@ -873,10 +887,10 @@ def test_an_opening_app_stays_lit():
         write(f"{group}/cgroup.events", "populated 0\n")
         write(f"{s.home}/share/applications/org.test.Slow.desktop", f"[Desktop Entry]\nType=Application\nName=Zslow\nExec=sh {s.home}/slow.sh\n"); write(f"{s.home}/slow.sh", "sleep 5\n")
         ready(s); s.pump(1.2); lit = lambda x, y: near(pixel(s.shot(), x * 2, y * 2), ACCENT)
-        slow = 432 - 40, 510  # the corners of their fields
+        slow = 904 - 40, 510  # the corners of their fields
         settings = 512 - 34, 702 - 34
         s.shot("test-opening-before"); assert not lit(*slow) and not lit(*settings)
-        s.tap(432, 545); s.pump(1.0); s.shot("test-opening"); assert lit(*slow) and not lit(*settings), "only the app that opens"
+        s.tap(904, 545); s.pump(1.0); s.shot("test-opening"); assert lit(*slow) and not lit(*settings), "only the app that opens"
         write(f"{group}/cgroup.events", "populated 1\n"); s.pump(0.3); assert lit(*slow)
         write(f"{group}/cgroup.events", "populated 0\n"); s.wait(lambda: not lit(*slow), "an end when the app ended", 3)
         s.tap(512, 702); s.wait(lambda: active_app(s) == "elios-settings", "settings"); s.pump(0.5)

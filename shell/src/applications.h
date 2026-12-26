@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QObject>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantList>
 
 // Installed apps, from freedesktop .desktop files.
@@ -15,14 +16,20 @@ public:
     QVariantList list() const { return m_list; }
     Q_INVOKABLE QVariantMap find(const QString &id) const; // by desktop id or window app_id
     Q_INVOKABLE QVariantList search(const QString &text) const;
+    // A website as an app of its own. Returns its id, or "" if the address is none of the web's.
+    Q_INVOKABLE QString addSite(const QString &name, const QString &address);
+    Q_INVOKABLE bool removeSite(const QString &id); // only what addSite() made
+    static QString siteEntry(const QString &id, const QString &name, const QUrl &address);
     Q_INVOKABLE bool launch(const QString &id, const QString &file = {});
     Q_INVOKABLE QVariantList openers(const QString &file) const; // apps for this kind of file, best first
     Q_INVOKABLE void prefer(const QString &id, const QString &file); // from now on, first for this kind
     // file: one file the user opens with the app, which sees it read-only at inside(file).
-    struct Limits { bool network = true, files = false; QString file = {}; bool light = false; QString css = {}; };
+    // web: the browser and sites as apps (shell/web). They may write to Downloads, and get the look, since they have no settings of their own.
+    struct Limits { bool network = true, files = false; QString file = {}; bool light = false; QString css = {}; QString web = {}; };
     static QString inside(const QString &file);
     // Puts an app's command into a control group with limits for memory and processes, if the system has them.
-    static QStringList confine(const QString &id, const QStringList &command);
+    // large: for a browser, of which only one page at a time matters.
+    static QStringList confine(const QString &id, const QStringList &command, bool large = false);
     static QByteArray soundFilter(); // a seccomp program
     // The command that runs an app in its sandbox: a private home, a read-only system, the guests' display.
     static QStringList sandbox(const QString &id, const QStringList &command, Limits limits, const QString &home,

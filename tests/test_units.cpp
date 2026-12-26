@@ -327,6 +327,48 @@ int main(int argc, char **argv)
     int steps = 0;
     while (pad.canUndo()) { pad.undo(); steps++; }
     CHECK(steps > 20 && steps < 200);
+    { // Addresses, as the browser understands them
+        QJSEngine js;
+        const QJSValue m = js.importModule(QFileInfo(QString::fromLocal8Bit(argv[1])).path() + "/../web/sites.mjs");
+        CHECK(!m.isError());
+        const auto call = [&](const char *f, const QJSValueList &a) { return m.property(f).call(a); };
+        const auto meant = [&](const char *text) { return call("meant", {QString(text), "https://s/?q=%s"}).toString(); };
+        CHECK(meant("example.com") == "https://example.com" && meant(" Example.org/a?b=c#d ") == "https://Example.org/a?b=c#d" && meant("example.com:8443/x") == "https://example.com:8443/x");
+        CHECK(meant("http://example.com") == "http://example.com" && meant("192.168.1.1") == "http://192.168.1.1" && meant("localhost:8000/x") == "http://localhost:8000/x");
+        CHECK(meant("fish & chips") == "https://s/?q=fish%20%26%20chips" && meant("fish") == "https://s/?q=fish" && meant("3.14") == "https://s/?q=3.14" && meant("") == "");
+        CHECK(meant("javascript:alert(1)").startsWith("https://s/") && meant("file:///etc/passwd").startsWith("https://s/") && meant("data:text/html,x").startsWith("https://s/"));
+        CHECK(meant("bank.com@evil.org").startsWith("https://s/")); // a name in front of the place would mislead
+        const auto host = [&](const char *a) { return call("hostOf", {QString(a)}).toString(); };
+        CHECK(host("https://A.Example.com:80/x") == "a.example.com" && host("https://youtube.com@evil.org/") == "evil.org" && host("https://evil.org/youtube.com") == "evil.org");
+        CHECK(host("file:///x") == "" && host("about:blank") == "" && host("https://[::1]:80/") == "[::1]");
+        QJSValue sites = js.newArray(2);
+        sites.setProperty(0, "youtube.com"); sites.setProperty(1, "youtu.be");
+        const auto belongs = [&](const char *a) { return call("belongs", {QString(a), sites}).toBool(); };
+        CHECK(belongs("https://m.youtube.com/watch?v=1") && belongs("https://youtu.be/x") && !belongs("https://notyoutube.com/") && !belongs("https://youtube.com.evil.org/") && !belongs(""));
+        const auto school = [&](const char *a) { return call("canvasHome", {QString(a)}).toString(); };
+        CHECK(school(" https://School.instructure.com/login ") == "https://school.instructure.com/" && school("canvas.school.edu") == "https://canvas.school.edu/" && school("school") == "" && school("a b.com") == "");
+    }
+    { // Websites as apps: any address goes into the entry and comes out of it unchanged
+        const QStringList odd{"https://example.com/", "https://example.com/a%20b?x=%25&y=$HOME`id`\"z", "https://example.com/%u/%f#%%"};
+        for (const QString &a : odd) {
+            const QUrl url(a);
+            const QString entry = Applications::siteEntry("web-example-com", "Name\nExec=evil \\n", url);
+            QString exec;
+            for (const QString &line : entry.split('\n'))
+                if (line.startsWith("Exec="))
+                    exec = exec.isEmpty() ? line.mid(5) : "twice";
+            CHECK((Applications::parseExec(exec) == QStringList{"elios-web", "--id", "web-example-com", "--app", url.toString(QUrl::FullyEncoded)}));
+        }
+        Applications apps;
+        CHECK(apps.addSite("X", "javascript:alert(1)").isEmpty() && apps.addSite("X", "file:///etc/passwd").isEmpty() && apps.addSite("X", "http://example.com").isEmpty() && apps.addSite("X", "nonsense").isEmpty() && apps.addSite("X", "https://a:b@example.com").isEmpty() && apps.addSite(" ", "example.com").isEmpty());
+        const QString id = apps.addSite("Docs", "docs.example.com/x"), second = apps.addSite("More docs", "docs.example.com");
+        CHECK(id == "web-docs-example-com" && second == "web-docs-example-com-2");
+        CHECK(apps.find(id)["name"] == "Docs" && apps.find(id)["site"].toBool() && !apps.find(id)["trusted"].toBool());
+        CHECK(!apps.removeSite("elios-files") && !apps.removeSite("web-../x") && apps.removeSite(id) && !apps.removeSite(id) && apps.find(id).isEmpty() && apps.removeSite(second));
+        const QStringList box = Applications::sandbox("web", {"elios-web"}, {.web = "green dark 24"}, "/home/x", "/run/x", "/run/d");
+        const QStringList plain = Applications::sandbox("other", {"other"}, {}, "/home/x", "/run/x", "/run/d");
+        CHECK(box.contains("/home/x/Downloads") && !box.contains("/home/x/Documents") && box.contains("ELIOS_LOOK") && !plain.contains("/home/x/Downloads"));
+    }
     { // Storage: what is counted where, and that deleting stops at links
         QTemporaryDir root;
         const QString h = root.path() + "/home", outside = root.path() + "/outside";

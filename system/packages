@@ -17,7 +17,9 @@ tzdata ca-certificates-bundle
 wlroots0.20 qt6-qtdeclarative qt6-qtwayland qt6-qtsvg layer-shell-qt   # EliOS itself
 bubblewrap                            # the sandbox of apps that are not part of EliOS
 foot                                  # terminal
+qt6-qtwebengine                       # the browser, YouTube and Canvas (project_log.md, D80); a third of the image
 libsndfile faad2-libs libtag                # Music's decoders and tags
 poppler-qt6                           # PDFs, for Reader's sandboxed helper
 font-liberation                       # for PDFs that count on Times, Helvetica and Courier
 font-dejavu ncurses-terminfo-base
+font-noto-emoji font-droid-nonlatin       # web pages: emoji, and the scripts of Asia at a seventh of Noto's size

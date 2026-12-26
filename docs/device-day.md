@@ -87,5 +87,8 @@ What only the iPad can answer, most important first:
 - [ ] Music with Bluetooth headphones: it goes over to them, their buttons work, and it pauses when they are taken off.
 - [ ] Bluetooth headphones: **lay them on the table for the first connection** and start music. Quiet (40%)? Again after switching them off and on.
 - [ ] The glow warming up at the start: smooth, or does it only cost time?
+- [ ] **YouTube**: a video for five minutes. How many pictures per second (Settings, About, Developer)? Does the sound stay with the picture? How warm, how much battery?
+      Full screen, pause, captions. A login at Google: some logins are refused in browsers that Google doesn't know.
+- [ ] **Canvas**: find the school, log in, open a course, a file, a quiz, an embedded video; hand in a file. How long until the first page? `free -m` meanwhile.
 - [ ] Reader: a whole novel as EPUB. How long until it opens (PC: 0.4 s for Moby Dick), and after A+? `free -m` meanwhile (about 90 MB for the helper on the PC).
 - [ ] Reader: a real PDF with pictures. How long does a page take? The virtual iPad says little about the A7.

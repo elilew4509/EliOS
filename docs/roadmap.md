@@ -1,6 +1,6 @@
 # Roadmap
 
-State on 2026-12-25. "Done" means tested on the PC or the virtual iPad, never on a real one.
+State on 2026-12-26. "Done" means tested on the PC or the virtual iPad, never on a real one.
 
 | Phase (PROJECT.md) | State |
 |---|---|
@@ -8,7 +8,7 @@ State on 2026-12-25. "Done" means tested on the PC or the virtual iPad, never on
 | 2. First Linux on the iPad | **Waiting for the iPad**: [device-day.md](device-day.md) steps 1 to 3 |
 | 3. Base system | **Done on the virtual iPad**: starts, networks, recovers, switches off cleanly |
 | 4. Tablet shell | **First version done**: home, dock, search, overview, control center, notifications, gestures, lock screen |
-| 5. System apps | **First version done**: Settings, Files, Text, Pictures, Calculator, System Monitor, Get Apps, Clock, Notes, Calendar, Sketch, Music, Reader; foot as terminal |
+| 5. System apps | **First version done**: Settings, Files, Text, Pictures, Calculator, System Monitor, Get Apps, Clock, Notes, Calendar, Sketch, Music, Reader, Web, YouTube, Canvas; foot as terminal |
 | 6. Optimization | Tools ready (`stats`, `tests/bench.py`); needs numbers from the iPad |
 | 7. Distribution | **Done on the PC**: `tools/release` makes a release for Orchard's installer; installation rehearsed on a virtual disk |
 
@@ -22,6 +22,7 @@ Done on 2026-12-25: real keyboards (Bluetooth and USB), selecting text by touch,
 any colour for the glow, a review of all of our code, fish on the lock screen, a lock screen without a PIN, a home screen to arrange with
 appointments and alarms, updates over the cable that keep files and settings, storage management, and a page for
 developers with measurements and a report.
+Done on 2026-12-26: a browser, YouTube and Canvas, and any website as an app. Open: a login at Google and at a school, which needs somebody's account.
 
 ## With the iPad
 

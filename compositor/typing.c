@@ -13,12 +13,13 @@ struct text_input {
 };
 
 /* Qt enables text input for every window it enters, and never disables it when a field loses the
- * focus. A real field also describes itself, and its cursor has a size. */
+ * focus. A real field also describes itself, and its cursor has a size. Of a web page without a field Qt names only
+ * the kind of text: that alone is no field. (SDL does so too, for programs that don't tell it where they write.) */
 static bool in_text_field(const struct wlr_text_input_v3 *input) {
 	const struct wlr_text_input_v3_state *state = &input->current;
 	return input->focused_surface && input->current_enabled && state->features &&
-		(!(state->features & WLR_TEXT_INPUT_V3_FEATURE_CURSOR_RECTANGLE) ||
-			state->cursor_rectangle.height > 0);
+		(state->features & WLR_TEXT_INPUT_V3_FEATURE_CURSOR_RECTANGLE ? state->cursor_rectangle.height > 0 :
+			(state->features & WLR_TEXT_INPUT_V3_FEATURE_SURROUNDING_TEXT) != 0);
 }
 
 static struct wlr_text_input_v3 *focused_field(struct server *s) {

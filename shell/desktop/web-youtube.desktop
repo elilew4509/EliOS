@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=YouTube
+Exec=elios-web --id web-youtube --app youtube
+Icon=web-youtube
+Keywords=video;music;watch;

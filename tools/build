@@ -11,7 +11,7 @@ pc)
 arm64)
     # Meson prefers the Qt tools beside the target's Qt, which are arm64 programs. Hide them, so
     # that it takes this PC's from the cross file. Both roots have the same Qt version.
-    BWRAP_EXTRA=(--tmpfs /work/sysroot/usr/lib/qt6/libexec)
+    BWRAP_EXTRA=(--tmpfs /work/sysroot/usr/lib/qt6/libexec --tmpfs /work/sysroot/usr/lib/qt6/bin)
     [ -f "$WORK/build-arm64/build.ninja" ] ||
         in_devroot meson setup /work/build-arm64 /src --cross-file /src/tools/cross-arm64.ini --prefix /usr -Doptimization=2
     in_devroot sh -c 'export QT_RCC_SOURCE_DATE_OVERRIDE=1 # no times inside: two builds must be equal (tools/twice)

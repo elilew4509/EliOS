@@ -6,6 +6,7 @@
  * oom_score_adj goes up so that the kernel (or earlyoom) ends background apps first. */
 #include "server.h"
 #include <drm_fourcc.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,7 @@
 #include <wlr/render/wlr_texture.h>
 #include <wlr/types/wlr_buffer.h>
 #include <wlr/types/wlr_compositor.h>
+#include <wlr/types/wlr_fractional_scale_v1.h>
 #include <wlr/types/wlr_xdg_decoration_v1.h>
 
 #define THUMBNAIL_DIVISOR 4
@@ -193,6 +195,26 @@ void apps_arrange(struct server *s) {
 	}
 }
 
+static void ask_detail(struct wlr_surface *surface, int x, int y, void *data) {
+	float scale = *(float *)data;
+	(void)x, (void)y;
+	wlr_fractional_scale_v1_notify_scale(surface, scale);
+	wlr_surface_set_preferred_buffer_scale(surface, (int)ceilf(scale));
+}
+
+/* An app that shows a video is asked to draw at half the resolution: a quarter of the pixels, thirty times a second, for it
+ * and for us (project_log.md, D80). compositor/turn.c doubles them. The scene asks for all of them again when an app
+ * comes onto the screen, so this has to follow every app_show. */
+void apps_detail(struct server *s) {
+	struct app *app;
+	wl_list_for_each(app, &s->apps, link) {
+		if (app->mapped && s->scale == 2) {
+			float scale = shows_video(s, wl_resource_get_client(app->toplevel->resource)) ? 1 : s->scale;
+			wlr_xdg_surface_for_each_surface(app->toplevel->base, ask_detail, &scale);
+		}
+	}
+}
+
 static void set_visible(struct app *app, bool visible) {
 	struct app *other;
 	wl_list_for_each(other, &app->server->apps, link) {
@@ -223,6 +245,7 @@ void app_show(struct server *s, struct app *app) {
 		set_visible(app, true);
 	}
 	apps_arrange(s);
+	apps_detail(s);
 	app_focus(s);
 	ipc_apps(s);
 }

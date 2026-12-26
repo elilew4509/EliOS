@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Browser
+Exec=elios-web --id web %u
+Icon=web
+Keywords=internet;web;www;site;search;
+MimeType=x-scheme-handler/https;x-scheme-handler/http;

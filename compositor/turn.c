@@ -6,7 +6,10 @@
  * pictures with transparency. This file stands in front of the three pixman functions that wlroots uses (a program's
  * own functions win over a library's) and does exact quarter turns itself, in blocks of 16 by 16 pixels. All else
  * goes to pixman as before. If wlroots changes how it calls pixman, the result is the old speed, not a wrong
- * picture. tests/test_turn.c compares the two. */
+ * picture. tests/test_turn.c compares the two.
+ *
+ * The same with every pixel doubled in both directions, for apps that draw at half the screen's resolution while a video
+ * plays (apps_detail). Pixman would smooth between the pixels, at ten times the price. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <pixman.h>
@@ -57,12 +60,13 @@ EXPORT pixman_bool_t pixman_image_set_transform(pixman_image_t *image, const pix
 	return next(image, transform);
 }
 
-/* Pixel (x, y) of the target is pixel (x0 + dx * y, y0 + dy * x) of the source; dx and dy are 1 or -1. */
+/* Pixel (left + x, top + y) of the target is pixel (x0 + dx * (y >> twice), y0 + dy * (x >> twice)) of the source; dx and dy
+ * are 1 or -1, twice is 1 to double all pixels. */
 struct turn {
 	const uint32_t *src;
 	uint32_t *dst;
 	int src_stride, dst_stride; /* in pixels */
-	int x0, y0, dx, dy;
+	int x0, y0, dx, dy, left, top, twice;
 	uint32_t opaque; /* 0xff000000 if the source has no transparency */
 	bool blend;
 };
@@ -75,6 +79,8 @@ static inline v4 load(const uint32_t *p) {
 
 static void turn_block(const struct turn *t, int x, int y, uint32_t out[N][N]) {
 	v4 in[N][N / 4];
+	x -= t->left;
+	y -= t->top;
 	int left = t->dx > 0 ? t->x0 + y : t->x0 - y - (N - 1);
 	for (int i = 0; i < N; i++) {
 		const uint32_t *p = t->src + (ptrdiff_t)(t->y0 + t->dy * (x + i)) * t->src_stride + left;
@@ -98,11 +104,42 @@ static void turn_block(const struct turn *t, int x, int y, uint32_t out[N][N]) {
 	}
 }
 
+/* A quarter of the pixels, each four times. x and y are even, seen from the picture's corner. */
+static void turn_block_twice(const struct turn *t, int x, int y, uint32_t out[N][N]) {
+	enum { H = N / 2 };
+	x = (x - t->left) / 2;
+	y = (y - t->top) / 2;
+	int left = t->dx > 0 ? t->x0 + y : t->x0 - y - (H - 1);
+	v4 in[H][H / 4];
+	for (int i = 0; i < H; i++) {
+		const uint32_t *p = t->src + (ptrdiff_t)(t->y0 + t->dy * (x + i)) * t->src_stride + left;
+		__builtin_prefetch(p + (ptrdiff_t)t->dy * H * t->src_stride);
+		for (int k = 0; k < H / 4; k++) {
+			in[i][k] = load(p + 4 * k);
+		}
+	}
+	for (int k = 0; k < H / 4; k++) {
+		for (int i = 0; i < H; i += 4) {
+			v4 a = in[i][k], b = in[i + 1][k], c = in[i + 2][k], d = in[i + 3][k];
+			v4 ab = __builtin_shufflevector(a, b, 0, 4, 1, 5), cd = __builtin_shufflevector(c, d, 0, 4, 1, 5);
+			v4 AB = __builtin_shufflevector(a, b, 2, 6, 3, 7), CD = __builtin_shufflevector(c, d, 2, 6, 3, 7);
+			v4 rows[4] = {__builtin_shufflevector(ab, cd, 0, 1, 4, 5), __builtin_shufflevector(ab, cd, 2, 3, 6, 7),
+				__builtin_shufflevector(AB, CD, 0, 1, 4, 5), __builtin_shufflevector(AB, CD, 2, 3, 6, 7)};
+			for (int j = 0; j < 4; j++) {
+				int row = 2 * (t->dx > 0 ? 4 * k + j : H - 1 - 4 * k - j);
+				v4 pair[2] = {__builtin_shufflevector(rows[j], rows[j], 0, 0, 1, 1), __builtin_shufflevector(rows[j], rows[j], 2, 2, 3, 3)};
+				memcpy(&out[row][2 * i], pair, sizeof(pair));
+				memcpy(&out[row + 1][2 * i], pair, sizeof(pair));
+			}
+		}
+	}
+}
+
 static void turn_edge(const struct turn *t, int x, int y, int w, int h, uint32_t out[N][N]) {
 	for (int i = 0; i < w; i++) {
-		const uint32_t *p = t->src + (ptrdiff_t)(t->y0 + t->dy * (x + i)) * t->src_stride + t->x0 + t->dx * y;
-		for (int j = 0; j < h; j++, p += t->dx) {
-			out[j][i] = *p;
+		const uint32_t *p = t->src + (ptrdiff_t)(t->y0 + t->dy * ((x - t->left + i) >> t->twice)) * t->src_stride + t->x0;
+		for (int j = 0; j < h; j++) {
+			out[j][i] = p[t->dx * ((y - t->top + j) >> t->twice)];
 		}
 	}
 }
@@ -157,8 +194,10 @@ static void turn_band(const struct turn *t, int x1, int x2, int y, int h) {
 	for (int x = x1, w; x < x2; x += w) {
 		w = N - (x & (N - 1)); /* blocks start where the target's cache lines do */
 		w = w > x2 - x ? x2 - x : w;
-		if (w == N && h == N) {
+		if (w == N && h == N && !t->twice) {
 			turn_block(t, x, y, out);
+		} else if (w == N && h == N && !((x - t->left) & 1) && !((y - t->top) & 1)) {
+			turn_block_twice(t, x, y, out);
 		} else {
 			turn_edge(t, x, y, w, h, out);
 		}
@@ -182,9 +221,10 @@ static bool whole(pixman_fixed_t v) {
 
 static bool turn(pixman_op_t op, pixman_image_t *src, pixman_image_t *dst, int dst_x, int dst_y, int w, int h) {
 	const pixman_fixed_t (*m)[3] = turned.matrix.matrix;
-	const pixman_fixed_t one = pixman_fixed_1;
+	const int twice = m[0][1] == pixman_fixed_1 / 2 || m[0][1] == -pixman_fixed_1 / 2;
+	const pixman_fixed_t one = pixman_fixed_1 >> twice; /* a step of one pixel on the screen, in the picture */
 	if (src != turned.image || (op != PIXMAN_OP_SRC && op != PIXMAN_OP_OVER) || m[0][0] || m[1][1] || m[2][0] || m[2][1] ||
-			m[2][2] != one || (m[0][1] != one && m[0][1] != -one) || (m[1][0] != one && m[1][0] != -one) ||
+			m[2][2] != pixman_fixed_1 || (m[0][1] != one && m[0][1] != -one) || (m[1][0] != one && m[1][0] != -one) ||
 			!whole(m[0][2]) || !whole(m[1][2])) {
 		return false;
 	}
@@ -201,12 +241,15 @@ static bool turn(pixman_op_t op, pixman_image_t *src, pixman_image_t *dst, int d
 	t.opaque = from == PIXMAN_x8r8g8b8 ? 0xff000000 : 0;
 	t.blend = op == PIXMAN_OP_OVER && !t.opaque;
 	/* A pixel's centre is half a pixel from its corner, so counting down begins one lower. */
-	t.x0 = pixman_fixed_to_int(m[0][2]) - (t.dx < 0) - t.dx * dst_y;
-	t.y0 = pixman_fixed_to_int(m[1][2]) - (t.dy < 0) - t.dy * dst_x;
+	t.x0 = pixman_fixed_to_int(m[0][2]) - (t.dx < 0);
+	t.y0 = pixman_fixed_to_int(m[1][2]) - (t.dy < 0);
+	t.left = dst_x;
+	t.top = dst_y;
+	t.twice = twice;
 
 	/* Where the whole box lies in the source. Outside of it pixman has rules of its own: leave that to it. */
-	int xa = t.x0 + t.dx * dst_y, xb = t.x0 + t.dx * (dst_y + h - 1);
-	int ya = t.y0 + t.dy * dst_x, yb = t.y0 + t.dy * (dst_x + w - 1);
+	int xa = t.x0, xb = t.x0 + t.dx * ((h - 1) >> twice);
+	int ya = t.y0, yb = t.y0 + t.dy * ((w - 1) >> twice);
 	int sw = pixman_image_get_width(src), sh = pixman_image_get_height(src);
 	if (w <= 0 || h <= 0 || xa < 0 || xb < 0 || ya < 0 || yb < 0 || xa >= sw || xb >= sw || ya >= sh || yb >= sh) {
 		return false;

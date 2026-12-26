@@ -86,6 +86,7 @@ struct server {
 	int idle_ms;
 	bool is_idle, blanked;
 	struct wlr_idle_inhibit_manager_v1 *inhibitors;
+	struct wl_listener new_inhibitor;
 
 	bool locked, covered; /* covered: locked, but without a PIN */
 	const char *pin_file, *pin_command;
@@ -133,6 +134,8 @@ bool parse_transform(const char *name, enum wl_output_transform *transform);
 /* apps.c */
 void apps_init(struct server *s);
 void apps_arrange(struct server *s);
+void apps_detail(struct server *s);
+bool shows_video(struct server *s, struct wl_client *client);
 void app_show(struct server *s, struct app *app); /* NULL: the home screen */
 struct app *app_by_id(struct server *s, uint32_t id);
 void app_focus(struct server *s);

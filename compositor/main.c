@@ -137,6 +137,47 @@ static void new_output(struct wl_listener *listener, void *data) {
 
 /* ---- idle and blank screen ---- */
 
+/* Does this program show a video? Then it holds an idle inhibitor. */
+bool shows_video(struct server *s, struct wl_client *client) {
+	struct wlr_idle_inhibitor_v1 *inhibitor;
+	wl_list_for_each(inhibitor, &s->inhibitors->inhibitors, link) {
+		if (wl_resource_get_client(inhibitor->resource) == client) {
+			return true;
+		}
+	}
+	return false;
+}
+
+struct video {
+	struct server *server;
+	struct wl_listener destroy;
+};
+
+static void look_again(void *data) {
+	apps_detail(data);
+}
+
+static void on_video_end(struct wl_listener *listener, void *data) {
+	struct video *video = wl_container_of(listener, video, destroy);
+	(void)data;
+	/* It is still in the list. */
+	wl_event_loop_add_idle(wl_display_get_event_loop(video->server->display), look_again, video->server);
+	wl_list_remove(&video->destroy.link);
+	free(video);
+}
+
+static void on_video(struct wl_listener *listener, void *data) {
+	struct server *s = wl_container_of(listener, s, new_inhibitor);
+	struct wlr_idle_inhibitor_v1 *inhibitor = data;
+	struct video *video = calloc(1, sizeof(*video));
+	if (video) {
+		video->server = s;
+		video->destroy.notify = on_video_end;
+		wl_signal_add(&inhibitor->events.destroy, &video->destroy);
+	}
+	apps_detail(s);
+}
+
 /* A video on screen, or an EliOS app that asked over the control socket, keeps the screen on. */
 static bool kept_awake(struct server *s) {
 	if (ipc_awake(s)) {
@@ -144,13 +185,7 @@ static bool kept_awake(struct server *s) {
 	}
 	struct wl_client *on_screen = s->active && s->active->mapped && !s->locked
 		? wl_resource_get_client(s->active->toplevel->resource) : NULL;
-	struct wlr_idle_inhibitor_v1 *inhibitor;
-	wl_list_for_each(inhibitor, &s->inhibitors->inhibitors, link) {
-		if (on_screen && wl_resource_get_client(inhibitor->resource) == on_screen) {
-			return true;
-		}
-	}
-	return false;
+	return on_screen && shows_video(s, on_screen);
 }
 
 static int on_idle(void *data) {
@@ -321,6 +356,8 @@ int main(int argc, char *argv[]) {
 	wlr_fractional_scale_manager_v1_create(s->display, 1);
 	wlr_single_pixel_buffer_manager_v1_create(s->display);
 	s->inhibitors = wlr_idle_inhibit_v1_create(s->display);
+	s->new_inhibitor.notify = on_video;
+	wl_signal_add(&s->inhibitors->events.new_inhibitor, &s->new_inhibitor);
 	wlr_presentation_create(s->display, s->backend, 2);
 	wlr_screencopy_manager_v1_create(s->display);
 

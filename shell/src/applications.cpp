@@ -145,7 +145,7 @@ void Applications::scan()
             }
             list << QVariantMap{{"id", id}, {"name", e["Name"]}, {"icon", e["Icon"]}, {"exec", e["Exec"]},
                 {"terminal", e["Terminal"] == "true"}, {"wmClass", e["StartupWMClass"]},
-                {"path", e["Path"]}, {"types", types}, {"keywords", e["Keywords"]}, {"trusted", dir != mine && (id.startsWith("elios-") || id.startsWith("foot"))}};
+                {"path", e["Path"]}, {"types", types}, {"keywords", e["Keywords"]}, {"site", dir == mine && e["X-EliOS-Site"] == "true"}, {"trusted", dir != mine && (id.startsWith("elios-") || id.startsWith("foot"))}};
         }
     }
     // Plugins (Zathura's PDF support) add file types in entries of their own that aren't shown.
@@ -252,6 +252,10 @@ QStringList Applications::sandbox(const QString &id, const QStringList &command,
     if (limits.files)
         for (const char *folder : {"Documents", "Music", "Pictures", "Downloads"})
             a << "--bind-try" << home + '/' + folder << home + '/' + folder;
+    else if (!limits.web.isEmpty())
+        a << "--bind-try" << home + "/Downloads" << home + "/Downloads";
+    if (!limits.web.isEmpty())
+        a << "--setenv" << "ELIOS_LOOK" << limits.web;
     if (!limits.file.isEmpty())
         a << "--ro-bind" << limits.file << inside(limits.file);
     // The folders with the headphones' sound server and the switch to it. Empty while none are in use; an app
@@ -273,7 +277,7 @@ QStringList Applications::sandbox(const QString &id, const QStringList &command,
     return a + command;
 }
 
-QStringList Applications::confine(const QString &id, const QStringList &command)
+QStringList Applications::confine(const QString &id, const QStringList &command, bool large)
 {
     const QString root = qEnvironmentVariable("ELIOS_SYSROOT"), apps = root + "/sys/fs/cgroup/elios/apps", group = apps + '/' + id;
     if (!QDir(apps).exists() || !(QDir(group).exists() || QDir().mkdir(group)))
@@ -287,8 +291,8 @@ QStringList Applications::confine(const QString &id, const QStringList &command)
             f.write(QByteArray::number(value));
     };
     // At the limit the kernel ends this app, all of its processes, and nothing else. Swap is memory too: it is zram.
-    set("memory.max", total / 2);
-    set("memory.swap.max", total / 4);
+    set("memory.max", large ? total / 100 * 62 : total / 2);
+    set("memory.swap.max", large ? total / 100 * 45 : total / 4);
     set("memory.oom.group", 1);
     set("pids.max", 256);
     return QStringList{"sh", "-c", "echo $$ > \"$0\"; exec \"$@\"", group + "/cgroup.procs"} + command;
@@ -383,6 +387,52 @@ static QString styleSheet(const Look &look)
     return f.open(QIODevice::WriteOnly) && f.write(css) == css.size() && f.commit() ? path : QString();
 }
 
+QString Applications::siteEntry(const QString &id, const QString &name, const QUrl &address)
+{
+    QString exec; // quoted, as the desktop entry specification asks for
+    for (const QChar c : address.toString(QUrl::FullyEncoded)) {
+        if (QStringLiteral("\\\"`$").contains(c))
+            exec += '\\';
+        exec += c; // "%" stands for itself inside quotes (parseExec)
+    }
+    QString line = name.simplified();
+    line.replace('\\', '/');
+    return QString("[Desktop Entry]\nType=Application\nName=%1\nExec=elios-web --id %2 --app \"%3\"\nIcon=web-site\nX-EliOS-Site=true\n").arg(line, id, exec);
+}
+
+static QString siteFile(const QString &id)
+{
+    return QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation) + '/' + id + ".desktop";
+}
+
+QString Applications::addSite(const QString &name, const QString &text)
+{
+    const QString typed = text.trimmed();
+    const QUrl address(typed.contains("://") ? typed : "https://" + typed, QUrl::StrictMode);
+    if (!address.isValid() || address.scheme() != "https" || !address.host().contains('.') || !address.userInfo().isEmpty() || name.simplified().isEmpty())
+        return {};
+    QString base = "web-";
+    for (const QChar c : address.host(QUrl::FullyEncoded))
+        base += c.isLetterOrNumber() ? c.toLower() : QChar('-');
+    QString id = base;
+    for (int n = 2; QFile::exists(siteFile(id)) || find(id).contains("id"); n++)
+        id = base + '-' + QString::number(n);
+    QDir().mkpath(QFileInfo(siteFile(id)).path());
+    QSaveFile f(siteFile(id));
+    if (!f.open(QIODevice::WriteOnly) || f.write(siteEntry(id, name, address).toUtf8()) < 0 || !f.commit())
+        return {};
+    scan();
+    return id;
+}
+
+bool Applications::removeSite(const QString &id)
+{
+    if (!id.startsWith("web-") || id.contains('/') || readEntry(siteFile(id))["X-EliOS-Site"] != "true" || !QFile::remove(siteFile(id)))
+        return false;
+    scan();
+    return true;
+}
+
 bool Applications::launch(const QString &id, const QString &file)
 {
     const QVariantMap app = find(id);
@@ -395,6 +445,10 @@ bool Applications::launch(const QString &id, const QString &file)
         limits.network = !Config::shared()->value("offlineApps").toStringList().contains(name);
         limits.light = !dark;
         limits.css = styleSheet(look);
+        if (parseExec(app["exec"].toString()).value(0) == "elios-web") {
+            limits.web = Config::shared()->value("phosphor").toString() + (dark ? " dark " : " light ") + (Config::shared()->value("clock24h").toBool() ? "24" : "12");
+            QDir().mkpath(QDir::homePath() + "/Downloads");
+        }
         limits.files = Config::shared()->value("fileApps").toStringList().contains(name);
         // What it can see anyway keeps its real place, and can be changed there.
         const auto shared = [&](const char *folder) { return file.startsWith(QDir::homePath() + '/' + folder + '/'); };
@@ -428,7 +482,7 @@ bool Applications::launch(const QString &id, const QString &file)
         }
         args.insert(1, "--seccomp");
         args.insert(2, QString::number(filter));
-        args = confine(app["id"].toString(), args);
+        args = confine(app["id"].toString(), args, !limits.web.isEmpty());
         if (args.first() == "sh") {
             const QString group = QFileInfo(args[3]).path();
             m_kills[group] = kills(group);

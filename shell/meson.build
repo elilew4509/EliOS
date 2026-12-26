@@ -36,8 +36,9 @@ backend_moc = qt.compile_moc(headers: files('src/alarms.h', 'src/applications.h'
 shell_args = ['-DELIOS_VERSION="' + meson.project_version() + '"',
   '-DELIOS_MEDIA_MODULE="' + get_option('prefix') / 'lib/elios/media.so' + '"']
 
-elios = executable('elios', 'src/main.cpp', backend_sources, backend_moc, ui_module, shell_module, apps_module,
-  qt.compile_resources(sources: 'resources.qrc'),
+resources = qt.compile_resources(sources: 'resources.qrc') # glyphs and fonts, also for the browser
+
+elios = executable('elios', 'src/main.cpp', backend_sources, backend_moc, ui_module, shell_module, apps_module, resources,
   dependencies: [qt_deps, alsa, wayland_client], cpp_args: shell_args, install: true)
 
 executable('pages', 'pages/pages.cpp', 'pages/book.cpp', dependencies: [dependency('qt6', modules: ['Core', 'Gui'], private_headers: true), dependency('poppler-qt6')],
@@ -46,6 +47,20 @@ executable('pages', 'pages/pages.cpp', 'pages/book.cpp', dependencies: [dependen
 shared_module('media', 'media/media.cpp', 'media/aac.cpp', name_prefix: '',
   dependencies: [dependency('qt6', modules: ['Core']), dependency('sndfile'), dependency('taglib'), dependency('faad2')],
   gnu_symbol_visibility: 'hidden', install: true, install_dir: get_option('prefix') / 'lib/elios')
+
+# The browser: a program of its own, because the engine is large. Its flags: smaller caches, as Chromium does on phones with little memory; and pages
+# learn that there are fingers and no mouse (2 is coarse, 1 is none), or they make things small and hide them until something hovers.
+if get_option('web')
+  web_engine = dependency('qt6', modules: ['Core', 'Gui', 'Qml', 'Quick', 'WebEngineQuick'])
+  idle_xml = dependency('wayland-protocols').get_variable('pkgdatadir') / 'unstable/idle-inhibit/idle-inhibit-unstable-v1.xml'
+  idle_inhibit = [
+    custom_target('idle-inhibit-header', input: idle_xml, output: 'idle-inhibit-unstable-v1-client-protocol.h', command: [scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
+    custom_target('idle-inhibit-code', input: idle_xml, output: 'idle-inhibit-unstable-v1-protocol.c', command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])]
+  executable('elios-web', 'web/main.cpp', 'web/awake.cpp', idle_inhibit, 'src/config.cpp', 'src/images.cpp', qt.compile_moc(headers: files('src/config.h', 'web/awake.h'), dependencies: qt_deps), ui_module,
+    qt.qml_module('EliOS.Web', version: '1.0', qml_sources: files('web/Page.qml', 'web/Picker.qml', 'web/Web.qml'), dependencies: qt_deps),
+    resources, qt.compile_resources(name: 'web', sources: 'web/web.qrc'),
+    dependencies: [qt_deps, web_engine, wayland_client], cpp_args: ['-DELIOS_WEB_FLAGS="--enable-low-end-device-mode --blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"'], install: true)
+endif
 
 names = ['shell', 'settings', 'files', 'monitor', 'calculator', 'text', 'viewer', 'store', 'notes', 'clock', 'calendar', 'sketch', 'music', 'reader']
 foreach name : names

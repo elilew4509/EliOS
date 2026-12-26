@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Canvas
+Exec=elios-web --id web-canvas --app canvas
+Icon=web-canvas
+Keywords=school;course;homework;assignment;class;

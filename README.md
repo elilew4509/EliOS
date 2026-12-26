@@ -37,6 +37,7 @@ Pictures of the apps in that earlier look: `docs/pictures/apps.png` and `docs/pi
 
 Gestures: up from the bottom edge for home, and hold for the open apps; in from the left or right edge for back; down
 from the top left for notifications, from the top right for the control center.
+YouTube and Canvas are on the home screen; Get Apps, "Add a website" makes an app of any other site.
 On the home screen: hold an app and move it to arrange apps and dock; hold and let go for its menu.
 With a keyboard: Cmd for home, type to search, Cmd+Tab to change apps, Cmd+W to close, Esc for back.
 

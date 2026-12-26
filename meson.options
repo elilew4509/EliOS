@@ -1,1 +1,2 @@
 option('shell', type: 'boolean', value: true, description: 'Build the Qt shell and apps')
+option('web', type: 'boolean', value: true, description: 'The browser, which needs Qt WebEngine')

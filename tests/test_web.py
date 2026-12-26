@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The browser with its real engine, driven by touch. The pages come from a small server here: no internet is needed."""
+import http.server, os, socket, subprocess, tempfile, threading
+from harness import BUILD, pixel, run_all
+from shellenv import ShellSession, write
+from test_shell import qml, ready
+
+LARGE = "<!doctype html><meta name=viewport content='width=device-width'><style>body{margin:0;font:20px sans-serif}a,button,input{display:block;width:90%;height:90px;margin:10px;font-size:24px}</style>"
+PAGES = {
+    "/": LARGE + "<title>First</title><a href=/second>on</a><button onclick=\"fetch('/hit?button')\">b</button><input id=i oninput=\"fetch('/hit?typed='+i.value)\">",
+    "/second": LARGE + "<title>Second</title><script>fetch('/hit?second')</script><a href=/new target=_blank>new</a><a href=/file.txt download>file</a>",
+    "/new": LARGE + "<title>New</title><script>fetch('/hit?new')</script>",
+    "/ask": LARGE + "<title>Ask</title><script>fetch('/hit?asked='+confirm('Sure?'))</script>",
+    "/pick": LARGE + "<title>Pick</title><input type=file onchange=\"this.files[0].text().then(t=>fetch('/hit?file='+t.trim()))\">",
+    "/may": LARGE + "<title>May</title><script>navigator.mediaDevices?.getUserMedia({audio:true}).then(()=>fetch('/hit?mic=yes'),()=>fetch('/hit?mic=no'));"
+            "navigator.geolocation?.getCurrentPosition(()=>fetch('/hit?place=yes'),()=>fetch('/hit?place=no'));</script>",
+    "/what": LARGE + "<title>What</title><script>const t=(c)=>+MediaSource.isTypeSupported(c);const v=document.createElement('video');"
+             "fetch('/hit?h264='+t('video/mp4; codecs=\"avc1.4d401e\"')+'&aac='+t('audio/mp4; codecs=\"mp4a.40.2\"')+'&vp9='+t('video/webm; codecs=\"vp9\"')+'&touch='+(+(matchMedia('(pointer:coarse)').matches && 'ontouchstart' in window))+'&agent='+encodeURIComponent(navigator.userAgent))</script>",
+}
+
+
+PAGES["/video"] = LARGE + """<title>Video</title><video id=v src=/film.mp4 loop autoplay muted playsinline width=640 height=360></video><script>
+    v.ontimeupdate = () => { if (v.currentTime > 0.5) { v.ontimeupdate = null; const c = document.createElement('canvas'); c.width = c.height = 1;
+        const g = c.getContext('2d'); g.drawImage(v, 0, 0, 1, 1); fetch('/hit?plays=' + [...g.getImageData(0, 0, 1, 1).data].map(x => x > 128 ? 1 : 0).join('')); } };
+    v.onerror = () => fetch('/hit?plays=error');
+    setInterval(() => { const c = v.nextSibling; if (c && c.tagName === 'CANVAS' && devicePixelRatio === 1 && c.width === v.offsetWidth) fetch('/hit?cheap'); }, 500);</script>
+    <div style='position:absolute;left:100px;top:100px;width:200px;height:60px;background:#f00'></div>"""
+
+
+# The engine's own controls, and full screen by the video itself: neither may be hidden by what stands in for the video.
+PAGES["/controls"] = LARGE + """<title>Controls</title><video id=v src=/film.mp4 loop autoplay muted playsinline controls width=640 height=360></video><script>
+    let was = ""; setInterval(() => { const now = (v.nextSibling?.tagName === 'CANVAS' ? 'canvas' : 'video') + getComputedStyle(v).opacity + (document.fullscreenElement === v ? 'full' : '');
+        if (now !== was && !v.paused) { was = now; fetch('/hit?' + now); } }, 200);</script><button style='width:100%' onclick='v.requestFullscreen()'>full</button>"""
+
+
+# Full screen as YouTube has it: a box of the page's, with the video in it.
+PAGES["/box"] = LARGE + """<title>Box</title><div id=d style='position:relative;width:640px;height:360px'><video id=v src=/film.mp4 loop autoplay muted playsinline style='width:100%;height:100%'></video>
+    <div style='position:absolute;left:0;top:0;width:50%;height:60px;background:#f00'></div></div><button onclick='d.requestFullscreen()'>full</button>
+    <script>setInterval(() => { const c = v.nextSibling; if (c.tagName === 'CANVAS' && c.width === v.offsetWidth) fetch(document.fullscreenElement === d ? '/hit?full' + c.width : '/hit?small'); }, 300);</script>"""
+
+
+def film():
+    """Two seconds of a blue picture, as YouTube would send it to an old device."""
+    path = f"{tempfile.mkdtemp()}/film.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=blue:s=640x360:r=30:d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", path], check=True)
+    return open(path, "rb").read()
+
+
+class Site:
+    """Serves PAGES on this machine and writes down what was asked for."""
+    def __init__(self, film=b"", port=0): self.film, self.port = film, port
+    def __enter__(self):
+        site = self; self.hits = []
+        files = {"/file.txt": ("text/plain", b"hello from the web\n"), "/film.mp4": ("video/mp4", self.film)}
+        class Answer(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                site.hits.append(self.path)
+                page = PAGES.get(self.path, "" if self.path.startswith("/hit") else None)
+                kind, body = files.get(self.path, ("text/html; charset=utf-8", (page or "").encode()))
+                self.send_response(200 if page is not None or self.path in files else 404)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            def log_message(self, *args): pass
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), Answer)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.address = f"http://127.0.0.1:{self.server.server_port}"
+        return self
+    def __exit__(self, *exc): self.server.shutdown()
+
+
+class Web(ShellSession):
+    def __init__(self, **more):
+        super().__init__(**more)
+        os.symlink(f"{BUILD}/shell/elios-web", f"{self.home}/bin/elios-web"); os.makedirs(f"{self.home}/Downloads")
+        ready(self)
+    def browse(self, address, *args):
+        self.run("elios-web", *args, address)
+        self.wait(lambda: any(a["app_id"].startswith("web") for a in self.apps), "browser window", 20)
+    def hit(self, site, what, name=None, timeout=15):
+        return self.wait(lambda: next((h for h in site.hits if h.startswith(f"/hit?{what}") or h == what), None), name or what, timeout)
+
+
+# The iPad lies on its side: 1024 x 768, 28 for the status bar, 60 for the browser's. On the test pages the things to
+# touch are 90 high with 10 between them.
+def place(n): return 512, 88 + 10 + 45 + 100 * n
+
+
+def test_a_page_by_touch():
+    with Site() as site, Web() as s:
+        s.browse(site.address + "/"); s.hit(site, "/"); s.pump(1.5); s.shot("web-page")
+        s.tap(*place(0)); s.hit(site, "second", "the link"); s.pump(1)
+        s.swipe(1, 400, 260, 400); s.pump(1.5)                                    # back, from the edge
+        s.tap(*place(1)); s.hit(site, "button", "the page before")
+        s.tap(*place(2)); s.pump(1.5); s.shot("web-typing")
+        from test_shell import key
+        key(s, 0, 0); s.hit(site, "typed=", "a letter from the keyboard on the screen")
+        assert not qml(s), qml(s)
+
+
+def test_new_pages_and_downloads():
+    with Site() as site, Web() as s:
+        s.browse(site.address + "/second"); s.hit(site, "second"); s.pump(1.5)
+        s.tap(*place(1)); s.wait(lambda: os.path.exists(f"{s.home}/Downloads/file.txt"), "download"); s.pump(0.5)
+        assert open(f"{s.home}/Downloads/file.txt").read() == "hello from the web\n"
+        s.shot("web-download")
+        s.tap(*place(0)); s.hit(site, "new", "a page of its own"); s.pump(1)
+        site.hits.clear(); s.swipe(1, 400, 260, 400); s.pump(1)                    # back closes it: the first is still there
+        s.tap(*place(0)); s.hit(site, "new", "the first page after the second was closed")
+        assert not qml(s), qml(s)
+
+
+def test_a_page_may_ask_but_not_listen():
+    with Site() as site, Web() as s:
+        s.browse(site.address + "/may"); s.hit(site, "place=")
+        assert "/hit?place=no" in site.hits and "/hit?mic=yes" not in site.hits, site.hits
+    with Site() as site, Web() as s:
+        s.browse(site.address + "/ask"); s.pump(2.5); s.shot("web-question")
+        s.swipe(1, 400, 260, 400); assert s.hit(site, "asked=") == "/hit?asked=false", "back means no"
+        assert not qml(s), qml(s)
+
+
+def test_a_file_for_a_page():
+    with Site() as site, Web() as s:
+        write(f"{s.home}/Downloads/homework.txt", "done\n")
+        s.browse(site.address + "/pick"); s.hit(site, "/pick"); s.pump(1.5)
+        s.tap(100, place(0)[1]); s.pump(1); s.shot("web-pick")
+        s.tap(400, 28 + 128 + 25); assert s.hit(site, "file=") == "/hit?file=done"
+        assert not qml(s), qml(s)
+
+
+def test_videos_that_the_ipad_can_show():
+    with Site() as site, Web() as s:
+        s.browse(site.address + "/what"); hit = s.hit(site, "h264=")
+        assert "h264=1&aac=1" in hit, hit
+        assert "QtWebEngine" not in hit and "Chrome%2F" in hit and "&touch=1" in hit, hit
+
+
+def test_a_video_keeps_the_screen_on():
+    with Site(film()) as site, Web() as s:
+        s.browse(site.address + "/video"); hit = s.hit(site, "plays=")
+        assert hit == "/hit?plays=0011", hit                                      # blue, and drawn
+        s.hit(site, "cheap", "half the resolution, and a canvas of just the video's size"); s.pump(1)
+        s.ok("idle 1"); s.events.clear(); s.pump(2.5); shot = s.shot("web-video")
+        r, g, b = pixel(shot, 800, 500); assert b > 200 and r < 60 and g < 60, "the film's blue"
+        assert pixel(shot, 400, 2 * (88 + 130)) == (255, 0, 0), "what the page puts above the film, as captions, is not above it"
+        assert ("idle", None) not in s.events, "the screen would go dark"
+        s.ok("home"); s.wait(lambda: ("idle", None) in s.events, "idle behind the home screen", 4)
+        assert not qml(s), qml(s)
+
+
+def test_a_video_with_its_own_controls():
+    with Site(film()) as site, Web() as s:
+        s.browse(site.address + "/controls"); s.hit(site, "/hit?canvas0"); site.hits.clear()
+        s.tap(320, 88 + 100); s.hit(site, "/hit?video1", "the video itself, whose controls a touch shows")
+        s.hit(site, "/hit?canvas0", "the canvas once they are gone"); site.hits.clear()
+        s.tap(320, 88 + 360 + 40); s.hit(site, "/hit?video1full", "the video itself on the full screen"); s.pump(1.5)
+        r, g, b = pixel(s.shot("web-video-full"), 1024, 800); assert b > 200 and r < 60 and g < 60, "no film on the full screen"
+        assert not qml(s), qml(s)
+
+
+def test_a_box_with_a_video_on_the_full_screen():
+    with Site(film()) as site, Web() as s:
+        s.browse(site.address + "/box"); s.hit(site, "/hit?small")
+        s.tap(320, 88 + 360 + 40); s.hit(site, "full1024", "the canvas as wide as the screen"); s.pump(1.5); shot = s.shot("web-box-full")
+        r, g, b = pixel(shot, 1024, 900); assert b > 200 and r < 60 and g < 60, "no film on the full screen"
+        assert pixel(shot, 200, 60 + 40) == (255, 0, 0), "nothing above it"
+        site.hits.clear(); s.swipe(1, 400, 260, 400); s.hit(site, "/hit?small", "Back out of the full screen")
+        assert not qml(s), qml(s)
+
+
+def test_a_site_that_answers_later():
+    with socket.socket() as free: free.bind(("127.0.0.1", 0)); port = free.getsockname()[1]
+    with Web() as s:
+        s.browse(f"http://127.0.0.1:{port}/"); s.pump(3); shot = s.shot("web-away")
+        assert max(pixel(shot, 1024, 1400)) < 40, "that is not EliOS's own word that the site can't be reached"
+        with Site(port=port) as site:
+            s.wait(lambda: "/" in site.hits and site.hits.count("/") >= 1, "another try", 12); s.pump(1.5)
+            assert pixel(s.shot("web-back"), 1024, 1400) == (255, 255, 255), "the page isn't there"
+        assert not qml(s), qml(s)
+
+
+def test_the_keyboard_comes_for_fields_only():
+    with Site() as site, Web() as s:                                              # as YouTube: the page fills the window, no bar above
+        s.run("elios-web", "--id", "web-x", "--app", "https://127.0.0.1", site.address + "/"); s.hit(site, "/"); s.pump(2)
+        up = lambda: [v for e, v in s.events if e == "typing"][-1:] == ["on"]
+        shot = s.shot("web-no-bar"); assert pixel(shot, 1000, 70) == (255, 255, 255), "there is a bar"
+        assert not up(), "the keyboard is there with no field"
+        s.tap(512, 600); s.pump(1); assert not up(), "it came for a tap on nothing"
+        s.tap(512, place(2)[1] - 60); s.wait(up, "the keyboard for a field")
+        s.tap(512, 28 + 55); s.wait(lambda: not up() or "/second" in site.hits, "it to go")
+        assert not qml(s), qml(s)
+
+
+def test_canvas_asks_for_the_school():
+    with Web() as s:
+        s.run("elios-web", "--id", "web-canvas", "--app", "canvas")
+        s.wait(lambda: any(a["app_id"] == "web-canvas" for a in s.apps), "Canvas", 20); s.pump(1.5); s.shot("web-canvas")
+        assert not qml(s), qml(s)
+
+
+if __name__ == "__main__":
+    run_all([v for k, v in list(globals().items()) if k.startswith("test_")])
