@@ -51,7 +51,7 @@ With a keyboard: Cmd for home, type to search, Cmd+Tab to change apps, Cmd+W to 
 
 | App | |
 |---|---|
-| Browser, YouTube, Canvas | Chromium's engine; any other website becomes an app of its own (Get Apps, "Add a website"). A tap on the message opens what was downloaded. Finds words in a page and saves pages as PDFs: More, or hold a finger on an empty place |
+| Browser, YouTube, Canvas | Chromium's engine; any other website becomes an app of its own (Get Apps, "Add a website"). A tap on the message opens what was downloaded. Finds words in a page and saves pages as PDFs: More, or hold a finger on an empty place. Open pages come back; the address line knows what you visited |
 | Reader | PDF, EPUB, and the text of Word, PowerPoint and Excel files. Write on a PDF with your finger or the keyboard, and save it as a new one |
 | Notes | plain text files, lists with boxes; makes Word and PDF files to hand in |
 | Files | copy, move, rename, trash; packs zip files, unpacks zip, 7z, rar and tar. "Over Wi-Fi" (the two arrows): a phone or computer in the same Wi-Fi takes files or sends some, with its browser |

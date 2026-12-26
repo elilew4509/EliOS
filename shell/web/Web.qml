@@ -18,11 +18,12 @@ Window {
     readonly property bool bar: !filled && (site ? page !== null && page.address !== "" && !Sites.belongs(page.address, homes) || pages.length > 1 : true)
     readonly property var homes: site ? site.sites.concat(store.school ? [Sites.hostOf(store.school)] : []) : []
     readonly property bool finding: StartApp === "canvas" && !store.school
-    title: page && page.title ? page.title : site ? site.title : qsTr("Browser")
+    title: page && page.name ? page.name : site ? site.title : qsTr("Browser")
     visible: true; width: 1024; height: 740; color: Theme.background
     visibility: filled ? Window.FullScreen : Window.AutomaticVisibility
 
-    Settings { id: store; property string school; property string marks: "[]"; property bool dark: false; property bool told: false }
+    Settings { id: store; property string school; property string marks: "[]"; property bool dark: false; property bool told: false
+        property string visited: "[]"; property string open: "" }
     readonly property var marks: JSON.parse(store.marks || "[]")
     function mark(address, title) {
         const rest = marks.filter(m => m.address !== address);
@@ -68,15 +69,34 @@ Window {
         else page.url = address;
     }
     function begin() {
+        const was = Sites.open(store.open), again = was.pages.length > 0 && was.tries < 2;
+        if (again && !(site && StartAddress)) reopen(was);
         if (StartAddress) add(StartAddress);
-        else if (site) add(StartApp === "canvas" ? store.school : site.home);
+        else if (site && !pages.length) add(StartApp === "canvas" ? store.school : site.home);
+        remembers = true; soon.restart();
     }
+    // Memory is short, so the browser is the first to be ended when it isn't seen. What was open comes back. An app comes back only
+    // then, and not when it was closed. Should one of the pages be the reason for the end, there is no third time (tries).
+    property bool remembers: false
+    property int tries: 0
+    Timer { running: root.tries > 0; interval: 20000; onTriggered: root.tries = 0 }
+    function reopen(was) {
+        tries = was.tries + 1;
+        store.open = JSON.stringify({ pages: was.pages, current: was.current, tries: tries }); store.sync();
+        for (const p of was.pages) add("", null, p);
+        current = Math.min(was.current, pages.length - 1);
+    }
+    readonly property string isOpen: JSON.stringify({ pages: pages.map(p => ({ address: p.address, title: p.name })), current: current, tries: tries })
+    onIsOpenChanged: if (remembers) soon.restart()
+    Timer { id: soon; interval: 700; onTriggered: store.open = root.isOpen }
+    onClosing: if (site) { soon.stop(); remembers = false; store.open = ""; store.sync(); }
+    readonly property var seen: JSON.parse(store.visited || "[]")
 
     // The screen stays on for a video. The compositor then also asks for half the resolution (compositor/apps.c, apps_detail).
     Awake { on: root.page !== null && root.page.showing }
     Component { id: maker; Page { } }
-    function add(address, request) {
-        const made = maker.createObject(sheet, { profile: profile, darkens: Qt.binding(() => store.dark), grown: request !== undefined });
+    function add(address, request, before) {
+        const made = maker.createObject(sheet, { profile: profile, darkens: Qt.binding(() => store.dark), grown: !!request, later: before ? before.address : "", laterTitle: before ? before.title : "" });
         made.anchors.fill = sheet;
         made.visible = Qt.binding(() => root.page === made && !overview.visible);
         made.opens.connect(r => { if (root.pages.length < 8) root.add("", r); else notice.show(qsTr("Close a page first"), 4000); });
@@ -87,9 +107,12 @@ Window {
         made.prints.connect(() => { if (root.page === made) printing.open(); }); // "Print" on a page
         made.saved.connect((path, well) => { if (well) notice.visible = false; else notice.show(qsTr("The page could not be saved"), 8000); }); // the shell says it, as with a download
         made.holds.connect(r => { if (r.linkUrl.toString() || r.mediaUrl.toString() && r.mediaType === ContextMenuRequest.MediaTypeImage || r.selectedText || r.isContentEditable) held.ask(r); else more.open(); });
+        if (!site) made.loadingChanged.connect(info => {
+            if (info.status === WebEngineView.LoadSucceededStatus) store.visited = JSON.stringify(Sites.visited(seen, made.url.toString(), made.title));
+        });
         made.windowCloseRequested.connect(() => root.close1(made));
         pages = pages.concat([made]);
-        current = pages.length - 1;
+        if (!before) current = pages.length - 1;
         if (request) request.openIn(made);
         else if (address) made.url = address;
     }
@@ -169,7 +192,21 @@ Window {
     function go(text) {
         const address = Sites.meant(text, "https://duckduckgo.com/?q=%s");
         if (!address) return;
+        where.input.focus = false;
         if (page) { page.url = address; page.forceActiveFocus(); } else add(address);
+    }
+    Column { // pages that may be meant
+        z: 8; anchors { top: top1.bottom; left: top1.left; right: top1.right }
+        readonly property bool typed: where.visible && where.input.activeFocus && where.text !== where.address && where.text.trim().length > 1
+        Repeater {
+            model: parent.typed ? Sites.suggested(root.marks, root.seen, where.text, 5) : []
+            Row2 {
+                required property var modelData
+                title: modelData.title; detail: modelData.address.replace(/^https:\/\/(www\.)?/, "").slice(0, 90); chevron: true
+                onClicked: root.go(modelData.address)
+                Rectangle { width: parent.width; height: 1; anchors.bottom: parent.bottom; color: Theme.line }
+            }
+        }
     }
     // ---- what is looked for in the page
     Item {
@@ -206,6 +243,19 @@ Window {
             Label { visible: root.marks.length === 0; width: parent.width; wrapMode: Text.Wrap; color: Theme.muted; text: qsTr("Pages that you keep will be here. Open one, then More, Keep this page.") }
             Repeater {
                 model: root.marks
+                Row2 {
+                    required property var modelData
+                    title: modelData.title; detail: Sites.hostOf(modelData.address); chevron: true
+                    onClicked: root.add(modelData.address)
+                }
+            }
+            Item {
+                visible: root.seen.length > 0; width: parent.width; height: 60
+                Label { x: 4; height: 60; color: Theme.muted; text: qsTr("Visited lately") }
+                PushButton { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: qsTr("Forget them"); onClicked: store.visited = "[]" }
+            }
+            Repeater {
+                model: root.seen.filter(v => !root.marks.some(m => m.address === v.address)).slice(0, 12)
                 Row2 {
                     required property var modelData
                     title: modelData.title; detail: Sites.hostOf(modelData.address); chevron: true
@@ -261,7 +311,7 @@ Window {
         delegate: Row2 {
             required property var modelData
             required property int index
-            width: overview.width; title: modelData.title || modelData.url.toString(); detail: Sites.hostOf(modelData.url.toString()); chosen: index === root.current; pressable: true
+            width: overview.width; title: modelData.name; detail: Sites.hostOf(modelData.address); chosen: index === root.current; pressable: true
             onClicked: { root.current = index; overview.visible = false; }
             PushButton { glyph: "close"; onClicked: { root.close1(modelData); if (!root.pages.length) overview.visible = false; } }
         }

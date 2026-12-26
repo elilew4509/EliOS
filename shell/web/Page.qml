@@ -8,7 +8,13 @@ WebEngineView {
     property string failed: "" // why there is nothing to see
     property bool away: false // the site did not answer at all, as without Wi-Fi or just after waking
     property string wanted: "" // the engine forgets the address of a page that did not come
-    readonly property string address: url.toString() || wanted
+    // From the last time: it is loaded when it is looked at.
+    property string later: ""
+    property string laterTitle: ""
+    function wake() { if (visible && later) { url = later; later = ""; } }
+    onVisibleChanged: wake()
+    readonly property string address: url.toString() || wanted || later
+    readonly property string name: title || laterTitle || address
     Timer { // asks now and then, and opens the page once there is an answer
         property var asked: null
         running: view.away && view.visible; interval: 4000; repeat: true

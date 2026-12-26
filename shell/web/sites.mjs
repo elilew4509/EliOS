@@ -33,3 +33,28 @@ export function canvasHome(text) {
     const host = hostOf(/^https?:/i.test(text.trim()) ? text.trim() : "https://" + text.trim());
     return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? "https://" + host + "/" : "";
 }
+// The pages that were visited, the last one first. Long addresses are answers to forms, or keys: not for a list.
+export function visited(list, address, title) {
+    if (!/^https?:/i.test(address) || address.length > 300)
+        return list;
+    return [{ address: address, title: title || address }].concat(list.filter(v => v.address !== address)).slice(0, 300);
+}
+// Which of these pages somebody may mean who has typed this much. First those whose address begins so.
+export function suggested(kept, visited, text, most) {
+    const words = text.toLowerCase().split(/\s+/).filter(w => w), bare = a => a.toLowerCase().replace(/^https?:\/\/(www\.)?/, ""), seen = new Set();
+    if (!words.length)
+        return [];
+    const all = kept.concat(visited).filter(p => {
+        const where = bare(p.address), what = where + " " + p.title.toLowerCase();
+        return !seen.has(where) && words.every(w => what.includes(w)) && seen.add(where);
+    });
+    const first = all.filter(p => bare(p.address).startsWith(words[0]));
+    return first.concat(all.filter(p => !first.includes(p))).slice(0, most);
+}
+// What was open, from the settings: addresses that can be opened again, and which of them was in front.
+export function open(text) {
+    let was = null;
+    try { was = JSON.parse(text); } catch (e) { }
+    const pages = was && Array.isArray(was.pages) ? was.pages.filter(p => p && /^https?:/i.test(p.address)).slice(0, 8) : [];
+    return { pages: pages, current: Math.max(0, Math.min(pages.length - 1, was && Number.isInteger(was.current) ? was.current : 0)), tries: was && was.tries || 0 };
+}

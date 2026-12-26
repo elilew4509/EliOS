@@ -240,6 +240,39 @@ def test_an_address_for_a_browser_that_is_open():
         assert not qml(s), qml(s)
 
 
+def test_what_was_open_comes_back():
+    """Ended for want of memory, the browser has its pages again, and loads only the one in front. The address line knows what was visited."""
+    PAGES["/bad"] = LARGE + "<title>Bad</title>"
+    with Site() as site, Web() as s:
+        pid = lambda: next(a["pid"] for a in s.apps if a["app_id"].startswith("web"))
+        def end(): p = pid(); os.kill(p, 9); s.wait(lambda: not s.apps, "its end"); s.pump(0.5); site.hits.clear()
+        s.browse(site.address + "/"); s.hit(site, "/"); s.pump(1); s.run("elios-web", site.address + "/long"); s.hit(site, "/long"); s.pump(2.5); end()
+        s.run("elios-web"); s.hit(site, "/long", "the page that was in front"); s.pump(1.5); assert "/" not in site.hits; s.shot("web-again")
+        s.tap(930, 58); s.pump(0.5); s.shot("web-again-pages"); s.tap(300, 200); s.hit(site, "/", "the other one, when it is looked at"); s.pump(1)
+        # The address line.
+        s.tap(400, 58); s.pump(0.5); subprocess.run(["wtype", "week"], env=s.env, check=True); s.pump(0.6); s.shot("web-suggested"); site.hits.clear(); s.tap(400, 118); s.hit(site, "/long", "what was suggested"); s.pump(1.5)
+        # A page that ends the browser each time stays away after the second.
+        for n in range(4):
+            end(); s.run("elios-web"); s.wait(lambda: s.apps, "the browser"); s.pump(4)
+            if "/long" not in site.hits: break
+        assert n in (1, 2), f"it came back {n} times"; s.shot("web-first-page")
+        s.tap(300, 200); s.hit(site, "/long", "from the list of those visited lately"); s.pump(1); s.ok(f"close {s.active}"); s.wait(lambda: not s.apps, "closed")
+        assert not qml(s), qml(s)
+
+
+def test_an_app_that_was_ended_goes_on():
+    """One that was closed starts at its beginning."""
+    with Web() as s:
+        import glob
+        start = lambda *a: (s.run("elios-web", "--id", "web-local", "--app", "https://127.0.0.1:1/", *a), s.wait(lambda: s.apps, "the app", 20), s.pump(2.5))
+        kept = lambda: next((l for f in glob.glob(f"{s.home}/.config/**/*eb*.conf", recursive=True) for l in open(f) if l.startswith("open=")), "")
+        start("https://127.0.0.1:1/course"); assert "1/course" in kept(), kept()
+        os.kill(s.apps[0]["pid"], 9); s.wait(lambda: not s.apps, "its end"); start(); assert "1/course" in kept() and "tries" in kept(), kept()
+        s.ok(f"close {s.active}"); s.wait(lambda: not s.apps, "closed"); s.pump(0.5); assert "course" not in kept(), kept()
+        start(); assert "course" not in kept() and "127.0.0.1:1/" in kept(), kept()
+        assert not qml(s), qml(s)
+
+
 def test_dark_pages():
     """A page with a dark side shows it, since EliOS is dark; the others stay as they are until the user wants them dark."""
     PAGES["/dark"] = LARGE + "<title>Dark</title><script>fetch('/hit?dark=' + matchMedia('(prefers-color-scheme: dark)').matches)</script>"

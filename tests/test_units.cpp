@@ -455,6 +455,27 @@ int main(int argc, char **argv)
         CHECK(belongs("https://m.youtube.com/watch?v=1") && belongs("https://youtu.be/x") && !belongs("https://notyoutube.com/") && !belongs("https://youtube.com.evil.org/") && !belongs(""));
         const auto school = [&](const char *a) { return call("canvasHome", {QString(a)}).toString(); };
         CHECK(school(" https://School.instructure.com/login ") == "https://school.instructure.com/" && school("canvas.school.edu") == "https://canvas.school.edu/" && school("school") == "" && school("a b.com") == "");
+        // What was visited, what the address line suggests from it, and what was open.
+        QJSValue list = js.newArray(0);
+        for (const char *p : {"https://www.bbc.com/news|News of the day", "https://beans.org/soil|Warm soil", "https://bbc.com/sport|Sport", "https://www.bbc.com/news|News", "javascript:alert(1)|x"})
+            list = call("visited", {list, QString(p).section('|', 0, 0), QString(p).section('|', 1)});
+        CHECK(list.property("length").toInt() == 3 && list.property(0).property("title").toString() == "News");
+        CHECK(call("visited", {list, "https://a.org/" + QString(400, 'x'), "long"}).property("length").toInt() == 3);
+        for (int i = 0; i < 400; i++)
+            list = call("visited", {list, QString("https://site%1.org/").arg(i), i % 2 ? "Odd" : ""});
+        CHECK(list.property("length").toInt() == 300 && list.property(1).property("title").toString() == "https://site398.org/");
+        QJSValue kept = call("visited", {js.newArray(0), "https://beans.org/", "All about soil"});
+        const auto suggested = [&](const char *text) {
+            const QJSValue found = call("suggested", {kept, call("visited", {call("visited", {js.newArray(0), "https://www.soil.net/", "Net"}), "http://beans.org/", "again"}), QString(text), 2});
+            QStringList out;
+            for (int i = 0; i < found.property("length").toInt(); i++)
+                out << found.property(i).property("address").toString();
+            return out.join(' ');
+        };
+        CHECK(suggested("Soil") == "https://www.soil.net/ https://beans.org/" && suggested("bean") == "https://beans.org/" && suggested("soil about") == "https://beans.org/" && suggested("fish") == "" && suggested(" ") == "");
+        const auto open = [&](const char *text) { const QJSValue o = call("open", {QString(text)}); return QString("%1 %2 %3").arg(o.property("pages").property("length").toInt()).arg(o.property("current").toInt()).arg(o.property("tries").toInt()); };
+        CHECK(open("") == "0 0 0" && open("[]") == "0 0 0" && open("null") == "0 0 0" && open("{\"pages\":5}") == "0 0 0");
+        CHECK(open(R"({"pages":[{"address":"https://a.org/"},{"address":"file:///x"},null,{"address":"http://b.org/"}],"current":7,"tries":1})") == "2 1 1");
     }
     { // Websites as apps: any address goes into the entry and comes out of it unchanged
         const QStringList odd{"https://example.com/", "https://example.com/a%20b?x=%25&y=$HOME`id`\"z", "https://example.com/%u/%f#%%"};
