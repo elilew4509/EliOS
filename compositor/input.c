@@ -415,6 +415,9 @@ static void on_key(struct wl_listener *listener, void *data) {
 	int n = xkb_state_key_get_syms(d->keyboard->xkb_state, code + 8, &syms);
 	xkb_keysym_t sym = n > 0 ? syms[0] : XKB_KEY_NoSymbol;
 	bool command = sym == XKB_KEY_Super_L || sym == XKB_KEY_Super_R;
+	if (sym == XKB_KEY_XF86AudioRaiseVolume || sym == XKB_KEY_XF86AudioLowerVolume) {
+		s->volume_held = pressed;
+	}
 	if (!pressed) {
 		if (command) {
 			s->switched = 0;
@@ -439,6 +442,9 @@ static void on_key(struct wl_listener *listener, void *data) {
 	bool terminal = front && front->toplevel->app_id && strcmp(front->toplevel->app_id, "foot") == 0;
 	uint32_t modifiers = wlr_keyboard_get_modifiers(d->keyboard);
 	struct shortcut shortcut = shortcut_find(sym, modifiers, terminal);
+	if (sym == XKB_KEY_XF86PowerOff && s->volume_held && !s->locked && !s->blanked) {
+		shortcut.name = "screenshot";
+	}
 	if (sym == XKB_KEY_Escape && s->layer_focus && !s->locked && !(modifiers & (MOD_SHIFT | MOD_CTRL | MOD_ALT | MOD_LOGO))) {
 		shortcut.kind = SHORTCUT_BACK; /* out of any panel */
 	}

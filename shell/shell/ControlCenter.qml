@@ -10,6 +10,7 @@ Panel {
     signal powerMenu()
     signal openPlayer()
     signal openMonitor()
+    signal screenshot()
     width: 396; height: column.implicitHeight + 56
     Column {
         id: column
@@ -61,10 +62,11 @@ Panel {
         Row {
             width: parent.width; spacing: Theme.gap
             Label {
-                width: parent.width - 3 * (Theme.touch + Theme.gap); height: Theme.touch
+                width: parent.width - 4 * (Theme.touch + Theme.gap); height: Theme.touch
                 color: Theme.muted; size: Theme.small
                 text: !Device.hasBattery ? "" : Device.charging ? qsTr("%1% and charging").arg(Device.battery) : qsTr("%1% battery").arg(Device.battery)
             }
+            PushButton { glyph: "camera"; onClicked: root.screenshot() }
             PushButton { glyph: Config.darkTheme ? "sun" : "moon"; onClicked: Config.darkTheme = !Config.darkTheme }
             PushButton { glyph: "settings"; onClicked: root.openSettings("") }
             PushButton { glyph: "power"; onClicked: root.powerMenu() }

@@ -15,6 +15,7 @@ alsa-lib alsa-ucm-conf alsa-utils     # sound: the speakers' route and volume
 pipewire pipewire-alsa pipewire-spa-bluez wireplumber   # Bluetooth headphones; runs only when some are paired
 tzdata ca-certificates-bundle
 wlroots0.20 qt6-qtdeclarative qt6-qtwayland qt6-qtsvg layer-shell-qt   # EliOS itself
+grim                                  # screenshots
 bubblewrap                            # the sandbox of apps that are not part of EliOS
 foot                                  # terminal
 qt6-qtwebengine                       # the browser, YouTube and Canvas (project_log.md, D80); a third of the image

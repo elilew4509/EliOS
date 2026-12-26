@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The shell and apps, used by touch on a pretend iPad. Positions are for landscape, 1024 x 768."""
-import json
+import glob, json
 import os
-import re, signal, subprocess, time
+import re, signal, struct, subprocess, time
 from harness import pixel, run_all
 from epub import make_epub
 from pdf import make_pdf
@@ -914,6 +914,23 @@ def test_an_app_that_ends_is_explained():
         open_it(); s.wait(lambda: starts() == 2, "a second start without a wait", 3)
         write(f"{group}/memory.events", "oom_kill 3\n"); write(f"{group}/cgroup.events", "populated 0\n")
         s.pump(0.8); s.shot("test-app-out-of-memory")
+
+
+def test_screenshots():
+    """From the buttons, a keyboard and the control center: a picture of what is on the screen, and nothing of EliOS over it."""
+    with ShellSession() as s:
+        ready(s); s.start("elios-calculator"); s.pump(1.0); before = s.shot("test-screenshot-before")
+        made = lambda: sorted(glob.glob(f"{s.home}/Pictures/Screenshots/*.png"))
+        s.ok("keyboard on"); s.send("keyboard 114 1"); s.send("keyboard 116 1"); s.send("keyboard 116 0"); s.send("keyboard 114 0")
+        s.wait(lambda: len(made()) == 1 and os.path.getsize(made()[0]), "the picture"); s.pump(0.5); s.shot("test-screenshot")
+        assert ("key", "power") not in s.events, "the screen went dark"
+        size = lambda f: struct.unpack(">II", open(f, "rb").read(24)[16:])
+        assert size(made()[0]) == (2048, 1536), size(made()[0])
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", made()[0], "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, check=True).stdout
+        w, _, seen = before; below = w * 3 * 60  # under the bar with the clock
+        assert raw[below:] == bytes(seen)[-len(raw):][below:], "not what was on the screen"
+        s.tap(512, 70); s.wait(lambda: active_app(s) == "elios-viewer", "a tap on the message to show it"); s.pump(0.8); s.shot("test-screenshot-opened")
+        s.pump(5); s.send("keyboard 99 1"); s.send("keyboard 99 0"); s.wait(lambda: len(made()) == 2, "a second")
 
 
 def test_an_opening_app_stays_lit():

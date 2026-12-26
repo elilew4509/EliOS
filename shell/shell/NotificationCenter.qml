@@ -6,7 +6,7 @@ import EliOS.System
 Panel {
     id: root
     title: qsTr("Messages")
-    signal openApp(string id)
+    signal openNote(var note)
     edge: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
     width: 440; height: Math.min(Screen.height - 60, Math.max(190, list.contentHeight + 116))
     Label { x: 22; y: 18; height: 48; text: Clock.longDate; size: Theme.title; font.weight: Font.Bold }
@@ -20,7 +20,7 @@ Panel {
             required property var modelData
             note: modelData
             width: ListView.view.width
-            onOpened: { if (note.hasDefault) Notifications.invoke(note.id); else Notifications.dismiss(note.id); root.openApp(note.desktop || note.app); }
+            onOpened: { if (note.hasDefault) Notifications.invoke(note.id); else Notifications.dismiss(note.id); root.openNote(note); }
         }
     }
     Label { anchors.centerIn: parent; anchors.verticalCenterOffset: 24; visible: !list.count; text: qsTr("Nothing new"); color: Theme.muted }

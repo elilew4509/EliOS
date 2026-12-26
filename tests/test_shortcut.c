@@ -27,6 +27,7 @@ int main(void) {
 	CHECK(at(XKB_KEY_q, MOD_LOGO).kind == SHORTCUT_CLOSE && at(XKB_KEY_w, MOD_LOGO).kind == SHORTCUT_CLOSE && at(XKB_KEY_F4, MOD_ALT).kind == SHORTCUT_CLOSE);
 	CHECK(says(at(XKB_KEY_space, MOD_LOGO), "search") && says(at(XKB_KEY_comma, MOD_LOGO), "settings"));
 	CHECK(says(at(XKB_KEY_q, MOD_LOGO | MOD_CTRL), "power") && says(at(XKB_KEY_XF86ScreenSaver, 0), "power"));
+	CHECK(says(at(XKB_KEY_numbersign, MOD_LOGO | MOD_SHIFT), "screenshot") && says(at(XKB_KEY_Print, 0), "screenshot"));
 	CHECK(says(at(XKB_KEY_XF86AudioRaiseVolume, 0), "volume-up") && says(at(XKB_KEY_XF86MonBrightnessDown, 0), "brightness-down"));
 	CHECK(at(XKB_KEY_XF86Switch_VT_3, MOD_CTRL | MOD_ALT).kind == SHORTCUT_CONSOLE && at(XKB_KEY_XF86Switch_VT_3, 0).number == 3);
 	/* Command for Ctrl. */

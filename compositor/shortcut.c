@@ -20,6 +20,7 @@ static const struct {
 	{XKB_KEY_XF86AudioPrev, SHORTCUT_EVENT, "previous"},
 	{XKB_KEY_XF86MonBrightnessUp, SHORTCUT_EVENT, "brightness-up"},
 	{XKB_KEY_XF86MonBrightnessDown, SHORTCUT_EVENT, "brightness-down"},
+	{XKB_KEY_Print, SHORTCUT_EVENT, "screenshot"},
 	{XKB_KEY_XF86Search, SHORTCUT_EVENT, "search"},
 	{XKB_KEY_XF86HomePage, SHORTCUT_HOME, NULL},
 	{XKB_KEY_XF86LaunchB, SHORTCUT_HOME, NULL},     /* F4 of Apple's keyboards: all apps */
@@ -62,6 +63,9 @@ struct shortcut shortcut_find(xkb_keysym_t sym, uint32_t modifiers, bool termina
 	}
 	if (sym == XKB_KEY_q && others == MOD_CTRL) {
 		return (struct shortcut){.kind = SHORTCUT_EVENT, .name = "power"};
+	}
+	if (others == MOD_SHIFT && (sym == XKB_KEY_3 || sym == XKB_KEY_numbersign || sym == XKB_KEY_section)) {
+		return (struct shortcut){.kind = SHORTCUT_EVENT, .name = "screenshot"}; /* as on a Mac and an iPad; what Shift makes of the 3 depends on the layout */
 	}
 	if (others == 0) {
 		switch (sym) {

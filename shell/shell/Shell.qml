@@ -61,6 +61,35 @@ Scope {
             Applications.launch(app.id);
         }
     }
+    // What a message is about; for a screenshot that is the picture itself.
+    property var shots: ({}) // the message's number: the file
+    function openNote(note) {
+        const shot = shots[note.id];
+        if (shot) { panel = ""; Applications.launch("elios-viewer", shot); }
+        else openApp(note.desktop || note.app);
+    }
+    function openBanner() { // not in the banner's own handler: that ends with the banner
+        const note = banner;
+        banner = null;
+        if (note.hasDefault) Notifications.invoke(note.id); else Notifications.dismiss(note.id);
+        openNote(note);
+    }
+    // Without what EliOS itself has just put over the screen.
+    function screenshot() {
+        if (volumeHint && hintKind === "volume" && Audio.available) Audio.volume = volumeBefore; // the button was meant for this
+        panel = ""; banner = null; volumeHint = false;
+        shotTimer.restart();
+    }
+    property real volumeBefore: 0
+    Timer { id: shotTimer; interval: 350; onTriggered: if (!Compositor.locked && shell.screenOn) Screenshot.take() }
+    Connections {
+        target: Screenshot
+        function onTaken(path) {
+            const id = Notifications.Notify("Screenshot", 0, "", path ? qsTr("Screenshot saved") : qsTr("The screenshot could not be saved"), path ? qsTr("In Pictures, Screenshots. Tap to see it.") : qsTr("Is there room left?"),
+                [], { "desktop-entry": path ? "elios-viewer" : "elios-settings" }, 0);
+            if (path) shell.shots[id] = path;
+        }
+    }
     function lock() {
         if (Pin.isSet || Config.lockWithoutPin)
             Compositor.send(Config.lockWithoutPin ? "cover" : "lock"); // with a PIN, both are the same
@@ -169,6 +198,8 @@ Scope {
                 NowPlaying.send({ "play-pause": "PlayPause", "next": "Next", "previous": "Previous" }[name]);
             } else if (name === "power") {
                 shell.setScreen(!shell.screenOn);
+            } else if (name === "screenshot") {
+                shell.screenshot();
             } else if (name === "search") {
                 shell.panel = "";
                 Compositor.send("home");
@@ -182,6 +213,7 @@ Scope {
                 if (name === "mute") {
                     Audio.muted = !Audio.muted;
                 } else {
+                    if (!shell.volumeHint) shell.volumeBefore = Audio.volume;
                     Audio.muted = false;
                     Audio.volume = Audio.volume + (name === "volume-up" ? 0.05 : -0.05);
                 }
@@ -251,11 +283,12 @@ Scope {
         delegate: ControlCenter {
             onOpenSettings: page => { shell.openApp("elios-settings"); }
             onPowerMenu: shell.panel = "power"
+            onScreenshot: shell.screenshot()
             onOpenMonitor: shell.openApp("elios-monitor")
             onOpenPlayer: shell.openApp(NowPlaying.app || "elios-music")
         }
     }
-    Instantiator { active: shell.panel === "notifications"; delegate: NotificationCenter { onOpenApp: id => shell.openApp(id) } }
+    Instantiator { active: shell.panel === "notifications"; delegate: NotificationCenter { onOpenNote: note => shell.openNote(note) } }
     Instantiator { active: shell.panel === "overview"; delegate: Overview { onClosed: shell.panel = "" } }
     Instantiator { active: shell.panel === "power"; delegate: PowerMenu { onClosed: shell.panel = "" } }
     Instantiator {
@@ -263,7 +296,7 @@ Scope {
         delegate: Banner {
             note: shell.banner || ({ id: 0, app: "", summary: "", body: "", actions: [], urgency: 1, time: new Date() })
             onClosed: shell.banner = null
-            onOpened: { const n = shell.banner; shell.banner = null; if (n.hasDefault) Notifications.invoke(n.id); shell.openApp(n.desktop || n.app); }
+            onOpened: shell.openBanner()
         }
     }
     Instantiator { active: Compositor.locked; delegate: Lock { lit: shell.screenOn; unread: Notifications.list.length; ringing: shell.ringing; onStopped: shell.hush(); onSnoozed: shell.snooze() } }

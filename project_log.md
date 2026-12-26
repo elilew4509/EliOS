@@ -749,3 +749,12 @@ Downloads and Pictures; a tap shows the controls, twice at a side skips 10 secon
 - **The terminal is no longer on the home screen's pages**, only in the dock: with one more app, YouTube would have stood alone on a second page. "On the home screen" in Settings brings it back.
 - Tests: colors that tell the time, seeking, going on, turned films of phones, damaged and cut files, no sound device. Not there: subtitles, a choice of sound tracks, HDR.
 - **Not tested on the iPad.** My estimate, not measured: 480 lines should be fine, 720 perhaps, 1080 not.
+
+### D86. Screenshots, and banners that open what they are about
+A screenshot is made with volume and power together, Print or Command+Shift+3, or the camera in the control center. It lies in Pictures, Screenshots; a tap on the message shows it.
+
+- **`grim` makes it** (66 KB); the compositor offers `wlr-screencopy` to EliOS's own programs only, so an app in the sandbox still can't see the screen. Not while locked.
+- **Volume and power, not Home and power** as on an iPad: Home acts when it is pressed, so the app would be gone from the picture, or Home would have to wait at every press. The step of volume is taken back.
+- EliOS removes its panel, banner and volume display first. A test compares the picture with the screen, pixel for pixel.
+- **Found with it: tapping a banner never opened its app.** Its handler closed the banner first, which ended the handler too. Messages opened from the list did work, and the tests had only tried those. Fixed for all banners.
+- Not tested: the real buttons, and how long the A7 needs to pack 3 million pixels (`-l 3`, chosen without a measurement there).

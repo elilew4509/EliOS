@@ -22,6 +22,7 @@
 #include "pin.h"
 #include "player.h"
 #include "report.h"
+#include "screenshot.h"
 #include "storage.h"
 #include "pond.h"
 #include "sketchpad.h"
@@ -113,6 +114,7 @@ int main(int argc, char *argv[])
         singleton<Notifications>("Notifications");
         singleton<Keyboard>("Keyboard");
         singleton<Headphones>("Headphones");
+        singleton<Screenshot>("Screenshot");
     }
     QQmlApplicationEngine engine;
     engine.addImageProvider("icon", new IconProvider);

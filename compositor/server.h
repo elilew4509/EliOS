@@ -78,6 +78,7 @@ struct server {
 	} words;
 	struct xkb_keymap *keymap;  /* of real keyboards */
 	bool letters;               /* one of them can be written with */
+	bool volume_held;           /* with it, the power button makes a screenshot */
 	int switched;               /* apps gone through while the command key is held */
 	struct wl_listener set_selection;
 	struct wl_event_source *typing_timer; /* after a tap in the app with that field */
