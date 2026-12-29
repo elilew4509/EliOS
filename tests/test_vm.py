@@ -159,7 +159,11 @@ def rights():
     assert ssh("id -u") == "1000"
     assert "required" in ssh("doas -n id") and "required" in ssh("doas -n /usr/libexec/elios/power 'poweroff now'")
     assert "required" in ssh("doas -n /usr/libexec/elios/power trial none") and "required" in ssh("doas -n /usr/libexec/elios/power trial")
-    assert ssh("doas -n /usr/libexec/elios/power restart 2>&1; echo $?").splitlines() == ["No fast restart: no boot entry", "1"]
+    # Neither can restart fast here: a plain disk has no boot entry, and the virtual iPad's kernel can't load another.
+    entry = ssh("ls /boot/loader/entries 2>/dev/null; true", root=True)
+    why = "load: Function not implemented" if entry else "no boot entry"
+    said = ssh("doas -n /usr/libexec/elios/power restart 2>&1; echo $?").splitlines()
+    assert said == [f"No fast restart: {why}", "1"], said
     assert ssh("find / -xdev -perm -4000 -o -xdev -perm -2000 2>/dev/null", root=True) == "/usr/bin/doas"
     assert ssh("stat -c '%a %U %G' /etc/shadow", root=True) == "640 root shadow"
     owners = ssh("ps -o user,args | grep -E 'elios-(shell|compositor)' | grep -v grep")

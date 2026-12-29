@@ -1223,3 +1223,6 @@ shrinking iOS, erasing what the user has in it, and its system snapshot. It is n
 - The risk: Orchard's record of this way of shrinking on an iPad Air is one, from a Mac, none from Linux; it begins with the checkra1n route, which got through about one time in four on this PC (D124).
 - The user's files in EliOS (from the disk file on the PC) are copied to `.work/device-day` and go back after the installation.
 - The kernel package will be Orchard's newest, not the one that sleep and the fast restart were tested with: test both again afterwards.
+- Rehearsal of the installation with the release of 2026-12-29, tested on PC (virtual iPad): everything passed but `rights`. That was the test's fault: it expected "no boot entry" from Restart, and an installed system has one. There the restart
+  gets as far as loading the kernel, which the virtual iPad's kernel can't do, says so and the system runs on. Test corrected; it passes on a plain and on an installed disk.
+- With the disk on the PC, `orchard install --disk` has ended by itself once the iPad was back in iOS (tested on iPad).
