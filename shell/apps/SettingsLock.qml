@@ -10,6 +10,7 @@ Column {
     property string fresh: ""
     readonly property var titles: ({ old: qsTr("Present PIN"), new: qsTr("New PIN, 4 to 12 digits"), again: qsTr("The new PIN once more") })
     spacing: 8
+    signal leads(string page)
     function begin(remove) {
         removing = remove; old = ""; fresh = ""; pad.digits = "";
         go(Pin.isSet ? "old" : "new");
@@ -48,8 +49,8 @@ Column {
     }
     Row2 {
         visible: !root.step
-        title: qsTr("Fish pond"); detail: qsTr("Fish swim behind the clock while the lock screen is lit. They shy away from fingers.")
-        Toggle { checked: Config.lockPond; onToggled: on => Config.lockPond = on }
+        title: qsTr("Fish"); detail: Config.lockPond ? qsTr("They swim behind the clock while the lock screen is lit.") : qsTr("Off"); chevron: true
+        onClicked: root.leads("fish")
     }
     Label { id: note; visible: text && !root.step; width: parent.width; padding: 6; wrapMode: Text.Wrap }
     PinPad {

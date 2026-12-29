@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * Faster drawing in landscape.
+ * Faster drawing, in landscape above all.
  *
  * The iPad's panel is upright, so in landscape wlroots has pixman turn every picture by a quarter while copying
  * it. Pixman does that one pixel at a time, in an order that is hard on the cache, and has nothing prepared for
@@ -7,6 +7,9 @@
  * own functions win over a library's) and does exact quarter turns itself, in blocks of 16 by 16 pixels. All else
  * goes to pixman as before. If wlroots changes how it calls pixman, the result is the old speed, not a wrong
  * picture. tests/test_turn.c compares the two.
+ *
+ * Upright, or upside down, there is nothing to turn, but pixman's own copying of a whole screen took 22 ms on a PC where
+ * a plain one takes 3: straight().
  *
  * The same with every pixel doubled in both directions, for apps that draw at half the screen's resolution while a video
  * plays (apps_detail). Pixman would smooth between the pixels, at ten times the price. */
@@ -215,16 +218,49 @@ static void turn_rect(const struct turn *t, int x1, int y1, int x2, int y2) {
 	}
 }
 
+/* Upright or upside down. Here pixel (left + x, top + y) is pixel (x0 + dx * (x >> twice), y0 + dy * (y >> twice)). */
+static void straight(const struct turn *t, int x1, int y1, int x2, int y2) {
+	for (int y = y1; y < y2; y++) {
+		const uint32_t *p = t->src + (ptrdiff_t)(t->y0 + t->dy * ((y - t->top) >> t->twice)) * t->src_stride + t->x0;
+		uint32_t *d = t->dst + (ptrdiff_t)y * t->dst_stride;
+		if (!t->blend && !t->opaque && !t->twice && t->dx > 0) {
+			memcpy(d + x1, p + x1 - t->left, (size_t)(x2 - x1) * 4);
+			continue;
+		}
+		for (int x = x1, w; x < x2; x += w) {
+			uint32_t out[N][N];
+			w = x2 - x < N ? x2 - x : N;
+			const uint32_t *q = p + t->dx * ((x - t->left) >> t->twice);
+			if (!t->twice && t->dx > 0) {
+				memcpy(out[0], q, w * 4);
+			} else if (!t->twice) {
+				for (int i = 0; i < w; i++) {
+					out[0][i] = q[-i];
+				}
+			} else {
+				for (int i = 0; i < w; i++) {
+					out[0][i] = p[t->dx * ((x - t->left + i) >> 1)];
+				}
+			}
+			put(t, x, y, w, 1, out);
+		}
+	}
+}
+
 static bool whole(pixman_fixed_t v) {
 	return pixman_fixed_fraction(v) == 0;
 }
 
-static bool turn(pixman_op_t op, pixman_image_t *src, pixman_image_t *dst, int dst_x, int dst_y, int w, int h) {
-	const pixman_fixed_t (*m)[3] = turned.matrix.matrix;
-	const int twice = m[0][1] == pixman_fixed_1 / 2 || m[0][1] == -pixman_fixed_1 / 2;
+static bool turn(pixman_op_t op, pixman_image_t *src, pixman_image_t *dst, int src_x, int src_y, int dst_x, int dst_y, int w, int h) {
+	const pixman_transform_t as_it_is = {{{pixman_fixed_1, 0, pixman_int_to_fixed(src_x)}, {0, pixman_fixed_1, pixman_int_to_fixed(src_y)}, {0, 0, pixman_fixed_1}}};
+	const bool moved = src == turned.image;
+	const pixman_fixed_t (*m)[3] = moved ? turned.matrix.matrix : as_it_is.matrix;
+	const bool upright = !m[0][1] && !m[1][0];
+	const pixman_fixed_t across = upright ? m[0][0] : m[0][1], down = upright ? m[1][1] : m[1][0];
+	const int twice = across == pixman_fixed_1 / 2 || across == -pixman_fixed_1 / 2;
 	const pixman_fixed_t one = pixman_fixed_1 >> twice; /* a step of one pixel on the screen, in the picture */
-	if (src != turned.image || (op != PIXMAN_OP_SRC && op != PIXMAN_OP_OVER) || m[0][0] || m[1][1] || m[2][0] || m[2][1] ||
-			m[2][2] != pixman_fixed_1 || (m[0][1] != one && m[0][1] != -one) || (m[1][0] != one && m[1][0] != -one) ||
+	if ((moved && (src_x || src_y)) || (op != PIXMAN_OP_SRC && op != PIXMAN_OP_OVER) || (!upright && (m[0][0] || m[1][1])) ||
+			m[2][0] || m[2][1] || m[2][2] != pixman_fixed_1 || (across != one && across != -one) || (down != one && down != -one) ||
 			!whole(m[0][2]) || !whole(m[1][2])) {
 		return false;
 	}
@@ -236,8 +272,8 @@ static bool turn(pixman_op_t op, pixman_image_t *src, pixman_image_t *dst, int d
 	}
 	t.src_stride = pixman_image_get_stride(src) / 4;
 	t.dst_stride = pixman_image_get_stride(dst) / 4;
-	t.dx = m[0][1] > 0 ? 1 : -1;
-	t.dy = m[1][0] > 0 ? 1 : -1;
+	t.dx = across > 0 ? 1 : -1;
+	t.dy = down > 0 ? 1 : -1;
 	t.opaque = from == PIXMAN_x8r8g8b8 ? 0xff000000 : 0;
 	t.blend = op == PIXMAN_OP_OVER && !t.opaque;
 	/* A pixel's centre is half a pixel from its corner, so counting down begins one lower. */
@@ -248,8 +284,8 @@ static bool turn(pixman_op_t op, pixman_image_t *src, pixman_image_t *dst, int d
 	t.twice = twice;
 
 	/* Where the whole box lies in the source. Outside of it pixman has rules of its own: leave that to it. */
-	int xa = t.x0, xb = t.x0 + t.dx * ((h - 1) >> twice);
-	int ya = t.y0, yb = t.y0 + t.dy * ((w - 1) >> twice);
+	int xa = t.x0, xb = t.x0 + t.dx * (((upright ? w : h) - 1) >> twice);
+	int ya = t.y0, yb = t.y0 + t.dy * (((upright ? h : w) - 1) >> twice);
 	int sw = pixman_image_get_width(src), sh = pixman_image_get_height(src);
 	if (w <= 0 || h <= 0 || xa < 0 || xb < 0 || ya < 0 || yb < 0 || xa >= sw || xb >= sw || ya >= sh || yb >= sh) {
 		return false;
@@ -262,7 +298,7 @@ static bool turn(pixman_op_t op, pixman_image_t *src, pixman_image_t *dst, int d
 	int n;
 	const pixman_box32_t *box = pixman_region32_rectangles(&region, &n);
 	for (int i = 0; ok && i < n; i++) {
-		turn_rect(&t, box[i].x1, box[i].y1, box[i].x2, box[i].y2);
+		(upright ? straight : turn_rect)(&t, box[i].x1, box[i].y1, box[i].x2, box[i].y2);
 	}
 	pixman_region32_fini(&region);
 	return ok;
@@ -272,7 +308,7 @@ EXPORT void pixman_image_composite32(pixman_op_t op, pixman_image_t *src, pixman
 		int32_t src_x, int32_t src_y, int32_t mask_x, int32_t mask_y, int32_t dst_x, int32_t dst_y, int32_t w, int32_t h) {
 	static composite_fn *next;
 	next = next ? next : (composite_fn *)real("pixman_image_composite32");
-	if (mask || src_x || src_y || !turn(op, src, dst, dst_x, dst_y, w, h)) {
+	if (mask || !turn(op, src, dst, src_x, src_y, dst_x, dst_y, w, h)) {
 		next(op, src, mask, dst, src_x, src_y, mask_x, mask_y, dst_x, dst_y, w, h);
 	}
 }

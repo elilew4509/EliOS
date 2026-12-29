@@ -35,7 +35,7 @@ class ShellSession(Session):
                                 temp="291", cycle_count="412", charge_full="7100000", charge_full_design="8820000").items():
             write(f"{supply}/{name}", value + "\n")
         write(f"{light}/max_brightness", "2047\n"); write(f"{light}/brightness", "2047\n"); write(f"{light}/bl_power", "0\n")
-        x, y = {"normal": (0, 1000), "90": (1000, 0), "180": (0, -1000), "270": (-1000, 0)}[rotation]
+        x, y = {"normal": (0, -1000), "90": (1000, 0), "180": (0, 1000), "270": (-1000, 0)}[rotation]  # as measured on an iPad Air
         write(f"{accel}/in_accel_scale", "0.00980665\n"); self.accel = accel; self.tilt(x, y)
         self.light = light; self.supply = supply
         for name in ("meminfo", "loadavg", "uptime", "stat", "sys/kernel/osrelease"):

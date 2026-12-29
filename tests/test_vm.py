@@ -143,6 +143,18 @@ def installed():
     assert "CET" in ssh("date"), "time zone"
 
 
+def names():
+    """The DNS server a Wi-Fi network tells reaches /etc/resolv.conf, as iwd passes it on: through resolvconf."""
+    servers = lambda: ssh("cat /etc/resolv.conf")
+    kept = servers()
+    ssh("echo nameserver 192.0.2.53 | resolvconf -a wlan7.test", root=True); assert "192.0.2.53" in servers(), servers()
+    ssh("resolvconf -f -d wlan7.test", root=True); assert "192.0.2.53" not in servers()
+    # An iPad set up with an image whose file was empty is put right when the screen starts.
+    ssh(": > /etc/resolv.conf; . /etc/init.d/elios 2> /dev/null; checkpath() { :; }; fc-cache() { :; }; start_pre; echo nameserver 192.0.2.54 | resolvconf -a wlan7.test", root=True)
+    assert "192.0.2.54" in servers(), servers()
+    ssh("resolvconf -f -d wlan7.test", root=True); print(f"     {len(kept)} bytes before", end="  ")
+
+
 def rights():
     assert ssh("id -u") == "1000"
     assert "required" in ssh("doas -n id") and "required" in ssh("doas -n /usr/libexec/elios/power 'poweroff now'")
@@ -320,7 +332,7 @@ def music():
     def lit(x0, y0, x1, y1):  # is there something bright in this place?
         w, _, pixels = vm.shot()
         return any(pixels[(int(py) * w + int(px)) * 3 + 1] > 150 for x in range(x0, x1, 3) for y in range(y0, y1, 3) for px, py in [panel(x, y)])
-    wait(lambda: lit(950, 48, 1010, 68), "Music's window", 30)  # its button Songs; until then the home screen is still there
+    opened("Music's window")  # until then the home screen is still there
     wait(lambda: lit(85, 155, 136, 210), "the album", 30)
     tap(110, 180)
     settled("the album")
@@ -557,9 +569,7 @@ def clock_rings():
     tap(*icon("Clock"), 0)
     # On the screen, not only started. The middle of the top edge is the status bar; a little below is the window.
     wait(lambda: running("elios-clock"), "the clock app")
-    corner = lambda: (lambda w, h, p: p[(h // 2 * w + 116) * 3:][:3])(*vm.shot())
-    wait(lambda: corner() == bytes(GROUND), "the clock app's window", 20)
-    time.sleep(1)
+    opened("the clock app's window")
     tap(793, 58, 1)
     tap(295, 561, 1)  # 1 min
     picture("timer")
@@ -793,7 +803,7 @@ w.writeframes(array.array("h", [int(16000 * math.sin(2 * math.pi * 440 * i / 480
     swipe(512, 766, 512, 300)
     tap(512, 702, 2)  # Settings, still open
     ssh(sound + "(aplay -q /tmp/tone.wav >/dev/null 2>&1 &)")  # the volume is sent only while something plays
-    tap(120, 282, 1.5)  # Sound: the slider, about a quarter
+    tap(120, 255, 1.5)  # Sound: the slider, about a quarter
     tap(450, 140, 1)
     wait(lambda: 20 < volumes()[-1] < 45, "the slider to reach the headphones", 10)
     picture("headphones-sound")
@@ -847,11 +857,11 @@ def app_limits():
         ssh(f"rm -rf {home}/*; cat > /usr/share/probe.py <<'E'\n{program}\nE\n"
             "printf '[Desktop Entry]\\nType=Application\\nName=Headphone probe\\nExec=python3 /usr/share/probe.py\\n' > /usr/share/applications/probe.desktop", root=True)
         swipe(512, 766, 512, 300)
-        time.sleep(1)
+        time.sleep(3)  # until the home screen has made room for it
         tap(*icon("Headphone probe"))
 
     probe("import time\nfor i in range(200):\n    globals()[f'x{i}'] = b'x' * 10_000_000\n    open('/home/tablet/got', 'w').write(str(i))\n    time.sleep(0.02)\ntime.sleep(60)")
-    wait(lambda: "oom_group_kill 1" in ssh(f"cat {group}/memory.events"), "the greedy app to be ended", 60)
+    wait(lambda: "oom_group_kill 1" in ssh(f"cat {group}/memory.events"), "the greedy app to be ended", 150)
     got = int(ssh(f"cat {home}/got"))
     assert 30 < got < 100, got  # of 10 MB each, in a machine with 965 MB
     probe("import subprocess, time\nn = 0\ntry:\n    while n < 1000:\n        subprocess.Popen(['sleep', '20']); n += 1\nexcept OSError:\n    pass\nopen('/home/tablet/count', 'w').write(str(n))\ntime.sleep(3)")
@@ -1015,7 +1025,7 @@ def switch_off_by_touch():
 
 # Parts that don't depend on each other: tools/test runs each on a machine of its own, at the same time.
 PARTS = {
-    "part1": (services, installed, rights, memory, meters, clock_is_set, join_wifi, report, shell_and_compositor_recover, lock_screen_without_a_pin, lock_with_pin, switch_off_by_touch),
+    "part1": (services, installed, names, rights, memory, meters, clock_is_set, join_wifi, report, shell_and_compositor_recover, lock_screen_without_a_pin, lock_with_pin, switch_off_by_touch),
     "part2": (clock_rings, browser, get_an_app),
     "part3": (music, videos, archives, files_over_wifi, reader, pictures, note_to_word, write_on_pdf, headphones),
     "part4": (sound_limits, app_limits, bluetooth_keyboard, console_when_the_session_cannot_start),

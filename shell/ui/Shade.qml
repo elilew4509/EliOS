@@ -5,5 +5,5 @@ Image {
     property string pattern: "shade"
     property color color: Theme.raised
     fillMode: Image.Tile; horizontalAlignment: Image.AlignLeft; verticalAlignment: Image.AlignTop
-    source: "image://glyph/tile-" + pattern + "/" + Theme.hex(color)
+    source: pattern === "blank" ? "" : "image://glyph/tile-" + pattern + "/" + Theme.hex(color)
 }

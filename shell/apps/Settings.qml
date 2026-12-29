@@ -27,7 +27,7 @@ AppWindow {
         model: root.pages.filter(p => !p.hidden)
         delegate: Row2 {
             required property var modelData
-            width: menu.width - 24; implicitHeight: 50
+            width: menu.width - 24; implicitHeight: 46
             title: modelData.name; glyph: modelData.glyph; pressable: true
             chosen: root.wide && (root.page === modelData.id || root.page === "developer" && modelData.id === "about"); color: chosen ? Theme.accent : Theme.background
             onClicked: { root.page = modelData.id; root.showingPage = true; }
@@ -40,7 +40,7 @@ AppWindow {
         x: root.wide ? 272 : 12; width: parent.width - x - 16; height: parent.height
         contentHeight: loader.height + 32; clip: true; boundsBehavior: Flickable.StopAtBounds
         Loader { id: loader; width: parent.width; source: "Settings" + root.page.charAt(0).toUpperCase() + root.page.slice(1) + ".qml" }
-        Connections { target: loader.item; ignoreUnknownSignals: true; function onDeveloper() { root.page = "developer"; sheet.contentY = 0; } function onTouchTest() { touch.active = true; } }
+        Connections { target: loader.item; ignoreUnknownSignals: true; function onLeads(page) { root.page = page; sheet.contentY = 0; } function onDeveloper() { root.page = "developer"; sheet.contentY = 0; } function onTouchTest() { touch.active = true; } }
     }
     Loader { id: touch; parent: root.contentItem; anchors.fill: parent; z: 5; // over the title, too
         active: false; sourceComponent: TouchTest { onDone: touch.active = false } }

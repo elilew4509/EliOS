@@ -65,11 +65,11 @@ int main(int argc, char **argv)
     CHECK(qAbs(Audio::volumeFor(Audio::levelFor(0.4, -10200, -600), -10200, -600) - 0.4) < 0.001);
     CHECK(Audio::levelFor(1, -4000, -600) == -600 && Audio::volumeFor(0, 0, 0) == 0);
     // Orientation.
-    CHECK(Device::transformFor(0, 9.8, "") == "normal" && Device::transformFor(9.8, 0, "") == "90");
-    CHECK(Device::transformFor(0, -9.8, "") == "180" && Device::transformFor(-9.8, 0, "") == "270");
+    CHECK(Device::transformFor(0, -9.8, "") == "normal" && Device::transformFor(9.8, 0, "") == "90");
+    CHECK(Device::transformFor(0, 9.8, "") == "180" && Device::transformFor(-9.8, 0, "") == "270");
     CHECK(Device::transformFor(0.5, 0.5, "90").isEmpty()); // flat
-    CHECK(Device::transformFor(6.9, 6.9, "90") == "90" && Device::transformFor(6.9, 6.9, "normal") == "normal"); // no flicker
-    CHECK(Device::transformFor(6.9, 6.9, "180").isEmpty());
+    CHECK(Device::transformFor(6.9, -6.9, "90") == "90" && Device::transformFor(6.9, -6.9, "normal") == "normal"); // no flicker
+    CHECK(Device::transformFor(6.9, -6.9, "180").isEmpty());
 
     // Words. The lists of the project, in every language it has.
     {

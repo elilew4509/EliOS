@@ -1044,3 +1044,149 @@ The owner had the project uploaded to the public repository `elilew4509/EliOS` o
 - Not published: the signing key, `.work/`, `out/`, the tags of the earlier looks.
 - Looked through before (history and image): no private keys, passwords, saved networks, or names and paths of the PC. Accounts in the image are locked.
 - The release is the one built from `4423d77` (`root.blocks.zst` 04cba0d0...). Its rehearsal on the virtual iPad passed (`tools/test release`), the image equals its archive file by file (`tools/unpacked`), and the newest installer, Orchard tools 0.4.57, reads and plans it. **Still never run on a real iPad.**
+
+### D119. The first start on the iPad is tried from this PC
+The owner has the iPad now and chose this PC (AMD) over looking for an Intel one first. Nobody has reported a result from an AMD computer, but the test start writes nothing to the iPad's storage, so trying costs little.
+
+- Orchard's command line 0.4.57 is installed on the PC, in `~/.local/bin`, without its window: the guides use the commands. This is the version that read and planned the release (D118).
+- `orchard doctor` lacks one thing: the rule that gives it access to the iPad over USB (`orchard setup usb`). It also advises stopping fwupd and ModemManager.
+- Nothing has been done with the iPad yet.
+
+### D120. The owner's iPad is the cellular model
+It is an iPad Air Wi-Fi + Cellular: A1475 (sales number MF529LL/B, Orchard's board J72, iPad4,2) with iOS 12.5.8, read by the owner in Settings on 2026-12-26. PROJECT.md, the guides and the rehearsals assume the Wi-Fi model A1474 (J71). We go on with it.
+
+- Orchard lists J72 as supported, tested by five people; one start from Linux x86-64 is reported (mrg1988, 2026-12-05). Wi-Fi was missing at the first start on one J72 (orchard#643). Mobile data doesn't work.
+- Searched: no code of EliOS names the board. Only `tests/test_install.py` and `tests/orchard_installer` do, with J71's device tree. **So the installation was never rehearsed with J72's.** Orchard chooses device tree and firmware by the connected iPad.
+- Apple signs iOS 12.5.8 for iPad4,2 (ipsw.me, 2026-12-26).
+- The guides stay as they are until EliOS has started on it.
+
+### D121. First try to start the iPad from the AMD PC: failed at the exploit
+2026-12-26, runs of 13:22 and 13:25 (the second one is described here), `orchard run examples/hardware-check --device j72 --wait 180`, orchard 0.4.57, A1475 with iOS 12.5.8, Ubuntu 26.04.1, Ryzen 5 5600G, port on the processor's own USB controller (07:00.4), no hub seen by the PC. Nothing was written to the iPad.
+
+- DFU mode: entered and stable. Then the ibss route: gaster's stage SETUP didn't get through in 33,500 attempts, and Orchard stopped it after 120 s. The iPad was still in DFU mode.
+- **Corrects the hardware assessment ("nobody has reported a result from an AMD computer"):** OrchardLinux/orchard#412 is the same model on an AMD X670 PC, with the same failure at SETUP (closed without a solution); orchard#990 is an iPad 7 that never got past checkm8 on an AMD A620 desktop.
+- A contributor in #990: on a Ryzen desktop the exploit got through 0 of 6 times with an idle computer and 7 of 7 with the other cores busy (`--busy-cpu`). An iPhone 5s, also an A7, started from Linux with `--checkra1n --busy-cpu` (#618).
+- Next, in this order: that pair; a port on another USB controller; a USB 2.0 hub; an Intel computer.
+
+### D122. Linux started on the iPad from the AMD PC
+2026-12-26, 13:34, `orchard run examples/hardware-check --device j72 --wait 180 --checkra1n --busy-cpu`, from memory only. The first try with these two options worked, without a replug: 40 s from DFU mode to Linux. **So every start from this PC is to use `--checkra1n --busy-cpu`** until a series of starts says otherwise; one success is not a rate.
+
+Orchard's hardware check on the A1475 (32 GB, kernel 7.4.0-orchard-apple-4k), tested on iPad, with Orchard's system and not with EliOS:
+
+- Passed: storage (1 GiB read in 3 s, everything read-only), Bluetooth controller, accelerometer, gyroscope, battery gauge, display, backlight.
+- Wi-Fi: the check says FAIL because it doesn't start the A7's radio. Started with Orchard's `a7-wifi-start`, the one that `elios-wifi` calls, it came up at once and saw 36 networks. Joining one is untested.
+- GPU: no driver, as expected; EliOS draws with the processor.
+- On the PC's port the battery discharges (0.23 A at 58%, with the port's limit of 500 mA). Charge it from a wall charger before the installation.
+- Not tested yet: touch, buttons, sound; iOS after the test start.
+
+### D123. EliOS runs on the iPad from a file on the PC first, before anything is installed
+After the test start the owner reports: `hardware-check touch` passed, iOS starts normally, 20 GB free (32 GB iPad).
+
+- Orchard can install into a disk file on the computer and serve it to the iPad over the cable (`orchard install ... --disk`, then `orchard launch --disk`; its docs/live-root.md). The iPad's storage and iOS stay as they are. So the first start of EliOS, and most of device-day.md section 4, need no change to the iPad. This comes before section 3.
+- Command: `orchard install out/publish/index.toml --disk --ssh --boot checkra1n --busy-cpu --device j72`. Not yet run with EliOS.
+- Not to be used that way: sleep (the USB link stops, and with it the disk). Turning off may hang: OpenRC's `killprocs` can end the program that carries the disk before the root is read-only. ext4's journal covers that. Speed over USB 2 says nothing about the internal storage.
+- For the real installation later: Orchard now shrinks iOS on the A7 from Apple's restore system, through checkra1n and Pongo (tools#414, default since 0.4.53). Its author tested one J71 from a Mac; J72 and a Linux computer are named there as untested.
+
+### D124. The start from this PC gets through one time in four; the start and the installation are now separate steps
+2026-12-26, all with `--checkra1n --busy-cpu` and the same Pongo: 13:34 worked; 14:16, 14:25 and 14:33 failed. The exploit succeeded each time ("Checkmate!"), then PongoOS never appeared on USB and iOS started about 40 s later. In the good run it appeared after 9 s. A replug on a cue 14 s after "Booting PongoOS" (orchard#190) changed nothing in one try.
+
+- `orchard run --bare` brings the iPad to m1n1; the installer takes a device that waits there without another DFU round (tools 0.4.31). So a failed start costs no password and no waiting.
+- iOS can't be reached from the PC (usbmuxd: lockdown error -8, every time), so the installer doesn't recognize the iPad while iOS runs. From DFU mode it does, with `--device j72 --ios 12.5.8`.
+- Next: DFU mode from recovery mode instead of from running iOS. Orchard's tools 0.4.41 name this for an iPhone 8, and the J71 reports used it (tools#33).
+
+### D125. Next: the ibss route with a busy processor
+2026-12-28. Two days ago ibss was tried only with an idle processor (D121), and `--busy-cpu` only with checkra1n (D124), never both together. orchard#660 reports success on an iPad Air (J71, Intel PC, Linux) with tools 0.4.65, "keep CPU busy" and the default route.
+
+- Orchard's command line is updated from 0.4.57 to 0.4.66; the old one is kept as `.work/device-day/orchard-0.4.57`. The installation was read and planned with 0.4.57 only (D118).
+- The host setting that made ibss work on another J72 (orchard#934, `old_scheme_first`) is in Orchard's USB rule, for the iPad's port only, and that rule is installed here.
+- `.work/device-day/start.py` waits for DFU mode, starts m1n1 from memory and shows pop-ups.
+
+**Result, 2026-12-28, 19:22:** worked on the first try, `orchard run --bare --device j72 --ibss --busy-cpu`, DFU mode from running iOS, no replug, 19 s from DFU mode to m1n1. One of one; from now on the default for this PC.
+
+### D126. EliOS runs on the real iPad
+2026-12-28, 19:26, the first time ever: release from `4423d77`, on the A1475 (J72), from a disk file on the PC (`orchard install ... --disk --ssh --busy-cpu --ios 12.5.8`, with the iPad waiting in m1n1). Installed in 47.5 s; iOS and the iPad's storage untouched. Kernel package 20261229.0058, newer than the one of the rehearsals (0.4.5).
+
+Read over the cable, tested on iPad:
+- Compositor, shell and sandboxed apps run. Memory right after the start: 103 MB used, 731 MB available, no swap in use (measured, `free -m`).
+- Wi-Fi: radio up, a network joined, address received. Clock: set from the iPad's own clock, right. Speakers: card found, switched on, `Speaker` at 167 of 198 (limit 192). Battery: 96 %.
+- Not checked yet: everything that needs eyes and fingers (device-day.md, section 4). Speed of the storage says nothing here: it is a file behind USB 2.
+
+Faults found:
+- `rc-status` shows `elios-wifi` and `elios-sound` as "crashed" though both did their work: they end after it, and OpenRC takes that for a crash. Cosmetic.
+- `Home.qml:112`: the picture `glyph/tile-blank` can't be made. Seen once, effect unknown.
+- The full report is in `.work/device-day/report-2026-12-28-first-start.txt` (not for publishing: it names the network's addresses).
+
+### D127. First day on the iPad: upside down, and Wi-Fi without websites
+2026-12-28, both reported by the user from the A1475.
+
+- **Portrait was upside down.** The sensor's y axis points the other way than assumed: with the Home button at the bottom Orchard's J72 data has y = -66121. `Device::transformFor` had it
+  the wrong way round; landscape was right. The pretend iPad's sensor had the same mistake, so no test could see it; it has the measured signs now. **To be confirmed on the iPad by hand.**
+- **No website loaded, though Wi-Fi was connected.** `tools/image.py` made an empty `/etc/resolv.conf`; openresolv writes only into a file whose first line is its own mark, and refused, so there
+  were no names. The image's file has that line now. An iPad with the old image is put right when the screen's service starts (`init.d/elios`). The virtual iPad hid it: `tools/vm` writes the file itself.
+  New: `names` in `tests/test_vm.py`. **Tested on iPad:** after the update names are found and https://example.com loads.
+- **The files for release v0.1.0 (`out/publish`, 2026-12-26) have both faults.** They should not be published; a new release is to be made.
+- Settings, Appearance, Home screen "Plain" asked for a picture that doesn't exist (`tile-blank`, D126). Harmless; fixed.
+
+### D128. The lock screen slides away
+The user's wish: a swipe as on iOS. The lock screen follows the finger, the app or home screen shows below it, and it slides up the rest of the way or falls back.
+
+- **The compositor moves it**, the shell draws nothing meanwhile (`lift` in the protocol; `compositor/lock.c`). It is still locked until it is gone. With a PIN it can't be lifted, and slides away only after the right one.
+  A PIN set while it is lifted brings it down. Locking while it slides locks. `test_a_cover_is_no_way_around_a_pin` covers these.
+- From the bottom edge the compositor follows the finger itself. A finger that rests no longer opens the screen; letting go does.
+- 100 points open it, or 50 with a quick flick.
+- **Tested on iPad** (landscape, over the control socket, not by finger): the slide of 260 ms has 12 to 15 pictures, at most 27 ms each.
+
+### D129. A river on the home screen
+The user's wish. `Pond` with a course: from the right above the clock, down on its left, between it and the apps, down on their right, away below them. Fish of half the size swim down it, one behind the
+other; a touch makes them dart off. Settings, Appearance, "River on the home screen"; on by default.
+
+- It stands still behind apps, panels, the lock screen, while searching, turning pages or moving an app, and in the dark.
+- **Cost, measured on the iPad**, percent of one core: compositor 5 to 9, shell 17 to 21, in both orientations (the pond of the lock screen: 12 and 39). At first the compositor took 25: opaque things above the water cut the
+  changed area into more than 20 pieces, and then all is drawn. So the clock, search field and dock have an opacity of 0.996 here too (D64). Battery life with it: not measured.
+- Found by the way: upside down, pixman needed 22 ms for a whole screen on the PC. `compositor/turn.c` now also copies upright and upside-down pictures itself, 60,000 random pictures equal to pixman's.
+- **Fault of the first version, on the iPad for half an hour:** the river's bed was laid anew with every step of the layout, so opening the search cost 0.5 s of the PC's processor, and on the virtual iPad the shell
+  didn't answer for many seconds. Only the tests there showed it (`bluetooth_keyboard`, `app_limits`). Now it is laid once before the next picture, only while it is seen, and with a fraction of the distances:
+  0.05 to 0.08 s with everything else. `test_river_on_the_home_screen` measures it. Turning the iPad costs the shell about 0.6 s of processor time in all (measured on the iPad).
+- Two tests on the virtual iPad took a bright or dark spot for an open app; fish and water pass there now. They wait for the app's title line instead.
+- Tests of the final version: all suites on the PC, and every test on the virtual iPad (`app_limits` once ran out of its 60 s while the PC was building; it has 150 s now, and passed 5 times of 5 since).
+  Four tests were made independent of the PC's load, of the fish, and of the tests that run beside them.
+
+### D130. No river on the home screen
+The user, 2026-12-28, after having seen it: remove it. D129's river, its setting and its test are gone; `Pond`, `Home.qml` and the settings are as before it. A leftover `homeRiver` in a settings file does nothing.
+What came of it stays: the copying of upright pictures in `turn.c`, and the tests made firmer.
+The home screen costs the iPad about 1 % of one core again (measured there).
+
+### D131. The fish of the lock screen are koi
+Asked for by the user. The old ones were meant as koi, but in one color nobody could see it. Koi are known by their colors, so these have their own, whatever the phosphor's color: Kohaku (white and red), Sanke (black spots
+besides), Showa (more black), Tancho (a red disc on the head) and Ogon (gold), mixed in one pond; wider fins, a longer tail, and barbels beside the mouth. Still characters only (D68 stays). Water, leaves and text keep the
+phosphor's color, and what is behind something to read is faint as before.
+Cost on the iPad: compositor 12 to 13 %, shell 42 to 44 % of one core while the lock screen is lit (before: 12 and 39).
+
+### D132. An app follows the finger off the screen
+The user wants to leave an app by swiping up from the lower edge, as on iOS. The gesture existed, but nothing moved with the finger, and it only counted within 14 points of the edge and after 56 points of way.
+- The app (or both of two, and the on-screen keyboard) now goes up with the finger, with a line below it and the home screen behind. Let go: it goes the rest of the way in 0.24 s, or falls back. Resting still opens the overview.
+- It begins within 26 points of the edge, unless the on-screen keyboard is open (its lowest keys must answer at once); and a quick flick of 24 points is enough.
+- From the moment of letting go the home screen counts; an app shown meanwhile is where it belongs. Only places change, no app draws anything: 12 pictures in 0.24 s on the iPad.
+- One movement for the lock screen and the apps now: `compositor/slide.c`.
+- Whether the first touch near the edge is felt early enough on the real screen: for the user to try.
+
+### D133. Turning follows sooner
+"The portrait orientation is correct but it rotates slow." The turning itself takes about 50 ms (measured on the iPad). Noticing it took up to 1.4 s: the tilt was read every 0.7 s, and two readings have to agree. Now it is
+read every 0.15 s (1 ms each on the iPad), so about 0.3 s; and it turns at 37 degrees from upright instead of 32.
+All suites pass on the PC. D127's directions in portrait: confirmed by the user on the iPad; so are YouTube and with it the Wi-Fi repair.
+D130 to D133 together: every test on the virtual iPad passed too (`installed` was skipped: it needs an installed disk).
+
+### D134. The koi in the theme's color, with white spots
+The user, 2026-12-29, about D131: the fish in the theme's color, but keep the white spots. So the body, fins and barbels have the phosphor's color again, and only the spots (and eyes) are white: Kohaku, Sanke and Showa (dark
+spots besides), Tancho (a white disc on the head). Ogon, which has no spots, is gone. Tested on the PC: all suites.
+
+### D135. The fish have their own page in Settings
+The user, 2026-12-29: bring back the fish as they were, and a section in Settings with size, color, speed, number and types. "As they were" is taken as D131, the koi in real koi colors; D134's look is now one of the choices.
+- Settings, Fish (after Screen lock; the menu's rows are 46 points high instead of 50, so that all 14 fit): on or off; size 50 to 180 %; speed 25 to 250 %; number 1 to 12; color: real fish, like the theme (white spots stay
+  white), or one's own; nine types: seven koi (`kohaku`, `sanke`, `showa`, `tancho`, `ogon`, and new `asagi` and `butterfly`), goldfish and minnows; shy of fingers; ripples; water lilies; reset. At least one type stays chosen.
+- A piece of the pond on the page shows each change at once. Fish that swim stay where they are when something about them changes.
+- The page Screen lock leads there instead of having the switch itself.
+- On a lit screen ("Dark letters") white fish are gray, because white could not be seen there; D131 and D134 had missed that.
+- Cost on the iPad, percent of one core: usual pond, shell 37 and compositor 9; all at the most (12 fish, 180 %, 250 %), shell 52 and compositor 12, still 8 pictures a second.
+- New test `test_fish_settings`. All suites pass on the PC. On the iPad as 0.1.0_p202612290716.
+- Every test on the virtual iPad passes with it; `headphones` first tapped the old place of a menu row, was corrected and repeated alone.

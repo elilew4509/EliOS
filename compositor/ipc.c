@@ -283,6 +283,8 @@ static void run_command(struct client *c, char *line) {
 			ok = lock(s, true);
 		} else if (strcmp(command, "open") == 0) {
 			ok = lock_open(s);
+		} else if (strcmp(command, "lift") == 0 && a) {
+			ok = lock_lift(s, atoi(a));
 		} else if (strcmp(command, "home") == 0) {
 			app_show(s, NULL);
 			ok = true;

@@ -245,6 +245,7 @@ static void part(struct server *s) {
 
 void divider_colors(struct server *s, uint32_t ground, uint32_t line) {
 	uint32_t colors[2] = {ground, line};
+	wlr_scene_rect_set_color(s->app_edge, (float[]){(line >> 16 & 255) / 255.f, (line >> 8 & 255) / 255.f, (line & 255) / 255.f, 1});
 	for (int i = 0; i < 2; i++) {
 		uint32_t c = colors[i];
 		wlr_scene_rect_set_color(s->divider_parts[i], (float[]){(c >> 16 & 255) / 255.f, (c >> 8 & 255) / 255.f, (c & 255) / 255.f, 1});
@@ -437,11 +438,67 @@ static void detail_again(void *data) {
 	apps_detail(data);
 }
 
+/* ---- off to the home screen ---- */
+
+static void moved(struct server *s) {
+	wlr_scene_node_set_position(&s->app_tree->node, 0, -s->app_slide.at);
+	wlr_scene_node_set_enabled(&s->app_edge->node, s->app_slide.at > 0);
+	layers_lift(s, s->app_slide.at);
+}
+
+/* Off the screen: now they can be hidden. */
+static void slid(struct server *s) {
+	if (!s->leaving) {
+		return;
+	}
+	struct app *app;
+	s->leaving = false;
+	wl_list_for_each(app, &s->apps, link) {
+		if (app->mapped && !on_screen(app_root(app))) {
+			wlr_scene_node_set_enabled(&app->tree->node, false);
+		}
+	}
+	slide_put(&s->app_slide, 0);
+}
+
+/* points: 0 falls back, less than 0 at once. */
+void app_lift(struct server *s, int points) {
+	if (points < 0) {
+		slide_put(&s->app_slide, 0);
+		slid(s);
+	} else if (s->leaving) {
+		return;
+	} else if (points > 0 && s->active) {
+		int w, h;
+		wlr_output_effective_resolution(s->output, &w, &h);
+		wlr_scene_rect_set_size(s->app_edge, w, 2);
+		wlr_scene_node_set_position(&s->app_edge->node, 0, h);
+		wlr_scene_node_raise_to_top(&s->app_edge->node);
+		slide_put(&s->app_slide, points < h ? points : h);
+	} else if (s->app_slide.at > 0) {
+		slide_to(&s->app_slide, 0);
+	}
+}
+
+/* The home screen is what counts from now on; what is still seen of the apps gets no touches worth mentioning. */
+void app_leave(struct server *s) {
+	if (!s->active || !s->output || s->blanked || s->locked) {
+		app_show(s, NULL);
+		return;
+	}
+	int w, h, at = s->app_slide.at;
+	wlr_output_effective_resolution(s->output, &w, &h);
+	app_lift(s, at > 0 ? at : 1);
+	s->leaving = true;
+	app_show(s, NULL);
+	slide_to(&s->app_slide, h + 2);
+}
+
 static void set_visible(struct app *app, bool visible) {
 	struct app *other;
 	wl_list_for_each(other, &app->server->apps, link) {
 		if (other->mapped && app_root(other) == app) {
-			wlr_scene_node_set_enabled(&other->tree->node, visible);
+			wlr_scene_node_set_enabled(&other->tree->node, visible || app->server->leaving);
 			tell_state(other->toplevel, visible, !visible || app->server->locked);
 		}
 	}
@@ -452,6 +509,9 @@ void app_show(struct server *s, struct app *app) {
 	app = app ? app_root(app) : NULL;
 	if (app == s->active) {
 		return;
+	}
+	if (app) {
+		app_lift(s, -1); /* another one while they are on their way: they are gone */
 	}
 	struct app *old[2] = {s->active, app_partner(s->active)}, *now[2] = {app, app_partner(app)};
 	bool same = app && app == old[1]; /* only the keyboard goes to the one beside it */
@@ -489,6 +549,7 @@ static void leave(struct app *app) {
 	}
 	if (s->active == app || (stays && s->active == stays)) {
 		s->active = stays && stays->mapped ? stays : NULL; /* or back to the home screen */
+		app_lift(s, -1);
 		apps_arrange(s);
 	}
 }
@@ -745,6 +806,9 @@ void apps_init(struct server *s) {
 	for (int i = 0; i < 2; i++) {
 		s->divider_parts[i] = wlr_scene_rect_create(s->divider, 0, 0, (float[]){0, 0, 0, 1});
 	}
+	s->app_edge = wlr_scene_rect_create(s->app_tree, 0, 0, (float[]){0, 0, 0, 1});
+	wlr_scene_node_set_enabled(&s->app_edge->node, false);
+	slide_init(&s->app_slide, s, moved, slid);
 	divider_colors(s, 0x020804, 0x1f6b3a); /* until the shell says */
 	wlr_scene_node_set_enabled(&s->divider->node, false);
 	struct wlr_xdg_shell *shell = wlr_xdg_shell_create(s->display, 6);

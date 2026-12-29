@@ -39,6 +39,8 @@ static void output_frame(struct wl_listener *listener, void *data) {
 	struct server *s = wl_container_of(listener, s, output_frame);
 	(void)data;
 	struct timespec a, b;
+	slide_frame(&s->lock_slide);
+	slide_frame(&s->app_slide);
 	bool draws = wlr_scene_output_needs_frame(s->scene_output);
 	clock_gettime(CLOCK_MONOTONIC, &a);
 	bool ok = wlr_scene_output_commit(s->scene_output, NULL);
@@ -60,6 +62,8 @@ static void output_changed(struct server *s) {
 	wlr_scene_rect_set_size(s->backdrop, w, h);
 	wlr_scene_rect_set_size(s->blank, w, h);
 	wlr_scene_rect_set_size(s->lock_cover, w, h);
+	lock_resized(s);
+	app_lift(s, -1);
 	arrange(s);
 }
 

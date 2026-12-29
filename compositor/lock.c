@@ -6,7 +6,9 @@
  * starts us with (--pin-command, as root), ends it. With a PIN set, a new session begins locked.
  *
  * Without a PIN the screen can be covered: the same, but whoever asks may open it. It keeps pockets out, not people.
- * Whether there is a PIN is looked up here each time, so that this never becomes a way around one. */
+ * Whether there is a PIN is looked up here each time, so that this never becomes a way around one.
+ *
+ * It opens by sliding up. Only its place changes then: the shell draws nothing. Until it is gone all stays locked. */
 #include "server.h"
 #include <ctype.h>
 #include <fcntl.h>
@@ -19,7 +21,13 @@ bool lock_possible(struct server *s) {
 	return s->pin_file && s->pin_command && access(s->pin_file, F_OK) == 0;
 }
 
+static void moved(struct server *s) {
+	wlr_scene_node_set_position(&s->lock_tree->node, 0, -s->lock_slide.at);
+}
+
 static void set_locked(struct server *s, bool locked) {
+	s->opening = false;
+	slide_put(&s->lock_slide, 0);
 	s->locked = locked;
 	apps_locked(s);
 	if (locked) {
@@ -30,17 +38,53 @@ static void set_locked(struct server *s, bool locked) {
 	ipc_event(s, "locked", lock_state(s));
 }
 
+static void slid(struct server *s) {
+	if (s->opening) {
+		s->covered = false;
+		set_locked(s, false);
+	}
+}
+
+static void open_up(struct server *s) {
+	s->opening = true;
+	slide_to(&s->lock_slide, s->lock_cover->height);
+}
+
+bool lock_lift(struct server *s, int points) {
+	if (!s->locked || !s->covered || s->opening) {
+		return false;
+	}
+	if (lock_possible(s)) {
+		lock(s, false); /* down with it */
+		return false;
+	}
+	if (points > 0) {
+		slide_put(&s->lock_slide, points < s->lock_cover->height ? points : s->lock_cover->height);
+	} else if (s->lock_slide.at > 0) {
+		slide_to(&s->lock_slide, 0);
+	}
+	return true;
+}
+
+/* The picture was turned: what was on its way has another way now. */
+void lock_resized(struct server *s) {
+	slide_put(&s->lock_slide, 0);
+	slid(s);
+}
+
 const char *lock_state(struct server *s) {
 	return !s->locked ? "off" : s->covered ? "swipe" : "on";
 }
 
 bool lock(struct server *s, bool without_pin) {
+	slid(s); /* if it was on its way, it was open already */
 	bool pin = lock_possible(s);
 	if (!s->locked && (pin || without_pin)) {
 		s->covered = !pin;
 		set_locked(s, true);
 	} else if (s->covered && pin) { /* one was set meanwhile */
 		s->covered = false;
+		slide_put(&s->lock_slide, 0);
 		ipc_event(s, "locked", lock_state(s));
 	}
 	return s->locked;
@@ -54,15 +98,16 @@ bool lock_open(struct server *s) {
 		lock(s, false);
 		return false;
 	}
-	s->covered = false;
-	set_locked(s, false);
+	if (!s->opening) {
+		open_up(s);
+	}
 	return true;
 }
 
 /* Ask the PIN program. The answer comes when it ends: lock_child(). */
 bool unlock(struct server *s, const char *pin) {
 	int in[2], out[2];
-	if (!s->locked || s->pin_pid > 0 || strspn(pin, "0123456789") != strlen(pin)) {
+	if (!s->locked || s->opening || s->pin_pid > 0 || strspn(pin, "0123456789") != strlen(pin)) {
 		return false;
 	}
 	if (pipe2(in, O_CLOEXEC) != 0) {
@@ -115,8 +160,7 @@ bool lock_child(struct server *s, pid_t pid, bool success) {
 		}
 	}
 	if (success) {
-		s->covered = false;
-		set_locked(s, false);
+		open_up(s);
 	} else {
 		ipc_event(s, "unlock", *text ? text : "failed");
 	}
@@ -126,6 +170,7 @@ bool lock_child(struct server *s, pid_t pid, bool success) {
 void lock_init(struct server *s) {
 	s->lock_tree = wlr_scene_tree_create(&s->scene->tree);
 	s->lock_cover = wlr_scene_rect_create(s->lock_tree, 0, 0, (float[]){0, 0, 0, 1});
+	slide_init(&s->lock_slide, s, moved, slid);
 	s->locked = lock_possible(s);
 	wlr_scene_node_set_enabled(&s->lock_tree->node, s->locked);
 }

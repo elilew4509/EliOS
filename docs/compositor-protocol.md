@@ -21,6 +21,7 @@ fails is answered with `{"event":"error"}`; success is silent.
 | `awake on\|off` | no `idle` while on. Ends when the client goes away. Apps use the Wayland idle-inhibit protocol instead |
 | `lock`, `unlock PIN` | lock if a PIN is set, else `error`; check the PIN |
 | `cover`, `open` | as `lock`, but without a PIN the screen is locked all the same, and `open` opens it; `error` if there is a PIN |
+| `lift POINTS` | the lock screen follows a finger up this far, 0 lets it fall back; `error` if `open` would not open it. When it opens it slides up the rest of the way, and `locked off` comes when it is gone |
 | `idle SECONDS` | send `idle` after this long without input; 0 for never |
 | `gesture OPTION VALUE` | `edge-size` 4 to 60, `commit-distance` 20 to 300, `hold-ms` 100 to 1500, or an edge and its action |
 | `layout LAYOUT VARIANT OPTIONS` | the real keyboards' layout, in XKB's names; `-` for no variant |

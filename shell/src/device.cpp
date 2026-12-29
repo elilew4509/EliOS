@@ -28,7 +28,7 @@ Device::Device(QObject *parent) : QObject(parent), m_root(qEnvironmentVariable("
 
     connect(&m_batteryTimer, &QTimer::timeout, this, &Device::readBattery);
     connect(&m_rotationTimer, &QTimer::timeout, this, &Device::readRotation);
-    m_rotationTimer.setInterval(700);
+    m_rotationTimer.setInterval(150); // a reading takes the iPad 1 ms
     if (hasBattery()) {
         readBattery();
         m_batteryTimer.start(qEnvironmentVariableIntValue("ELIOS_POLL_MS") ?: 20000);
@@ -111,9 +111,9 @@ QString Device::transformFor(double x, double y, const QString &current)
     if (g < 4.5) // m/s^2: less than about 27 degrees from flat
         return {};
     const struct { const char *name; double along; } sides[] = {
-        {"normal", y}, {"90", x}, {"180", -y}, {"270", -x}};
+        {"normal", -y}, {"90", x}, {"180", y}, {"270", -x}};
     for (const auto &side : sides)
-        if (side.along / g > (current == side.name ? 0.6 : 0.85))
+        if (side.along / g > (current == side.name ? 0.6 : 0.8))
             return side.name;
     return {};
 }

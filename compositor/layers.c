@@ -11,6 +11,7 @@ struct layer {
 	struct wlr_layer_surface_v1 *surface;
 	struct wlr_scene_layer_surface_v1 *scene;
 	bool is_lock;
+	int lifted; /* the keyboard, with an app on its way to the home screen */
 	struct wl_listener map, unmap, commit, destroy, new_popup;
 };
 
@@ -22,6 +23,8 @@ static void arrange_layers(struct server *s, bool exclusive, struct wlr_box *ful
 			if (surface->initialized && (int)surface->current.layer == i &&
 					(surface->current.exclusive_zone > 0) == exclusive) {
 				wlr_scene_layer_surface_v1_configure(layer->scene, full, usable);
+				struct wlr_scene_node *node = &layer->scene->tree->node;
+				wlr_scene_node_set_position(node, node->x, node->y - layer->lifted);
 			}
 		}
 	}
@@ -69,6 +72,31 @@ void arrange(struct server *s) {
 		s->usable = usable;
 	}
 	apps_arrange(s);
+}
+
+static bool is_keyboard(struct layer *layer) {
+	return layer->surface->namespace && strcmp(layer->surface->namespace, "elios-keyboard") == 0;
+}
+
+bool keyboard_shown(struct server *s) {
+	struct layer *layer;
+	wl_list_for_each(layer, &s->layer_surfaces, link) {
+		if (is_keyboard(layer) && layer->surface->surface->mapped) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void layers_lift(struct server *s, int points) {
+	struct layer *layer;
+	wl_list_for_each(layer, &s->layer_surfaces, link) {
+		if (layer->lifted != points && is_keyboard(layer)) {
+			struct wlr_scene_node *node = &layer->scene->tree->node;
+			wlr_scene_node_set_position(node, node->x, node->y + layer->lifted - points);
+			layer->lifted = points;
+		}
+	}
 }
 
 static void on_commit(struct wl_listener *listener, void *data) {

@@ -15,6 +15,7 @@ enum gesture_action {
 
 struct gesture_config {
 	double edge_size;      /* a touch starting this close to an edge may be a gesture */
+	double bottom_size;    /* the same for the lower edge, if larger */
 	double start_distance; /* moving this far inward makes it one */
 	double commit_distance;/* and it acts if released beyond this */
 	double hold_distance;  /* bottom: resting beyond this opens the overview */

@@ -21,6 +21,21 @@
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
 
+struct server;
+
+/* slide.c */
+struct slide {
+	struct server *server;
+	int at, from, to;  /* how far up, in points */
+	uint32_t start;    /* 0: it doesn't move by itself */
+	struct wl_event_source *timer;
+	void (*moved)(struct server *s), (*done)(struct server *s);
+};
+void slide_init(struct slide *slide, struct server *s, void (*moved)(struct server *), void (*done)(struct server *));
+void slide_put(struct slide *slide, int at);
+void slide_to(struct slide *slide, int to);
+void slide_frame(struct slide *slide);
+
 struct server {
 	struct wl_display *display;
 	struct wlr_backend *backend;
@@ -56,6 +71,9 @@ struct server {
 	bool dividing;         /* a finger moves it */
 	int32_t dividing_touch;
 	double dividing_share;
+	struct slide app_slide; /* on the way to the home screen */
+	struct wlr_scene_rect *app_edge; /* the line below them on it */
+	bool leaving;          /* they are not on screen any more, but still seen moving off it */
 	uint32_t next_id;
 	struct wl_listener new_toplevel, new_popup, new_decoration;
 	struct wl_list layer_surfaces; /* struct layer.link */
@@ -98,6 +116,8 @@ struct server {
 	struct wl_listener new_inhibitor;
 
 	bool locked, covered; /* covered: locked, but without a PIN */
+	bool opening;         /* on its way up, and still locked until it is gone */
+	struct slide lock_slide;
 	const char *pin_file, *pin_command;
 	pid_t pin_pid;
 	int pin_answer;
@@ -146,6 +166,8 @@ void apps_arrange(struct server *s);
 void apps_detail(struct server *s);
 bool shows_video(struct server *s, struct wl_client *client);
 void app_show(struct server *s, struct app *app); /* NULL: the home screen. One of a pair brings the other along */
+void app_lift(struct server *s, int points); /* the apps on screen follow a finger up; 0: let go, they fall back */
+void app_leave(struct server *s); /* to the home screen, sliding the rest of the way */
 bool app_beside(struct server *s, struct app *app); /* on the right of the app on screen, or of the last one used */
 void app_alone(struct server *s, struct app *app); /* without the one beside it */
 void apps_locked(struct server *s); /* or no longer */
@@ -162,6 +184,8 @@ struct app *app_dialog(struct app *app);
 /* layers.c */
 void layers_init(struct server *s);
 void arrange(struct server *s);
+bool keyboard_shown(struct server *s); /* the on-screen one */
+void layers_lift(struct server *s, int points); /* the on-screen keyboard goes along with its app */
 /* input.c */
 void input_init(struct server *s);
 void input_map_devices(struct server *s);
@@ -186,6 +210,8 @@ void lock_init(struct server *s);
 bool lock_possible(struct server *s); /* a PIN is set */
 bool lock(struct server *s, bool without_pin);
 bool lock_open(struct server *s); /* only what was locked without a PIN, and only while there is none */
+bool lock_lift(struct server *s, int points); /* follow a finger; 0: let go, it falls back. Only what lock_open() would open */
+void lock_resized(struct server *s);
 const char *lock_state(struct server *s); /* "off", "on" or "swipe" */
 bool unlock(struct server *s, const char *pin);
 bool lock_child(struct server *s, pid_t pid, bool success);

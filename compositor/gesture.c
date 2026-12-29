@@ -74,7 +74,7 @@ void gesture_cancel(struct gesture *g) {
 /* The bottom and top win in the corners: they are the ones used most. */
 static enum gesture_edge edge_at(const struct gesture *g, double x, double y) {
 	const struct gesture_config *c = &g->config;
-	if (y >= g->height - c->edge_size) {
+	if (y >= g->height - fmax(c->edge_size, c->bottom_size)) {
 		return c->bottom || c->bottom_hold ? EDGE_BOTTOM : EDGE_NONE;
 	}
 	if (y < c->edge_size) {
@@ -153,7 +153,6 @@ enum gesture_result gesture_motion(struct gesture *g, int32_t id, uint32_t t, do
 }
 
 enum gesture_result gesture_up(struct gesture *g, int32_t id, uint32_t t, enum gesture_action *action) {
-	(void)t;
 	*action = ACTION_NONE;
 	if (g->phase == PHASE_IDLE) {
 		return GESTURE_PASS;
@@ -168,7 +167,9 @@ enum gesture_result gesture_up(struct gesture *g, int32_t id, uint32_t t, enum g
 	}
 	double in, along;
 	travel(g, &in, &along);
-	if (phase == PHASE_ACTIVE && in >= g->config.commit_distance) {
+	/* A flick up is short, but quick. */
+	bool flick = g->edge == EDGE_BOTTOM && in >= 24 && in >= 0.4 * (t - g->t0);
+	if (phase == PHASE_ACTIVE && (in >= g->config.commit_distance || flick)) {
 		switch (g->edge) {
 		case EDGE_BOTTOM: *action = g->config.bottom; break;
 		case EDGE_LEFT: *action = g->config.left; break;

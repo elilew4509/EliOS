@@ -15,7 +15,15 @@ const QVariantMap &Config::defaults()
         {"phosphor", "green"},        // Theme.qml; or "#rrggbb"
         {"wallpaper", "scan"},
         {"lockWithoutPin", true},       // a lock screen that a swipe opens
-        {"lockPond", true},             // fish on the lock screen
+        {"lockPond", true},             // fish on the lock screen; pond.h says what the others are
+        {"fishColors", "natural"},      // or "theme", or "#rrggbb"
+        {"fishTypes", QStringList{"kohaku", "sanke", "showa", "tancho", "ogon"}},
+        {"fishSize", 1.0},
+        {"fishSpeed", 1.0},
+        {"fishCount", 6},
+        {"fishShy", true},
+        {"fishRipples", true},
+        {"fishLeaves", true},
         {"clock24h", true},
         {"showMeters", true},         // processor and GPU in the status bar
         {"brightness", 0.6},

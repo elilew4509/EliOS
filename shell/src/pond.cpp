@@ -8,8 +8,32 @@
 
 static constexpr double PACE = 0.125;     // seconds between two pictures
 static constexpr double SPINE = 5;       // points between two places on the path
-static constexpr int LEVELS = 4;         // faint, dim, plain, bright
-static constexpr double PARTS[LEVELS] = {0.24, 0.42, 0.7, 1.0};
+// What a character is painted with: one of the inks, and how much of it on the ground.
+enum Ink { PHOSPHOR, OWN, WHITES, REDS, GOLDS, BLUES, BLACKS };
+enum Level { FAINT, DIM, PLAIN, BRIGHT, OWN_DIM, OWN_PLAIN, OWN_BRIGHT, WHITE_DIM, WHITE, RED_DIM, RED, GOLD_DIM, GOLD, BLUE_DIM, BLUE, BLACK,
+    DEEP_OWN, DEEP_WHITE, DEEP_RED, DEEP_GOLD, DEEP_BLUE, LEVELS };
+static constexpr struct { Ink ink; double part; bool bold; Level deep; } PAINTS[LEVELS] = { // deep: the same below something to read
+    {PHOSPHOR, 0.24, false, FAINT}, {PHOSPHOR, 0.42, false, FAINT}, {PHOSPHOR, 0.7, false, FAINT}, {PHOSPHOR, 1, true, FAINT},
+    {OWN, 0.42, false, DEEP_OWN}, {OWN, 0.7, false, DEEP_OWN}, {OWN, 1, true, DEEP_OWN},
+    {WHITES, 0.55, false, DEEP_WHITE}, {WHITES, 0.95, false, DEEP_WHITE}, {REDS, 0.65, false, DEEP_RED}, {REDS, 1, true, DEEP_RED},
+    {GOLDS, 0.6, false, DEEP_GOLD}, {GOLDS, 1, true, DEEP_GOLD}, {BLUES, 0.6, false, DEEP_BLUE}, {BLUES, 1, false, DEEP_BLUE}, {BLACKS, 0.45, false, DEEP_WHITE},
+    {OWN, 0.24, false, DEEP_OWN}, {WHITES, 0.22, false, DEEP_WHITE}, {REDS, 0.32, false, DEEP_RED}, {GOLDS, 0.27, false, DEEP_GOLD}, {BLUES, 0.27, false, DEEP_BLUE}};
+// On a black screen, and on a lit one, where white has to be gray to be seen, and black can be black.
+static constexpr QRgb INKS[2][BLACKS + 1] = {{0, 0, 0xfffff4e6, 0xffff5522, 0xffffb42e, 0xff7fa8d8, 0xff8a8690}, {0, 0, 0xff77706a, 0xffb82c08, 0xff9a6200, 0xff2f5f96, 0xff000000}};
+
+// The kinds of fish. The patterns are painted in drawFish.
+enum Pattern { KOHAKU, SANKE, SHOWA, TANCHO, OGON, ASAGI, BUTTERFLY, GOLDFISH, MINNOW };
+static constexpr struct { const char *name; double length, girth, fins, tail, pace; bool barbels; } TYPES[] = {
+    {"kohaku", 1, 1, 1, 1, 1, true},         // white with red patches
+    {"sanke", 1, 1, 1, 1, 1, true},          // and black spots besides
+    {"showa", 1, 1, 1, 1, 1, true},          // red and black, with a little white
+    {"tancho", 1, 1, 1, 1, 1, true},         // white, but for a red disc on the head
+    {"ogon", 1, 1, 1, 1, 1, true},           // gold all over
+    {"asagi", 1, 1, 1, 1, 1, true},          // a net of blue scales, red at the sides
+    {"butterfly", 1, 0.9, 1.45, 1.7, 0.85, true}, // white and gold, with long fins
+    {"goldfish", 0.62, 1.5, 1.05, 1.5, 0.8, false}, // short and round, with a veil
+    {"minnow", 0.42, 0.75, 0.75, 0.8, 1.5, false}};  // small, slim and quick
+static constexpr double VEIL = 0.42; // how long the tail fin is, as a part of the body
 
 namespace {
 class Tile : public QQuickPaintedItem {
@@ -74,6 +98,63 @@ void Pond::setRunning(bool on)
 
 void Pond::setInk(const QColor &c) { m_ink = c; m_glyphs.clear(); m_shown.clear(); look(); emit changed(); }
 void Pond::setGround(const QColor &c) { m_ground = c; m_glyphs.clear(); m_shown.clear(); look(); emit changed(); }
+void Pond::setColors(const QString &colors) { m_colors = colors; m_glyphs.clear(); m_shown.clear(); look(); emit changed(); }
+void Pond::setSpeed(double speed) { m_speed = std::isfinite(speed) ? std::clamp(speed, 0.1, 4.0) : 1; emit changed(); }
+void Pond::setLeaves(bool on) { m_leaves = on; look(); emit changed(); }
+
+// Those that swim stay where they are, whatever is changed about them.
+void Pond::setSize(double size)
+{
+    m_size = std::isfinite(size) ? std::clamp(size, 0.3, 2.5) : 1;
+    for (Fish &fish : m_fish)
+        measure(fish);
+    look();
+    emit changed();
+}
+
+void Pond::setTypes(const QStringList &types)
+{
+    m_types = types;
+    m_kinds.clear();
+    for (int i = 0; i < int(std::size(TYPES)); i++)
+        if (types.contains(QLatin1String(TYPES[i].name)))
+            m_kinds.append(i);
+    for (Fish &fish : m_fish)
+        if (!m_kinds.contains(fish.type)) {
+            fish.type = pick(&fish);
+            measure(fish);
+        }
+    // One that was just chosen should not have to wait for the next to come in.
+    for (int kind : std::as_const(m_kinds)) {
+        const auto of = [&](int k) { return std::count_if(m_fish.cbegin(), m_fish.cend(), [&](const Fish &f) { return f.type == k; }); };
+        if (of(kind))
+            continue;
+        for (Fish &fish : m_fish)
+            if (of(fish.type) > 1) {
+                fish.type = kind;
+                measure(fish);
+                break;
+            }
+    }
+    look();
+    emit changed();
+}
+
+void Pond::setCount(int count)
+{
+    m_count = std::clamp(count, 1, 20);
+    if (!m_fish.isEmpty()) {
+        while (m_fish.size() > m_count)
+            m_fish.removeLast();
+        while (m_fish.size() < m_count) {
+            m_fish.append(Fish());
+            enter(m_fish.last(), height() * (0.2 + m_random.bounded(0.7)));
+        }
+        look();
+    }
+    emit changed();
+}
+
 void Pond::setDeep(const QVariantList &areas) { m_deep = areas; look(); emit changed(); }
 
 void Pond::geometryChange(const QRectF &now, const QRectF &before)
@@ -106,19 +187,45 @@ void Pond::fill()
     m_ripples.clear();
     if (m_columns < 20 || m_rows < 10)
         return;
-    const int count = std::clamp(int(width() * height() / 125000), 3, 7);
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < m_count; i++) {
         m_fish.append(Fish());
-        enter(m_fish.last(), height() * (i + 0.6) / count);
+        enter(m_fish.last(), height() * (i + 0.6) / m_count);
     }
     for (int i = 0; i < 20; i++)
         step(PACE);
 }
 
+// One of the chosen kinds, rather one that isn't there yet.
+int Pond::pick(const Fish *besides)
+{
+    const QList<int> kinds = m_kinds.isEmpty() ? QList<int>{KOHAKU} : m_kinds;
+    int kind = 0;
+    for (int i = 0; i < 5; i++) {
+        kind = kinds[m_random.bounded(int(kinds.size()))];
+        if (std::none_of(m_fish.cbegin(), m_fish.cend(), [&](const Fish &f) { return &f != besides && f.type == kind; }))
+            break;
+    }
+    return kind;
+}
+
+// Its length, and as much of the way behind it as that needs.
+void Pond::measure(Fish &fish)
+{
+    fish.length = fish.natural * TYPES[fish.type].length * m_size;
+    const int places = int(fish.length * (1.2 + VEIL * TYPES[fish.type].tail) / SPINE) + 2;
+    if (fish.path.isEmpty())
+        fish.path.append(fish.head);
+    const QPointF back = fish.path.size() > 1 ? fish.path.last() - fish.path[fish.path.size() - 2] : -QPointF(std::sin(fish.heading), std::cos(fish.heading)) * SPINE;
+    while (fish.path.size() < places)
+        fish.path.append(fish.path.last() + back);
+    fish.path.resize(places);
+}
+
 void Pond::enter(Fish &fish, double y)
 {
     fish.seed = m_random.generate();
-    fish.length = 115 + m_random.bounded(80.0);
+    fish.type = pick(&fish);
+    fish.natural = 125 + m_random.bounded(80.0);
     fish.speed = 26 + m_random.bounded(20.0);
     fish.phase = m_random.bounded(6.28);
     fish.wander = m_random.bounded(6.28);
@@ -137,16 +244,18 @@ void Pond::enter(Fish &fish, double y)
         }
     }
     fish.path.clear();
-    for (double s = 0; s < fish.length * 1.4; s += SPINE)
-        fish.path.append(fish.head - QPointF(std::sin(fish.heading), std::cos(fish.heading)) * s);
+    measure(fish);
 }
 
 void Pond::touch(QPointF at)
 {
     if (!running())
         return;
-    m_ripples = {{at, 0}}; // one at a time: see the tiles
+    if (m_rings)
+        m_ripples = {{at, 0}}; // one at a time: see the tiles
     for (Fish &fish : m_fish) {
+        if (!m_shy)
+            break;
         const QPointF away = fish.head - QPointF(std::sin(fish.heading), std::cos(fish.heading)) * fish.length * 0.3 - at;
         const double fright = 1.25 - length(away) / 240;
         if (fright > 0.2 && fright > fish.fright) {
@@ -186,15 +295,15 @@ void Pond::step(double seconds)
         fish.fright = std::max(0.0, fish.fright - seconds * 0.75);
         // Fish push and glide.
         const double push = 1 + 0.35 * std::sin(fish.wander * 3.1);
-        const double way = fish.speed * push * hurry * seconds;
-        fish.phase += seconds * std::min(15.0, 2.2 + 3.2 * push * hurry * fish.speed / 40);
+        const double pace = fish.speed * TYPES[fish.type].pace * m_speed, way = pace * push * hurry * seconds;
+        fish.phase += seconds * std::min(15.0, 2.2 + 3.2 * push * hurry * pace / 40);
         fish.head += QPointF(std::sin(fish.heading), std::cos(fish.heading)) * way;
         while (length(fish.head - fish.path.first()) >= SPINE) {
             const QPointF from = fish.path.first(), to = fish.head - from;
             fish.path.prepend(from + to / length(to) * SPINE);
             fish.path.removeLast();
         }
-        if (m_random.bounded(1.0) < seconds / 14 && m_ripples.isEmpty() && fish.head.y() > 40 && fish.head.y() < height() - 40)
+        if (m_rings && m_random.bounded(1.0) < seconds / 14 && m_ripples.isEmpty() && fish.head.y() > 40 && fish.head.y() < height() - 40)
             m_ripples.append({fish.head, 0});
         if (fish.head.y() > height() + fish.length * 1.5)
             enter(fish, -20 - m_random.bounded(80.0));
@@ -213,7 +322,8 @@ void Pond::put(int x, int y, char c, int level)
 void Pond::drawFish(const Fish &fish)
 {
     // The backbone: the way the head took, and the wave that runs down it, wider toward the tail.
-    const double whole = 1.27; // with the tail fin
+    const auto &type = TYPES[fish.type];
+    const double whole = 1 + VEIL * type.tail;
     const int joints = int(fish.length * whole / SPINE) + 1;
     QList<QPointF> spine;
     QRectF box(fish.head, QSizeF(0, 0));
@@ -227,11 +337,12 @@ void Pond::drawFish(const Fish &fish)
     }
     if (spine.size() < 3)
         return;
-    const double reach = fish.length * 0.3;
+    const double reach = fish.length * std::max(0.36, 0.33 * type.fins);
     box.adjust(-reach, -reach, reach, reach);
     if (!box.intersects(boundingRect()))
         return;
 
+    const bool natural = m_colors == u"natural";
     enum Part { WATER, BODY, FIN, TAIL };
     // Where on the fish a place is, looked for between two joints.
     const auto part = [&](QPointF p, int from, int to, double &t, double &d) {
@@ -251,19 +362,19 @@ void Pond::drawFish(const Fish &fish)
         t *= SPINE / fish.length;
         d = std::copysign(std::sqrt(nearest), d) / fish.length;
         const double off = std::abs(d);
-        if (off < girth(t))
+        if (off < girth(t) * type.girth)
             return BODY;
         if (beyond)
             return WATER;
         // The tail fin: opens behind the body, with a notch in the middle.
-        if (t > 0.94 && off < 0.022 + (t - 0.94) * 0.5 && t < 1.08 + off * 1.5)
+        if (t > 0.94 && off < 0.022 + (t - 0.94) * 0.55 && t < 1 + (0.12 + off * 1.6) * type.tail)
             return TAIL;
-        // Two pairs of fins, swept back; the front ones beat slowly.
-        const double beat = 0.03 * std::sin(fish.phase * 0.5);
-        const double front = t - 0.27 - (off - 0.1) * (0.75 + beat), rear = t - 0.62 - (off - 0.07) * 1.1;
-        if (off < 0.245 + beat && front > 0 && front < 0.13 - (off - 0.1) * 0.35)
+        // Two pairs of fins, wide and round like fans, swept back; the front ones beat slowly. They begin where the body ends.
+        const double beat = 0.03 * std::sin(fish.phase * 0.5), out = off - 0.1 * (type.girth - 1);
+        const double front = t - 0.25 - (out - 0.1) * (0.65 + beat), rear = t - 0.6 - (out - 0.07) * 1.0;
+        if (out < 0.3 * type.fins + beat && front > 0 && front < 0.17 * type.fins - std::max(0.0, out - 0.22 * type.fins) * 1.3)
             return FIN;
-        if (off < 0.145 && rear > 0 && rear < 0.075)
+        if (out < 0.17 * type.fins && rear > 0 && rear < 0.09 * type.fins)
             return FIN;
         return WATER;
     };
@@ -303,24 +414,57 @@ void Pond::drawFish(const Fish &fish)
                 continue;
             mt /= all;
             md /= all;
-            if (body * 2 < all) {
-                put(x, y, all > 5 ? (tail ? '|' : ':') : all > 3 ? ':' : weight.y() > 0 ? '.' : '\'', tail ? 2 : 1);
-                continue;
+            // The colors, in the fish's own coordinates: large patches along the back, with soft edges.
+            const double across = md / std::max(0.02, girth(std::min(mt, 0.98)) * type.girth), side = std::abs(across);
+            const auto patches = [&](int which, double size, double share) {
+                const double at = mt * size + 0.35 * across * (chance(fish.seed, which, 9) - 0.5) + chance(fish.seed, which, 7);
+                return chance(fish.seed, int(at + 10), which) < share;
+            };
+            const double grain = chance(fish.seed, int(mt * 23), int(across * 3 + 9));
+            const bool disc = std::hypot((mt - 0.16) / 0.075, across / 0.75) < 1;
+            int color = WHITE, fins = WHITE_DIM;
+            switch (fish.type) {
+            case KOHAKU: color = mt > 0.1 && mt < 0.92 && patches(1, 4.5, 0.6) ? RED : WHITE; break;
+            case SANKE: color = mt > 0.2 && side < 0.8 && patches(2, 9, 0.25) ? BLACK : mt > 0.08 && patches(1, 4.5, 0.55) ? RED : WHITE; break;
+            case SHOWA: color = patches(2, 7, 0.35) ? BLACK : patches(1, 4.5, 0.65) ? RED : WHITE; fins = tail ? RED_DIM : WHITE_DIM; break;
+            case TANCHO: color = disc ? RED : WHITE; break;
+            case OGON: color = GOLD; fins = GOLD_DIM; break;
+            case ASAGI: color = mt < 0.16 ? WHITE : side > 0.6 ? RED : BLUE; fins = tail ? BLUE_DIM : RED_DIM; break;
+            case BUTTERFLY: color = mt > 0.1 && patches(1, 4.5, 0.5) ? GOLD : WHITE; break;
+            case GOLDFISH: color = side > 0.7 && mt > 0.3 ? GOLD : RED; fins = GOLD_DIM; break;
+            case MINNOW: color = side < 0.35 ? BLUE : WHITE; break;
             }
-            if (all < 7) { // the outline, by where the fish is in the character
-                put(x, y, outline(weight), 2);
-                continue;
+            if (!natural) { // all in one color, but for the white spots
+                const bool spot = fish.type == TANCHO ? disc : fish.type == MINNOW ? false : color == WHITE;
+                color = spot ? int(WHITE) : color == BLACK ? int(OWN_DIM) : int(OWN_BRIGHT);
+                fins = tail ? OWN_PLAIN : OWN_DIM;
             }
-            // The patches of a koi, in the fish's own coordinates.
-            const double across = md / std::max(0.02, girth(std::min(mt, 0.98)));
-            const bool patch = chance(fish.seed, int(mt * 5.5 + across * 0.7 + 10), 1) < 0.55;
-            if (mt > 0.07 && mt < 0.15 && std::abs(across) > 0.45)
-                put(x, y, 'o', 3); // eyes
-            else if (patch)
-                put(x, y, chance(fish.seed, int(mt * 23), int(across * 3 + 9)) < 0.5 ? '#' : '@', 3);
+            const bool dark = color == BLACK || color == OWN_DIM;
+            if (body * 2 < all) // fins: rays
+                put(x, y, all > 5 ? (tail ? '|' : (md > 0) == (std::cos(fish.heading) > 0) ? '/' : '\\') : all > 3 ? ':' : weight.y() > 0 ? '.' : '\'', fins);
+            else if (mt > 0.075 && mt < 0.115 && side > 0.45)
+                put(x, y, 'o', color == WHITE && natural ? BLACK : WHITE); // eyes
+            else if (all < 7) // the outline, by where the fish is in the character
+                put(x, y, outline(weight), color == BLACK ? int(WHITE_DIM) : color == OWN_DIM ? int(OWN_PLAIN) : color);
+            else if (dark)
+                put(x, y, grain < 0.5 ? ':' : 'x', color);
+            else if (color == BLUE)
+                put(x, y, (x + y) % 2 ? 'x' : '+', color); // the net
+            else if (color == WHITE)
+                put(x, y, grain < 0.5 ? '%' : '&', color);
             else
-                put(x, y, std::abs(across) < 0.25 ? '|' : chance(fish.seed, int(mt * 23), int(across * 3 + 9)) < 0.6 ? ':' : ';', 2);
+                put(x, y, grain < 0.5 ? '#' : '@', color);
         }
+    if (!type.barbels)
+        return;
+    // The barbels beside the mouth, which no goldfish has.
+    const QPointF nose = spine.first(), back = spine[1] - nose, on = -back / std::max(0.01, length(back)), out(-on.y(), on.x());
+    for (const int side : {-1, 1}) {
+        const QPointF tip = nose + on * fish.length * 0.035 + out * side * fish.length * 0.055;
+        const int x = int(std::floor(tip.x() / CELL_W)), y = int(std::floor(tip.y() / CELL_H));
+        if (x >= 0 && y >= 0 && x < m_columns && y < m_rows && m_cells[y * m_columns + x].c == ' ')
+            put(x, y, (out.x() * side > 0) == (on.y() > 0) ? '\\' : '/', !natural ? OWN_PLAIN : fish.type == OGON ? GOLD_DIM : WHITE_DIM);
+    }
 }
 
 // A leaf of a water lily: round, with a notch.
@@ -373,15 +517,17 @@ void Pond::look()
         }
     for (const Fish &fish : std::as_const(m_fish))
         drawFish(fish);
-    drawLeaf({width() * 0.965, height() * 0.72}, 62, 2.6, true);
-    drawLeaf({width() * 0.90, height() * 0.93}, 44, -1.9, false);
-    drawLeaf({width() * 0.50, height() * 0.015}, 50, 1.2, false);
-    drawLeaf({width() * 0.02, height() * 0.10}, 56, 0.4, false);
+    if (m_leaves) {
+        drawLeaf({width() * 0.965, height() * 0.72}, 62, 2.6, true);
+        drawLeaf({width() * 0.90, height() * 0.93}, 44, -1.9, false);
+        drawLeaf({width() * 0.50, height() * 0.015}, 50, 1.2, false);
+        drawLeaf({width() * 0.02, height() * 0.10}, 56, 0.4, false);
+    }
     for (const QVariant &area : std::as_const(m_deep)) {
         const QRectF r = area.toRectF();
         for (int y = std::max(0, int(r.top() / CELL_H)); y < std::min(m_rows, int(std::ceil(r.bottom() / CELL_H))); y++)
             for (int x = std::max(0, int(r.left() / CELL_W)); x < std::min(m_columns, int(std::ceil(r.right() / CELL_W))); x++)
-                m_cells[y * m_columns + x].level = 0;
+                m_cells[y * m_columns + x].level = PAINTS[m_cells[y * m_columns + x].level].deep;
     }
 
     const bool anew = m_shown.size() != m_cells.size();
@@ -413,9 +559,12 @@ const QImage &Pond::glyph(char c, int level, qreal ratio)
         QPainter p(&image);
         QFont font("EliOS Phosphor 12");
         font.setPixelSize(CELL_H);
-        font.setBold(level == LEVELS - 1);
+        const auto &paint = PAINTS[level];
+        const QColor own(m_colors), ink = paint.ink == PHOSPHOR || (paint.ink == OWN && !own.isValid()) ? m_ink
+            : paint.ink == OWN ? own : QColor(INKS[m_ground.lightness() > 127][paint.ink]);
+        font.setBold(paint.bold);
         p.setFont(font);
-        p.setPen(Look::mix(m_ground, m_ink, PARTS[level]));
+        p.setPen(Look::mix(m_ground, ink, paint.part));
         p.drawText(QPointF(0, QFontMetricsF(font).ascent()), QString(QChar::fromLatin1(c)));
     }
     return image;

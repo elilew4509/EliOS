@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <pixman.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -67,7 +68,7 @@ int main(int argc, char **argv) {
 	srand(1);
 	for (int r = 0; r < rounds && failed < 5; r++) {
 		int sw = 1 + below(90), sh = 1 + below(90), dw = 1 + below(90), dh = 1 + below(90);
-		int pad = below(3), turn = below(5) ? 1 + 2 * below(2) : below(4), flip = !below(8), kind = below(4);
+		int pad = below(3), turn = below(3) ? 1 + 2 * below(2) : below(4), flip = !below(8), kind = below(4);
 		uint32_t *s = malloc((sw + pad) * sh * 4), *a = malloc(dw * dh * 4), *b = malloc(dw * dh * 4);
 		fill(s, (sw + pad) * sh, kind);
 		fill(a, dw * dh, 0);
@@ -91,7 +92,14 @@ int main(int argc, char **argv) {
 		if (!below(20)) {
 			t.matrix[0][2] += below(65536); /* not on whole pixels: pixman's work */
 		}
-		pixman_image_set_transform(S, &t);
+		bool plain = !below(6); /* no transform at all: from (cx, cy) of the picture on */
+		if (plain) {
+			bw = cw;
+			bh = ch;
+		} else {
+			cx = cy = 0;
+		}
+		pixman_image_set_transform(S, plain ? NULL : &t);
 		pixman_image_set_filter(S, !twice && below(2) ? PIXMAN_FILTER_BILINEAR : PIXMAN_FILTER_NEAREST, NULL, 0);
 		pixman_image_set_repeat(S, PIXMAN_REPEAT_PAD);
 		pixman_region32_t region;
@@ -103,9 +111,9 @@ int main(int argc, char **argv) {
 		pixman_op_t op = below(2) ? PIXMAN_OP_SRC : PIXMAN_OP_OVER;
 		pixman_image_t *mask = below(12) ? NULL : pixman_image_create_solid_fill(&(pixman_color_t){.alpha = 0x8000});
 		pixman_image_set_clip_region32(B, clipped ? &region : NULL);
-		theirs(op, S, mask, B, 0, 0, 0, 0, x, y, bw, bh);
+		theirs(op, S, mask, B, cx, cy, 0, 0, x, y, bw, bh);
 		pixman_image_set_clip_region32(A, clipped ? &region : NULL);
-		pixman_image_composite32(op, S, mask, A, 0, 0, 0, 0, x, y, bw, bh);
+		pixman_image_composite32(op, S, mask, A, cx, cy, 0, 0, x, y, bw, bh);
 		uint32_t care = to == PIXMAN_a8r8g8b8 ? 0xffffffff : 0xffffff;
 		for (int i = 0; i < dw * dh; i++) {
 			if ((a[i] ^ b[i]) & care) {
@@ -157,6 +165,22 @@ int main(int argc, char **argv) {
 			pixman_image_composite32(op, S, NULL, D, 0, 0, 0, 0, 0, 0, H, W);
 		}
 		printf("%s, %d degrees: pixman %.1f ms, ours %.1f ms\n", twice ? "doubled" : kind ? "partly transparent" : "opaque", turn * 90, (t1 - t0) / 10, (ms() - t1) / 10);
+	}
+	for (int upside = 0; upside < 2; upside++) {
+		pixman_image_t *S = pixman_image_create_bits(PIXMAN_x8r8g8b8, H, W, s, H * 4), *D = pixman_image_create_bits(PIXMAN_x8r8g8b8, H, W, d, H * 4);
+		pixman_transform_t t;
+		wl_transform(&t, 2, 0, 0, 0, H, W);
+		pixman_image_set_transform(S, upside ? &t : NULL);
+		pixman_image_set_clip_region32(D, NULL);
+		double t0 = ms();
+		for (int i = 0; i < 10; i++) {
+			theirs(PIXMAN_OP_SRC, S, NULL, D, 0, 0, 0, 0, 0, 0, H, W);
+		}
+		double t1 = ms();
+		for (int i = 0; i < 10; i++) {
+			pixman_image_composite32(PIXMAN_OP_SRC, S, NULL, D, 0, 0, 0, 0, 0, 0, H, W);
+		}
+		printf("%s: pixman %.1f ms, ours %.1f ms\n", upside ? "upside down" : "upright", (t1 - t0) / 10, (ms() - t1) / 10);
 	}
 	return failed != 0;
 }

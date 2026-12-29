@@ -18,6 +18,8 @@ start_pre() {
     checkpath --directory --mode 0700 --owner tablet:tablet /run/user/1000
     # What is known about the fonts. It takes a moment on the first start only; without it every sandbox
     # would read all fonts again, as none can keep the result.
+    # The first images had an empty one, which resolvconf took for somebody else's: Wi-Fi without any names.
+    [ -s /etc/resolv.conf ] || resolvconf -u >> /run/elios.log 2>&1
     fc-cache --system-only >> /run/elios.log 2>&1
     return 0
 }

@@ -22,9 +22,9 @@ def test_apps_fill_the_screen_and_switch():
         b = foot(s, "two")
         assert s.active == b["id"] and [x["app_id"] for x in s.apps] == ["two", "one"]
         s.ok(f"show {a['id']}")
-        assert s.active == a["id"] and s.apps[0]["id"] == a["id"]
+        s.wait(lambda: s.active == a["id"] and s.apps[0]["id"] == a["id"], "the first app", 3)
         s.ok("home")
-        assert s.active == 0 and len(s.apps) == 2
+        s.wait(lambda: s.active == 0 and len(s.apps) == 2, "the home screen", 3)
         s.pump(0.2)
         assert pixel(s.shot(), 1000, 700) != (255, 0, 0)
         s.ok(f"close {a['id']}")
@@ -73,15 +73,42 @@ def test_two_apps_at_once():
 def test_thumbnails():
     with Session() as s:
         a = foot(s, "one", *RED)
-        s.pump(0.5); s.ok("home")
+        s.pump(0.5); s.ok("home"); s.wait(lambda: s.apps[0]["thumbnail"], "a picture", 3)
         path = s.apps[0]["thumbnail"]
         data = open(path, "rb").read()
         assert data.startswith(b"P6\n512 384\n255\n") and data[-3:] == b"\xff\0\0", data[:20]
         s.ok(f"show {a['id']}"); s.pump(0.2); s.ok("home")
-        assert s.apps[0]["thumbnail"] != path and not os.path.exists(path)
+        s.wait(lambda: s.apps[0]["thumbnail"] != path and not os.path.exists(path), "a new picture in place of the old", 3)
         path = s.apps[0]["thumbnail"]
         s.ok(f"close {a['id']}"); s.wait(lambda: not s.apps, "close")
         assert not os.path.exists(path)
+
+
+def test_an_app_follows_the_finger_off_the_screen():
+    with Session() as s:
+        a = foot(s, "one", *RED); s.pump(0.3)
+        red = lambda: [pixel(shot, 1000, y) == (255, 0, 0) for shot in [s.shot()] for y in (100, 700, 1100, 1500)]
+        def drag(y0, y1, ms=20):
+            s.send(f"touch down 5 512 {y0}"); steps = range(y0, y1, -10 if y1 < y0 else 10)
+            for y in steps: s.send(f"touch move 5 512 {y}"); s.pump(ms / 1000)
+        assert red() == [True] * 4
+        drag(766, 566); assert red() == [True, True, True, False] and s.active == a["id"], "it isn't lifted"
+        # Back down: it stays.
+        for y in range(566, 760, 20): s.send(f"touch move 5 512 {y}"); s.pump(0.01)
+        s.send("touch up 5"); s.pump(0.5); assert red() == [True] * 4 and s.active == a["id"]
+        # Let go: the home screen counts at once, and the app goes the rest of the way.
+        drag(766, 566); s.stats(); s.send("touch up 5"); s.wait(lambda: s.active == 0, "home", 1); s.pump(0.5)
+        assert red() == [False] * 4; frames = s.stats()["frames"]; assert frames >= 5, f"only {frames} pictures on the way"
+        # Shown again in the middle of it, it is where it belongs.
+        s.ok(f"show {a['id']}"); s.pump(0.2); drag(766, 566); s.send("touch up 5"); s.pump(0.05); s.ok(f"show {a['id']}"); s.pump(0.5)
+        assert red() == [True] * 4 and s.active == a["id"]
+        # A short flick, and one that is felt only above the edge.
+        s.swipe(512, 748, 512, 712, seconds=0.06); s.wait(lambda: s.active == 0, "home by a flick", 1); s.pump(0.4)
+        # A rest opens the overview, with the app in its place behind it.
+        s.ok(f"show {a['id']}"); s.pump(0.2); s.events.clear(); drag(766, 566); s.wait(lambda: ("action", "overview") in s.events, "the overview", 2)
+        s.pump(0.4); assert red() == [True] * 4; s.send("touch up 5"); s.pump(0.3); assert s.active == a["id"]
+        # It ends while it is held.
+        drag(766, 566); s.ok(f"close {a['id']}"); s.wait(lambda: not s.apps, "close"); s.send("touch up 5"); b = foot(s, "two", *RED); s.pump(0.3); assert red() == [True] * 4
 
 
 def test_gestures():
@@ -267,10 +294,17 @@ def test_a_cover_is_no_way_around_a_pin():
         s.ok("cover"); assert ("locked", "swipe") in s.events; s.pump(0.2); assert black(s)
         subprocess.run(["wtype", "secret"], env=s.env, timeout=5); s.tap(500, 400); s.swipe(1, 400, 200, 400); s.swipe(900, 1, 900, 300); s.pump(0.2)
         assert open(f"{d}/typed").read() == "" and black(s)
-        s.events.clear(); s.ok("open"); assert ("locked", "off") in s.events; s.pump(0.2); assert not black(s) and s.active == a["id"]
+        s.events.clear(); s.ok("open"); s.wait(lambda: ("locked", "off") in s.events, "open", 2); s.pump(0.2); assert not black(s) and s.active == a["id"]
         for hold in (0, 0.5):  # up from the edge, where the compositor takes the finger; it opens, and does not go home as well
-            s.ok("cover"); s.events.clear(); s.swipe(500, 766, 500, 400, hold=hold); s.pump(0.2); assert ("locked", "off") in s.events and s.active == a["id"], (hold, s.events)
-        s.ok("cover"); s.ok("action home"); s.pump(0.1); assert ("locked", "off") in s.events and s.active == a["id"], s.events  # the home button
+            s.ok("cover"); s.events.clear(); s.swipe(500, 766, 500, 400, hold=hold); s.pump(0.5); assert ("locked", "off") in s.events and s.active == a["id"], (hold, s.events)
+        s.ok("cover"); s.ok("action home"); s.pump(0.5); assert ("locked", "off") in s.events and s.active == a["id"], s.events  # the home button
+        # Pushed up, it shows what is behind it, and still lets nothing in. Whoever locks while it slides away has locked.
+        s.ok("cover"); s.events.clear(); s.ok("lift 300"); s.pump(0.2); assert black(s) and pixel(s.shot(), 1000, 1400) != (0, 0, 0); s.tap(500, 700); assert open(f"{d}/typed").read() == "" and s.events == []
+        s.ok("lift 0"); s.pump(0.5); assert black(s) and s.events == []
+        s.ok("open"); s.ok("cover"); s.pump(0.6); assert s.events == [("locked", "off"), ("locked", "swipe")] and black(s), s.events
+        # A PIN that is set while it is pushed up brings it down.
+        s.ok("lift 300"); open(f"{d}/pin", "w").close(); s.events.clear(); s.fails("lift 400"); assert ("locked", "on") in s.events; s.fails("lift 300"); s.pump(0.2); assert black(s) and pixel(s.shot(), 1000, 1400) == (0, 0, 0)
+        s.ok("unlock 2468"); s.wait(lambda: ("locked", "off") in s.events, "open"); os.unlink(f"{d}/pin")
         # A PIN is set while it is covered: from then on only that opens it.
         s.ok("cover"); open(f"{d}/pin", "w").close(); s.events.clear()
         s.fails("open"); assert ("locked", "on") in s.events; s.fails("open"); s.ok("action home"); s.swipe(500, 766, 500, 400); s.swipe(500, 766, 500, 400, hold=0.5); s.pump(0.1); assert black(s)

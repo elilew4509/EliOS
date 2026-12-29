@@ -18,8 +18,10 @@ Window {
     property bool lit: true // the screen is on
     readonly property bool wide: width > height
     readonly property bool pin: Compositor.pinNeeded
-    property real lift: 0 // how far a finger has pushed it up
-    onPinChanged: { lift = 0; pin ? pad.forceActiveFocus() : keys.forceActiveFocus(); }
+    property int lift: 0 // how far a finger has pushed it up; the compositor moves it
+    onLiftChanged: if (!leaving) Compositor.send("lift " + lift)
+    property bool leaving: false
+    onPinChanged: { leaving = false; lift = 0; pin ? pad.forceActiveFocus() : keys.forceActiveFocus(); }
     visible: true
     color: Theme.background
     Shade { anchors.fill: parent; pattern: "scan"; color: Theme.surface; smooth: false } // sharp, as the pond draws them
@@ -28,7 +30,9 @@ Window {
         anchors.fill: parent; active: Config.lockPond
         sourceComponent: Pond {
             ink: Theme.accent; ground: Theme.background
-            running: root.lit && root.ringing === null
+            colors: Config.fishColors; types: Config.fishTypes; size: Config.fishSize; speed: Config.fishSpeed; count: Config.fishCount
+            shy: Config.fishShy; ripples: Config.fishRipples; leaves: Config.fishLeaves
+            running: root.lit && root.ringing === null && root.lift === 0 // all the time is for the slide
             deep: [Qt.rect(clock.x - 10, clock.rest - 8, Math.max(clock.width, root.pin ? 380 : 0) + 20, clock.height + 16)].concat(root.pin
                 ? [Qt.rect(pad.x - 12, pad.y - 6, pad.width + 24, pad.height + 18)] : [Qt.rect(hint.x - 10, hint.y - 4, hint.width + 20, hint.height + 8)])
         }
@@ -42,12 +46,15 @@ Window {
                     if (water.item)
                         water.item.touch(point.position);
                 } else {
-                    if (!root.pin && root.lift > 100)
+                    if (!root.pin && (root.lift > 100 || root.lift > 50 && point.velocity.y < -500)) {
+                        root.leaving = true;
                         Compositor.send("open");
-                    root.lift = 0;
+                    } else {
+                        root.lift = 0;
+                    }
                 }
             }
-            onPointChanged: if (active && !root.pin) root.lift = Math.max(0, point.pressPosition.y - point.position.y)
+            onPointChanged: if (active && !root.pin) root.lift = Math.max(0, point.pressPosition.y - point.position.y - 12) // the first bit may be a tap
         }
     }
     Item {
@@ -82,7 +89,7 @@ Window {
         opacity: root.solid
         readonly property real rest: !root.pin ? root.height * 0.24 : root.wide ? (root.height - height) / 2 : root.height * 0.12
         x: root.wide && root.pin ? 72 : (root.width - width) / 2
-        y: rest - Math.round(root.lift * 0.6)
+        y: rest
         spacing: 6
         BigText { x: root.pin ? 0 : (parent.width - width) / 2; text: Clock.bigTime; block: root.pin ? 19 : 25; height: root.pin ? 158 : 205 }
         Label { x: root.pin ? 0 : (parent.width - width) / 2; text: Clock.longDate; size: Theme.title }
@@ -124,6 +131,7 @@ Window {
         PushButton { visible: root.powerOpen; text: qsTr("Turn off"); danger: true; onClicked: Device.power("poweroff") }
         PushButton { visible: root.powerOpen; text: qsTr("Restart"); danger: true; onClicked: Device.power("reboot") }
     }
+    Rectangle { visible: root.lift > 0 || pad.busy; width: parent.width; height: 2; anchors.bottom: parent.bottom; color: Theme.accent } // its edge
     Loader {
         anchors.fill: parent; active: root.ringing !== null
         sourceComponent: Ringing { what: root.ringing; onStopped: root.stopped(); onSnoozed: root.snoozed() }

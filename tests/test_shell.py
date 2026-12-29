@@ -62,10 +62,10 @@ def test_every_glow():
     top = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); ours = names(f"{top}/shell/ui/Theme.qml"); assert len(ours) == 7
     assert ours == names(f"{top}/shell/src/look.h") | {"green": "#4dff88"}
     with ShellSession() as s:
-        ready(s); s.start("elios-settings"); s.pump(1.2); s.tap(120, 341); s.pump(0.5)
+        ready(s); s.start("elios-settings"); s.pump(1.2); s.tap(120, 303); s.pump(0.5)
         for i, name in enumerate(("green", "amber", "white", "ice", "violet", "rose", "lime")):
             s.tap(330 + i * 101, 166); ink = tuple(bytes.fromhex(ours[name][1:]))
-            s.wait(lambda: near(pixel(s.shot(), 40, 660), ink, 4), f"{name}; {pixel(s.shot(), 40, 660)}", 4)
+            s.wait(lambda: near(pixel(s.shot(), 40, 620), ink, 4), f"{name}; {pixel(s.shot(), 40, 620)}", 4)
         s.shot("test-glows"); assert not qml(s), qml(s)
         # Any other colour: while the finger is down only the sample changes, then everything.
         own = lambda: next((l[9:] for l in s.read(f"{s.home}/.config/elios/settings.conf").split("\n") if l.startswith("phosphor=")), "").strip('"')
@@ -73,7 +73,7 @@ def test_every_glow():
         for x in range(460, 741, 20): s.send(f"touch move 4 {x} 232"); s.pump(0.03)
         s.pump(0.3); assert own() == "lime"; s.shot("test-glow-sliding"); s.send("touch up 4")
         s.wait(lambda: own().startswith("#"), "a colour of one's own"); ink = tuple(bytes.fromhex(own()[1:]))
-        s.wait(lambda: near(pixel(s.shot(), 40, 660), ink, 4), f"{own()}; {pixel(s.shot(), 40, 660)}", 4); s.pump(0.5); s.shot("test-glow-own")
+        s.wait(lambda: near(pixel(s.shot(), 40, 620), ink, 4), f"{own()}; {pixel(s.shot(), 40, 620)}", 4); s.pump(0.5); s.shot("test-glow-own")
         # However it is chosen, it can be read on black.
         linear = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
         for x in range(425, 830, 37):
@@ -121,7 +121,7 @@ def test_meters():
         controls(s); busy(0.5, 4)
         s.tap(800, 420); s.wait(lambda: active_app(s) == "elios-monitor", "the monitor opens from the control center")
         busy(0.5); busy(0.8); s.shot("test-meters")
-        s.start("elios-settings"); s.pump(1); s.tap(120, 339); s.pump(0.6); s.tap(962, 610)  # Appearance, the switch
+        s.start("elios-settings"); s.pump(1); s.tap(120, 303); s.pump(0.6); s.tap(962, 610)  # Appearance, the switch
         busy(0.8); assert "showMeters=false" in s.read(f"{s.home}/.config/elios/settings.conf")
         assert lit() < low + 40
 
@@ -146,7 +146,7 @@ def test_wifi_password():
 def test_rotation_follows_gravity():
     with ShellSession() as s:
         ready(s); assert s.shot()[:2] == (2048, 1536)
-        s.tilt(0, 1000)
+        s.tilt(0, -1000)
         s.wait(lambda: s.shot()[:2] == (1536, 2048), "portrait", 6)
         s.tilt(10, 20); s.pump(1.8)  # flat on the table: stays
         assert s.shot()[:2] == (1536, 2048)
@@ -159,7 +159,7 @@ def test_power_button():
         assert pixel(s.shot(), 1000, 700) == (0, 0, 0)
         s.send("key power"); s.wait(lambda: power() == "0", "screen on"); s.pump(0.2)
         assert pixel(s.shot(), 1000, 700) != (0, 0, 0)
-        s.send("key power"); s.wait(lambda: power() == "4", "off again")
+        s.send("key power"); s.wait(lambda: power() == "4", "off again"); s.pump(0.2)
         s.tap(512, 702); s.wait(lambda: power() == "0", "touch wakes"); s.pump(0.6)
         assert s.apps == [], "the waking touch must not open an app"
 
@@ -403,7 +403,7 @@ def test_headphones():
         s.wait(lambda: log()[1:] == ["set-volume 0.400"] * 2, "both volumes"); assert volume() == 0.4 and "type pipewire" in open(route).read()  # quiet at first
         assert asked() == 1; os.remove(f"{s.home}/deaf")  # and until it was there, nothing played to them
         # The slider in Settings, and the buttons on the headphones.
-        s.tap(120, 282); s.pump(0.8); s.shot("test-headphones-sound")
+        s.tap(120, 255); s.pump(0.8); s.shot("test-headphones-sound")
         s.tap(700, 150); s.wait(lambda: log()[-1] != "set-volume 0.400", "a new volume"); s.pump(0.5)
         assert 0.4 < float(log()[-1].split()[1]) < 0.9 and "headphoneVolume" in settings(), log()
         def device(value):
@@ -487,11 +487,16 @@ def test_lock_screen():
         s.events.clear(); pin_tap(s, "2468k"); s.pump(0.5); assert ("locked", "off") not in s.events
 
 
+def koi(p):
+    """White, red or gold: all with much red in them, unlike the phosphor of the tests."""
+    return p[0] > 200
+
+
 def test_fish_on_the_lock_screen():
     """They swim down the pond, stop with the light, dim behind what is to be read, and can be sent away."""
-    def bright(shot, box):  # characters of fish: the brightest level, outside the clock and the pad
+    def bright(shot, box):  # characters of fish, outside the clock and the pad
         x0, y0, x1, y1 = box
-        return {(x // 12, y // 24) for y in range(y0, y1, 3) for x in range(x0, x1, 3) if near(pixel(shot, x, y), ACCENT)}
+        return {(x // 12, y // 24) for y in range(y0, y1, 3) for x in range(x0, x1, 3) if koi(pixel(shot, x, y))}
     open_water = (840, 130, 1240, 1536)  # between the clock and the pad
     for turn in ("90", "normal"):
         with ShellSession(pin="2468", rotation=turn, config="showMeters=false\n") as s:
@@ -517,10 +522,17 @@ def test_lock_screen_without_a_pin():
             s.events.clear(); s.send("key power"); s.wait(lambda: ("locked", "swipe") in s.events, "covered"); s.pump(0.2)
             s.send("key power"); s.pump(0.8); s.events.clear()
         is_open = lambda: ("locked", "off") in s.events
+        def edge(rows): shot = s.shot(); return any(all(near(pixel(shot, x, y), ACCENT) for x in (300, 700, 1100, 1500, 1900)) for y in rows)  # a line, not a fish
         cover(); s.shot("test-swipe-lock")
         s.tap(512, 400); s.swipe(512, 600, 512, 560); s.swipe(300, 400, 700, 400); s.swipe(512, 200, 512, 600); s.pump(0.3); assert not is_open(), "only a swipe up opens it"
         s.send("touch down 3 512 600"); [s.send(f"touch move 3 512 {y}") for y in range(590, 470, -10)]; s.pump(0.4); s.shot("test-swipe-half")
-        s.send("touch move 3 512 590"); s.send("touch up 3"); s.pump(0.3); assert not is_open(), "whoever goes back doesn't want to"
+        assert edge(range(1270, 1330)), "the edge of the lifted lock screen"
+        s.send("touch move 3 512 590"); s.send("touch up 3"); s.pump(0.6); assert not is_open(), "whoever goes back doesn't want to"
+        assert not edge(range(1200, 1536)), "it did not fall back"
+        # From the very edge the compositor follows the finger itself; and it takes its way up, not a jump.
+        s.send("touch down 3 512 767"); [s.send(f"touch move 3 512 {y}") for y in range(750, 600, -10)]; s.pump(0.3); s.shot("test-swipe-edge")
+        s.stats(); s.send("touch up 3"); s.pump(0.05); assert not is_open(), "open before it is gone"; s.wait(is_open, "open from the edge"); frames = s.stats()["frames"]; assert frames >= 4, f"only {frames} pictures on the way"
+        cover()
         s.swipe(512, 700, 512, 400); s.wait(is_open, "open by a swipe"); assert s.active == a["id"]
         cover(); subprocess.run(["wtype", " "], env=s.env, check=True); s.wait(is_open, "open by a key")
         cover(); s.ok("action home"); s.wait(is_open, "open by the home button")
@@ -538,7 +550,7 @@ def test_fish_shy_away_from_a_finger():
     with ShellSession(config="showMeters=false\n") as s:
         ready(s); s.send("key power"); s.pump(0.3); s.send("key power"); s.pump(1)
         def fish(shot):  # rows and columns of bright characters, without the clock and the water lily
-            return {(x // 24, y // 24) for y in range(1000, 1440, 6) for x in range(60, 1640, 6) if near(pixel(shot, x, y), ACCENT)}
+            return {(x // 24, y // 24) for y in range(1000, 1440, 6) for x in range(60, 1640, 6) if koi(pixel(shot, x, y))}
         s.wait(lambda: len(fish(s.shot())) > 6, "a fish", 30)
         a = s.shot("test-fright-0"); s.pump(0.5); b = s.shot(); calm = len(fish(a) ^ fish(b)) / len(fish(a) | fish(b))
         x = sum(c for c, _ in fish(b)) / len(fish(b)) * 12; y = sum(r for _, r in fish(b)) / len(fish(b)) * 12
@@ -548,10 +560,33 @@ def test_fish_shy_away_from_a_finger():
         assert not any(v == "off" for e, v in s.events if e == "locked"), "a tap must not open it"
 
 
+def test_fish_settings():
+    """Each choice is saved, seen in the piece of pond above, and taken over by the lock screen."""
+    red = lambda shot, x0, y0, x1, y1: sum(p[0] > 200 and p[2] < 90 and p[1] < 200 for y in range(y0, y1, 3) for x in range(x0, x1, 3) for p in [pixel(shot, x, y)])
+    types = lambda s: (setting(s, "fishTypes") or "").replace('"', "").split(", ")
+    with ShellSession(config="showMeters=false\nfishTypes=ogon, goldfish\nfishCount=5\n") as s:
+        ready(s); s.start("elios-settings", "fish"); s.pump(1.5); a = s.shot("test-fish-page"); water = (560, 330, 2000, 800)
+        assert red(a, *water) > 20, "no red fish in the page"
+        s.pump(1); assert s.shot()[2] != a[2], "they stand still"
+        for y, key, most in ((452, "fishSize", "1.8"), (508, "fishSpeed", "2.5"), (563, "fishCount", "12")):
+            s.tap(906, y); s.wait(lambda: setting(s, key) == most, key, 3)
+        s.shot("test-fish-most"); s.tap(480, 672); s.wait(lambda: setting(s, "fishColors") == "theme", "the theme's color", 3); s.pump(0.6)
+        shot = s.shot("test-fish-theme"); assert red(shot, *water) == 0 and any(near(pixel(shot, x, y), ACCENT) for y in range(330, 800, 3) for x in range(560, 1700, 3)), "not in the theme's color"
+        s.send("key power"); s.pump(0.5); s.send("key power"); s.pump(1.5); shot = s.shot("test-fish-lock"); assert red(shot, 0, 0, 2048, 1536) == 0 and sum(near(pixel(shot, x, y), ACCENT) for y in range(900, 1500, 6) for x in range(0, 2048, 6)) > 100, "the lock screen has other fish"
+        s.swipe(512, 700, 512, 300); s.wait(lambda: ("locked", "off") in s.events, "open"); s.pump(0.6)
+        s.tap(619, 672); s.wait(lambda: "#" in (setting(s, "fishColors") or ""), "a color of one's own", 3)
+        s.swipe(650, 700, 650, 200, seconds=0.4); s.pump(1.2); s.shot("test-fish-types")
+        s.tap(456, 425); s.wait(lambda: types(s) == ["ogon"], "no goldfish", 3); s.tap(771, 369); s.pump(0.6); assert types(s) == ["ogon"], "none left"
+        s.tap(570, 425); s.wait(lambda: types(s) == ["ogon", "minnow"], "minnows", 3)
+        s.tap(964, 502); s.wait(lambda: setting(s, "fishShy") == "false", "brave fish", 3)
+        s.tap(953, 706); s.wait(lambda: not any(setting(s, k) for k in ("fishTypes", "fishColors", "fishSize", "fishSpeed", "fishCount", "fishShy")), "all as at first", 3)
+        s.swipe(650, 200, 650, 700, seconds=0.4); s.pump(1.2); s.tap(964, 118); s.wait(lambda: setting(s, "lockPond") == "false", "no fish", 3); s.pump(0.4); s.shot("test-fish-none"); assert not qml(s), qml(s)
+
+
 def test_setting_a_pin():
     with ShellSession() as s:
         ready(s); s.start("elios-settings"); s.pump(0.8)
-        s.tap(120, 28 + 60 + 8 * 52 + 25); s.pump(0.8); s.shot("test-pin-page")
+        s.tap(120, 28 + 60 + 8 * 48 + 23); s.pump(0.8); s.shot("test-pin-page")
         s.events.clear(); s.tap(940, 118); s.pump(0.5); s.shot("test-pin-new"); assert ("typing", "on") not in s.events
         for text in ("2468", "2469", "2468", "2468"):  # new, not the same, new, the same
             subprocess.run(["wtype", text], env=s.env, check=True); s.pump(0.1)
@@ -610,7 +645,7 @@ def test_other_apps_run_in_the_sandbox():
         total = int(open("/proc/meminfo").readline().split()[1]) * 1024
         assert s.read(f"{group}/cgroup.procs").isdigit() and int(s.read(f"{group}/memory.max")) == total // 2 and s.read(f"{group}/pids.max") == "256"
         s.ok(f"close {s.active}"); s.start("elios-settings"); s.pump(0.8)
-        s.tap(120, 28 + 60 + 9 * 52 + 25); s.pump(0.8); s.tap(600, 350); s.pump(0.5); s.shot("test-settings-apps")  # below Browser, Canvas and YouTube
+        s.tap(120, 28 + 60 + 10 * 48 + 23); s.pump(0.8); s.tap(600, 350); s.pump(0.5); s.shot("test-settings-apps")  # below Browser, Canvas and YouTube
         s.tap(964, 412); s.pump(0.4); s.tap(964, 474); s.pump(0.6)  # no network, but the files
         s.ok(f"close {s.active}"); s.pump(0.5); os.remove(f"{s.home}/bwrap.log")
         s.tap(860, 180); s.pump(0.5); subprocess.run(["wtype", "zguest"], env=s.env); s.pump(0.4)
@@ -933,9 +968,18 @@ def test_songs_are_decoded_elsewhere():
         calls = [l for l in open(f"{s.home}/bwrap.log") if "elios/sounds" in l]
         assert len(calls) == 2 and all("--unshare-net" in l and s.home not in l.split(" -- ")[0] for l in calls), calls  # one for tags, one that plays
         assert not re.search("sndfile|faad|libtag|libmp3", s.read(f"/proc/{pid}/maps")), "a decoder in Music"
-        at_work = lambda: subprocess.run(["pgrep", "-f", "elios/(sounds|pictures)"], stdout=subprocess.PIPE, text=True).stdout.split()
+        def at_work(what="elios/(sounds|pictures)"):
+            """The helpers of this Music, not those of the tests beside it."""
+            parent, line = {}, {}
+            for p in filter(str.isdigit, os.listdir("/proc")):
+                try: parent[p] = open(f"/proc/{p}/stat").read().rsplit(")", 1)[1].split()[1]; line[p] = open(f"/proc/{p}/cmdline").read().replace("\0", " ").strip()
+                except OSError: pass  # it has just ended
+            def ours(p):
+                while p in parent and p != str(pid): p = parent[p]
+                return p == str(pid)
+            return [int(p) for p in line if p != str(pid) and re.search(what, line[p]) and ours(p)]
         s.wait(lambda: len(at_work()) == 1, "those without work to end", 25)
-        for tone in (700, 900): subprocess.run(["pkill", "-f", "elios/sounds playing$"], check=True); speaker.plays(tone, 8)
+        for tone in (700, 900): [os.kill(p, 15) for p in at_work("elios/sounds playing$") or [1 / 0]]; speaker.plays(tone, 8)
 
 
 def test_searches_end_and_low_battery_is_told():
@@ -1276,7 +1320,7 @@ def test_storage():
         share = f"{s.home}/.local/share"; keep = f"{s.home}/Documents/keep.bin"
         for path, size in ((keep, 3 << 20), (f"{share}/Trash/files/old.bin", 2 << 20), (f"{share}/Trash/info/old.bin.trashinfo", 100), (f"{share}/elios/apps/org.old.Game/save", 1 << 20)):
             os.makedirs(os.path.dirname(path), exist_ok=True); open(path, "wb").write(b"x" * size)
-        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 11 * 52 + 25); s.pump(1.2); s.shot("test-storage")
+        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 12 * 48 + 23); s.pump(1.2); s.shot("test-storage")
         trash = f"{share}/Trash/files/old.bin"
         s.tap(960, 636); s.pump(0.1); s.tap(960, 636); s.pump(0.8); assert not gone(trash), "a double tap was enough"
         s.shot("test-storage-ask"); s.pump(4.2); s.tap(960, 636); s.pump(0.6); assert not gone(trash), "the question did not end"
@@ -1294,7 +1338,7 @@ def test_backup():
         own = {f"{docs}/Notes/ä note.txt": "A note\n", f"{docs}/plan.txt": "old\n", f"{docs}/Calendar.ics": "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"}
         for path, text in own.items(): write(path, text)
         write(f"{share}/elios/reader.json", '{"/x.pdf":{"page":3}}'); write(f"{share}/elios/apps/web/cookies", "secret"); os.symlink("/etc/passwd", f"{docs}/link")
-        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 11 * 52 + 25); s.pump(1.2); down()
+        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 12 * 48 + 23); s.pump(1.2); down()
         s.tap(945, 598); s.wait(lambda: made(), "the backup"); s.pump(0.6); names = zipfile.ZipFile(f"{s.home}/Downloads/{made()[0]}").namelist()
         assert "Documents/Notes/ä note.txt" in names and "EliOS/settings.json" in names and not any("cookies" in n or "apps" in n for n in names), names
         for path in own: os.remove(path)
@@ -1309,7 +1353,7 @@ def test_developer():
     """Measure, feel fingers, save a report."""
     import glob
     with ShellSession() as s:
-        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 12 * 52 + 25); s.pump(0.6); s.shot("test-about")
+        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 13 * 48 + 23); s.pump(0.6); s.shot("test-about")
         s.tap(600, 570); s.pump(0.6); s.shot("test-developer")
         s.tap(940, 130); s.pump(3.8); s.shot("test-measured")
         s.tap(600, 340); s.pump(0.5)
@@ -1324,7 +1368,7 @@ def test_developer():
 
 def test_time_zone():
     with ShellSession(config="clock24h=true\n") as s:
-        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 5 * 52 + 25); s.pump(0.8)
+        ready(s); s.start("elios-settings"); s.pump(0.8); s.tap(120, 28 + 60 + 5 * 48 + 23); s.pump(0.8)
         before = s.shot(); s.tap(600, 247); s.wait(lambda: ("typing", "on") in s.events, "the search"); type_text(s, "tokyo"); s.pump(0.6); s.shot("test-time-zone")
         s.tap(600, 310); s.wait(lambda: setting(s, "timeZone") == "Asia/Tokyo", "Tokyo"); s.pump(1.0); after = s.shot("test-time-zone-set")
         clock = lambda shot: [pixel(shot, x, y) for x in range(30, 130) for y in range(14, 44)]

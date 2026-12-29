@@ -111,10 +111,11 @@ void input_action(struct server *s, enum gesture_action action) {
 		}
 		return;
 	case ACTION_HOME:
-		app_show(s, NULL);
+		app_leave(s);
 		break;
 	case ACTION_OVERVIEW:
 		app_picture(s); /* the app on screen needs one too */
+		app_lift(s, 0);
 		break;
 	default:
 		break;
@@ -207,6 +208,9 @@ static void schedule_tick(struct server *s) {
 	enum gesture_result result;
 	enum gesture_action action;
 	uint32_t t = now_ms();
+	if (s->covered && s->gesture.phase == PHASE_ACTIVE) {
+		return; /* the lock screen is held by a finger: it opens when that lets go, not when it rests */
+	}
 	uint32_t wait = gesture_tick(&s->gesture, t, &result, &action);
 	if (result == GESTURE_REPLAY) {
 		deliver_down(s, s->gesture.id, t, s->gesture.x0, s->gesture.y0);
@@ -234,6 +238,8 @@ void input_touch_down(struct server *s, int32_t id, uint32_t t, double x, double
 		s->swallowed_touch = id;
 		return;
 	}
+	/* A finger that comes from below the screen is first felt somewhat above its edge. But keys at the edge must answer at once. */
+	s->gesture.config.bottom_size = keyboard_shown(s) ? 0 : 26;
 	switch (gesture_down(&s->gesture, id, t, x, y)) {
 	case GESTURE_REPLAY:
 		deliver_down(s, s->gesture.id, t, s->gesture.x0, s->gesture.y0);
@@ -262,6 +268,12 @@ void input_touch_motion(struct server *s, int32_t id, uint32_t t, double x, doub
 		break;
 	case GESTURE_HOLD:
 	case GESTURE_CONSUME:
+		if (s->covered && s->gesture.phase == PHASE_ACTIVE && s->gesture.edge == EDGE_BOTTOM) {
+			lock_lift(s, s->gesture.y0 - y > 1 ? s->gesture.y0 - y : 1);
+		} else if (s->active && !s->locked && !s->layer_focus && s->gesture.phase == PHASE_ACTIVE && s->gesture.edge == EDGE_BOTTOM &&
+				s->gesture.config.bottom == ACTION_HOME) {
+			app_lift(s, s->gesture.y0 - y > 1 ? s->gesture.y0 - y : 1);
+		}
 		break;
 	}
 }
@@ -281,6 +293,12 @@ void input_touch_up(struct server *s, int32_t id, uint32_t t) {
 		break;
 	case GESTURE_HOLD:
 	case GESTURE_CONSUME:
+		if (action == ACTION_NONE && s->lock_slide.at >= s->gesture.config.commit_distance) {
+			action = ACTION_HOME; /* whatever the edge does otherwise */
+		} else if (action == ACTION_NONE) {
+			lock_lift(s, 0); /* not far enough */
+			app_lift(s, 0);
+		}
 		break;
 	}
 	finish_gesture(s, action);
