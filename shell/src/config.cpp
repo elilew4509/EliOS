@@ -33,7 +33,7 @@ const QVariantMap &Config::defaults()
         {"autoRotate", true},
         {"rotation", "90"},           // the panel is portrait; 90 is landscape
         {"screenOffSeconds", 120},
-        {"sleepSeconds", 0},          // 0: never. Off until tested on our own iPad.
+        {"sleepSeconds", 300},        // 0: never
         {"showKeyboard", true},
         {"keyboardLayout", "qwerty"},
         {"suggestions", "en"},          // words.h; "" for none

@@ -127,6 +127,7 @@ Scope {
             return;
         screenOn = on;
         if (on) {
+            sentToSleep = false;
             Device.setScreen(true);
             Device.setBrightness(Config.brightness);
             Clock.refresh();
@@ -137,6 +138,9 @@ Scope {
         }
         Compositor.send(on ? "blank off" : "blank on");
     }
+    // Dark first: the button that wakes the iPad then lights the screen, as always.
+    property bool sentToSleep: false
+    function sleep() { setScreen(false); sentToSleep = true; Device.power("suspend"); }
     // The on-screen keyboard: while a text field is open, and no real keyboard is there.
     property bool typing: false
     readonly property bool wantsKeyboard: Config.showKeyboard && (!Compositor.keyboard || Config.keyboardAlways)
@@ -209,7 +213,12 @@ Scope {
     // The calendars that are followed, every three hours while somebody is there.
     Connections { target: Clock; function onNowChanged() { if (shell.screenOn) Calendar.update(180); } }
     // An alarm can't wake a sleeping iPad, so while one is set it doesn't fall asleep by itself.
-    Timer { running: !shell.screenOn && Config.sleepSeconds > 0 && isNaN(Alarms.next) && !NowPlaying.playing; interval: Math.max(5, Config.sleepSeconds) * 1000; onTriggered: Device.power("suspend") }
+    // Again and again: the cable wakes it, too, when it comes or goes, and nobody lights the screen then.
+    Timer {
+        running: !shell.screenOn && (shell.sentToSleep || Config.sleepSeconds > 0) && isNaN(Alarms.next) && !NowPlaying.playing
+        repeat: true; interval: shell.sentToSleep ? 30000 : Math.max(5, Config.sleepSeconds) * 1000
+        onTriggered: Device.power("suspend")
+    }
 
     Connections {
         target: Compositor
@@ -273,6 +282,7 @@ Scope {
     Binding { target: Device; property: "watchRotation"; value: Config.autoRotate && shell.screenOn }
     Connections {
         target: Device
+        function onNoRestart(why) { Notifications.Notify("EliOS", 0, "", qsTr("No restart"), why, [], {}, 0); }
         function onOrientationChanged() { if (Config.autoRotate) Config.rotation = Device.orientation; }
         function onBatteryChanged() {
             if (Device.battery <= 10 && !Device.charging && !shell.lowWarned) {
@@ -323,7 +333,7 @@ Scope {
     }
     Instantiator { active: shell.panel === "notifications"; delegate: NotificationCenter { onOpenNote: note => shell.openNote(note) } }
     Instantiator { active: shell.panel === "overview"; delegate: Overview { onClosed: shell.panel = "" } }
-    Instantiator { active: shell.panel === "power"; delegate: PowerMenu { onClosed: shell.panel = "" } }
+    Instantiator { active: shell.panel === "power"; delegate: PowerMenu { onClosed: shell.panel = ""; onSleep: shell.sleep() } }
     Instantiator {
         active: shell.banner !== null
         delegate: Banner {

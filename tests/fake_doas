@@ -12,5 +12,8 @@ case "$2" in
     [ "$3" = install ] && echo gnome-mines >> "$root/w"
     mv "$root/w" "$root/etc/apk/world" ;;
 /usr/libexec/elios/report) echo "EliOS report"; echo "==== kernel messages" ;;
+/usr/libexec/elios/power)
+    echo "$@" >> "$ELIOS_HOME/doas.log"
+    [ "$3" != restart ] || { echo "No fast restart: no boot entry" >&2; exit 1; } ;;
 *) echo "$@" >> "$ELIOS_HOME/doas.log" ;;
 esac

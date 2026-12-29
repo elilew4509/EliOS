@@ -452,6 +452,14 @@ def test_power_menu_asks_first():
     with ShellSession() as s:
         ready(s); controls(s); s.tap(992, 308); s.pump(0.7); s.shot("test-power")
         assert not os.path.exists(f"{s.home}/doas.log")
+        # Sleep: dark first, so that the button that wakes it lights it. Whatever else wakes it, it goes back to sleep.
+        light = lambda: s.read(f"{s.light}/bl_power"); asked = lambda: s.read(f"{s.home}/doas.log") if os.path.exists(f"{s.home}/doas.log") else ""
+        s.tap(512, 321); s.wait(lambda: "power suspend" in asked(), "sleep", 3); assert light() == "4", "it sleeps with the light on"
+        s.send("key power"); s.wait(lambda: light() == "0", "light with the first press")
+        # Restart comes back to EliOS; where that can't be, everything goes on, and it says so.
+        s.pump(0.5); s.swipe(512, 760, 512, 200); s.wait(lambda: ("locked", "off") in s.events, "open"); s.pump(0.5)
+        controls(s); s.tap(992, 308); s.pump(0.7); s.tap(512, 381); s.wait(lambda: "power restart" in asked(), "restart", 3); s.pump(0.8); s.shot("test-no-restart")
+        assert "reboot" not in asked() and light() == "0"
 
 
 def pin_tap(s, digits):

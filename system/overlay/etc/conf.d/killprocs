@@ -1,0 +1,2 @@
+# Not the program that serves a disk which is a file on the computer: without it, the shutdown would wait forever.
+killall5_opts="$(for pid in $(pgrep -f '^@.*orchard-disk-usb'); do printf -- '-o %s ' "$pid"; done)"

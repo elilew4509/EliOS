@@ -33,13 +33,14 @@ public:
     Q_INVOKABLE QVariantMap facts() const;        // for "About" and the system monitor
     Q_INVOKABLE QVariantList processes();         // largest first; "cpu" in percent of all cores together
     Q_INVOKABLE bool endProcess(int pid);
-    Q_INVOKABLE bool power(const QString &what);  // suspend, reboot, poweroff
+    Q_INVOKABLE bool power(const QString &what);  // suspend, restart (EliOS again), reboot (iOS), poweroff
     static QString transformFor(double x, double y, const QString &current);
 
 signals:
     void batteryChanged();
     void watchRotationChanged();
     void orientationChanged();
+    void noRestart(const QString &why); // everything goes on
 
 private:
     QString read(const QString &path) const;

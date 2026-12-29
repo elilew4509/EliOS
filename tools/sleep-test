@@ -1,0 +1,24 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Does this iPad sleep and come back? In steps, each goes further and comes back by itself after 5 seconds; then, with
+# "real", a whole sleep that only a button (or the cable) ends. Stops at the first step that fails.
+#   tools/sleep-test [freezer|devices|platform|real]...     without any: the first three
+set -euo pipefail
+ipad() { timeout 20 ${ELIOS_SSH:-ssh -o ConnectTimeout=5 tablet@172.16.42.1} "$1" < /dev/null 2> /dev/null | tr -d '\r'; }
+state() { ipad 'cat /proc/sys/kernel/random/boot_id; cd /sys/power/suspend_stats; echo "slept $(cat success), failed $(cat fail) $(cat last_failed_dev) $(cat last_failed_step)"; echo "Wi-Fi: $(ip -4 -o address show dev wlan0 2> /dev/null | grep -c inet)"; echo done'; }
+[ $# -gt 0 ] || set -- freezer devices platform
+for step; do
+    case "$step" in freezer|devices|platform) what="trial $step"; patience=90 ;; real) what=suspend; patience=1800 ;; *) sed -n 3,5p "$0"; exit 2 ;; esac
+    before=$(state); [ "${before##*$'\n'}" = done ] || { echo "The iPad does not answer"; exit 1; }
+    ipad "rm -f /tmp/sleep-test; (setsid sh -c 'sleep 1; a=\$(date +%s); doas -n /usr/libexec/elios/power $what > /tmp/sleep-test.part 2>&1; echo \"result \$? after \$((\$(date +%s) - a)) s\" >> /tmp/sleep-test.part; mv /tmp/sleep-test.part /tmp/sleep-test' > /dev/null 2>&1 < /dev/null &)"
+    [ "$step" != real ] || echo "It sleeps. Press the Home button after a while."
+    end=$((SECONDS + patience)); result=
+    until [ -n "$result" ]; do
+        [ $SECONDS -lt $end ] || { echo "$step: no answer for $patience s"; exit 1; }
+        sleep 2; result=$(ipad 'cat /tmp/sleep-test' || true)
+    done
+    sleep 3; after=$(state || true)
+    echo "== $step: $result"; echo "$after" | sed -n '2,3p'
+    [ "${after%%$'\n'*}" = "${before%%$'\n'*}" ] || { echo "The iPad started anew"; exit 1; }
+    [[ "$result" == *"result 0 "* ]] || exit 1
+done

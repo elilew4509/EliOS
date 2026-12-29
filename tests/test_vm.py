@@ -158,6 +158,8 @@ def names():
 def rights():
     assert ssh("id -u") == "1000"
     assert "required" in ssh("doas -n id") and "required" in ssh("doas -n /usr/libexec/elios/power 'poweroff now'")
+    assert "required" in ssh("doas -n /usr/libexec/elios/power trial none") and "required" in ssh("doas -n /usr/libexec/elios/power trial")
+    assert ssh("doas -n /usr/libexec/elios/power restart 2>&1; echo $?").splitlines() == ["No fast restart: no boot entry", "1"]
     assert ssh("find / -xdev -perm -4000 -o -xdev -perm -2000 2>/dev/null", root=True) == "/usr/bin/doas"
     assert ssh("stat -c '%a %U %G' /etc/shadow", root=True) == "640 root shadow"
     owners = ssh("ps -o user,args | grep -E 'elios-(shell|compositor)' | grep -v grep")
@@ -1011,7 +1013,7 @@ def switch_off_by_touch():
     tap(992, 260)
     settled("the question")
     picture("power")
-    tap(512, 451)
+    tap(512, 481)
     end = time.time() + 40
     while time.time() < end:
         try:

@@ -5,8 +5,8 @@ For the **iPad Air (2013), Wi-Fi, model A1474**, with iOS 12.5.8. EliOS is teste
 > **EliOS has never run on a real iPad yet.** Everything below step 3 was rehearsed on a virtual one only. You may lose what is on the
 > iPad: back it up first. Orchard's own Linux works on this model, but starting it failed for some people (step 2).
 
-**Every start needs a computer and a cable.** Switched off or with an empty battery, the iPad starts iOS until a computer starts EliOS
-again. Sleep doesn't matter.
+**Every start from off needs a computer and a cable.** Switched off or with an empty battery, the iPad starts iOS until a computer starts EliOS
+again. Sleep and "Restart" don't need one.
 
 ## What you need
 

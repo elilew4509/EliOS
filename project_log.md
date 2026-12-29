@@ -1190,3 +1190,36 @@ The user, 2026-12-29: bring back the fish as they were, and a section in Setting
 - Cost on the iPad, percent of one core: usual pond, shell 37 and compositor 9; all at the most (12 fish, 180 %, 250 %), shell 52 and compositor 12, still 8 pictures a second.
 - New test `test_fish_settings`. All suites pass on the PC. On the iPad as 0.1.0_p202612290716.
 - Every test on the virtual iPad passes with it; `headphones` first tapped the old place of a menu row, was corrected and repeated alone.
+
+### D136. A fast restart: EliOS starts EliOS
+The user, 2026-12-29: "try the fast restart and get sleep mode working". An iPad that starts by itself always starts iOS, so EliOS needed a computer and DFU mode after each restart. Now "Restart" loads the next Linux from the running one and
+jumps into it (kexec); the iPad's own start never gets its turn.
+- **Tested on iPad** (J72, kernel 20261229.0058): 5 of 5, one after the other, each back on the home screen after 13 to 14 s; Wi-Fi has its address after about 15 s. Both cores, touchscreen, display, Wi-Fi, Bluetooth, speakers,
+  sensors, cameras and the iPad's own storage are found again. Orchard had this only on the iPad 5, and not merged; the kernel's drivers for the A7 already stop as they have to.
+- `libexec/elios/restart` prepares it from Orchard's boot entry; `helpers/kernel.c` loads and jumps; `init.d/elios-end` is the last step of the shutdown, with the root read-only. Wi-Fi's power driver is stopped first, or it would
+  not find the radio as at a cold start.
+- While the disk is a file on the computer, the next Linux takes over the program that serves it and the iPad's name on USB; the running `orchard` on the computer goes on by itself.
+- **An older fault with it:** the shutdown killed that same program, and with it the disk (`conf.d/killprocs` spares it now). "Turn off" and "Start iOS" let the disk go properly, so that `orchard` ends. These two: not yet tested on the iPad.
+- The power menu has "Restart" (EliOS again) and "Start iOS". If a fast restart can't be prepared, everything goes on and a message says why.
+- What stays: after "Turn off", an empty battery or a crash of the kernel, a computer is needed. The internal installation should work the same way (its storage is found again), but that is untested.
+- Not done: Orchard's notes also speak of a GPU handover; EliOS doesn't use the GPU, its module is unloaded.
+
+### D137. Sleep: what was wrong, and how it is tested
+- After "Sleep" the screen still counted as lit, so waking the iPad with the Power button would have switched it off again. Now the screen goes dark first; the button that wakes it lights it.
+- The cable wakes the iPad when it comes or goes (this model's charger does that). It then stayed awake in the dark. Now it goes back to sleep: after 30 s if it was sent to sleep, else after the chosen delay.
+- `tools/sleep-test` goes in steps that come back by themselves (the kernel's `pm_test`), so a fault shows before a whole sleep. **Tested on iPad:** freezer, devices, platform, also after a fast restart. The disk on the
+  computer goes away for those seconds and comes back, no request is lost; Wi-Fi reconnects. The step `core` does not exist for this kind of sleep.
+- The clock chip's driver can't wake the iPad at a time, so alarms still keep it awake (D14).
+- **Tested on iPad** by the user, 2026-12-29: "the sleep and reset both work" (whole sleep from the power menu, and Restart there). So the iPad now sleeps by itself, 5 minutes after the screen went dark, unless changed in Settings,
+  Display. This ends D14. How much battery a night takes is not measured.
+
+### D138. EliOS goes onto the iPad's own storage; iOS keeps as little as it can
+The user, 2026-12-29: "push this to main and then install on the ipad", then "i want as little for ios as possible, you can delete ios data in order to acheive this". This is the explicit approval that PROJECT.md (section 12) asks for, for:
+shrinking iOS, erasing what the user has in it, and its system snapshot. It is not taken as approval to remove iOS itself.
+- iOS is shrunk to the smallest size Orchard allows: what iOS uses and 2 GB more. The rest is EliOS's, about 18 of 32 GB (estimated). The user then decided, the same day: "skip the erase for now, 18 GB is enough". So what is in iOS
+  is not erased. More later means: files saved, iOS erased, resized and EliOS installed again.
+- iOS stays because it is the way back (it starts without a computer) and because PROJECT.md asks for it. Orchard could also remove it ("Use the whole iPad instead"): some 7 to 9 GB more (estimated), and then the iPad
+  stops in recovery mode when it starts by itself, and only a restore with a Mac or Windows PC brings iOS back.
+- The risk: Orchard's record of this way of shrinking on an iPad Air is one, from a Mac, none from Linux; it begins with the checkra1n route, which got through about one time in four on this PC (D124).
+- The user's files in EliOS (from the disk file on the PC) are copied to `.work/device-day` and go back after the installation.
+- The kernel package will be Orchard's newest, not the one that sleep and the fast restart were tested with: test both again afterwards.

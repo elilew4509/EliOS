@@ -1,0 +1,36 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# A fast restart, as root: this Linux loads the next one and jumps into it, so the iPad's own start, which knows only
+# iOS, never gets its turn. Called by libexec/elios/power.
+#   restart         does it
+#   restart check   only sees whether it could: loads the kernel and takes it out again
+export PATH=/usr/sbin:/usr/bin
+umask 077
+[ $# = 0 ] || [ "$*" = check ] || exit 2
+W=/run/elios-restart kernel=/usr/libexec/elios/kernel
+fail() { echo "No fast restart: $*" >&2; logger -t elios-restart "$*"; rm -rf $W /run/elios-end; $kernel unload 2> /dev/null; exit 1; }
+pad() { truncate -s $((($(stat -c %s "$1") + 3) / 4 * 4)) "$1"; } # each archive begins at a multiple of four
+
+rm -rf $W; mkdir -p $W/add/disk || exit 1
+# The entry that Orchard would start, too.
+pattern=$(sed -n 's/^default[[:space:]]*//p' /boot/loader/loader.conf 2> /dev/null)
+entry=$(ls /boot/loader/entries/${pattern%.conf}.conf 2> /dev/null | sort -V | tail -n 1)
+[ -s "$entry" ] || fail "no boot entry"
+value() { sed -n "s/^$1[[:space:]]*//p" "$entry"; }
+image=/boot$(value linux); options=$(value options)
+[ -s "$image" ] && [ -n "$options" ] || fail "the boot entry names no kernel"
+case "$(head -c 2 "$image" | od -An -tx1 | tr -d ' ')" in 1f8b) gunzip -c "$image" > $W/image && image=$W/image || fail "the kernel is damaged" ;; esac
+: > $W/initrd
+for part in $(value initrd); do pad $W/initrd; cat "/boot$part" >> $W/initrd || fail "$part is missing"; done
+case "$(awk '$2 == "/" { d = $1 } END { print d }' /proc/mounts)" in
+/dev/nbd*) # the disk is a file on the computer: the next Linux needs the program that serves it
+    pid=$(pgrep -f '^@.*orchard-disk-usb' | head -n 1)
+    [ -n "$pid" ] && cp "/proc/$pid/exe" $W/add/disk/orchard-disk-usb && chmod 755 $W/add/disk/orchard-disk-usb || fail "nothing serves the disk"
+    cat /sys/kernel/config/usb_gadget/*/strings/0x409/serialnumber > $W/add/disk/serial && cp /usr/share/elios/disk-root $W/add/disk/run || fail "no USB"
+    pad $W/initrd; (cd $W/add && find disk | cpio -o -H newc 2> /dev/null) >> $W/initrd || fail "the disk's part" ;;
+esac
+said=$($kernel load "$image" $W/initrd "$options" 2>&1) || fail "$said"
+rm -rf $W
+if [ "$1" = check ]; then $kernel unload; echo "A fast restart is possible"; exit; fi
+echo again > /run/elios-end
+exec /sbin/reboot

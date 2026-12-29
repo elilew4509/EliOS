@@ -82,9 +82,12 @@ What only the iPad can answer, most important first:
 - [ ] Bluetooth headphones: pair, play a video with mpv, volume from the slider and from their own buttons, switch
       them off (the speakers must play again, at their own volume), and Wi-Fi at the same time: does the music stutter?
 - [ ] Battery values against iOS's. Brightness slider from end to end; the lowest step must stay readable.
-- [ ] Sleep from the power menu, wake, Wi-Fi back. Only then switch on sleep after a delay in Settings.
+- [x] `tools/sleep-test`: parts of a sleep that end by themselves.
+- [x] Sleep from the power menu, a minute, wake with Home; again, wake with Power. Is the screen lit at once, touch and Wi-Fi back?
+- [ ] Asleep for a night: how much battery does it take?
+- [x] Restart from the power menu: EliOS comes back by itself.
 - [ ] `free -m` on the home screen and with three apps; zram in `/proc/swaps`.
-- [ ] Turn off from the power menu; the iPad starts iOS on its own.
+- [ ] Start iOS from the power menu; then Turn off. With the disk on a computer, `orchard` ends there by itself.
 - [ ] Settings > Date and time: choose the zone; the status bar follows at once.
 - [ ] Clock: an alarm two minutes ahead, screen off, volume low. It lights the screen and is loud enough. Stop, and the old volume is back.
 - [ ] The same with a PIN set, and once with headphones connected: the speakers ring.

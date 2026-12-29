@@ -21,7 +21,7 @@ Column {
         value: Config.screenOffSeconds; onChosen: v => Config.screenOffSeconds = v
     }
     Choice {
-        title: qsTr("Then sleep after"); detail: qsTr("Saves the most power. Not yet tested on this iPad.")
+        title: qsTr("Then sleep after"); detail: qsTr("Saves the most power. Not while something plays or an alarm is set.")
         options: [[30, qsTr("30 s")], [300, qsTr("5 min")], [0, qsTr("Never")]]
         value: Config.sleepSeconds; onChosen: v => Config.sleepSeconds = v
     }

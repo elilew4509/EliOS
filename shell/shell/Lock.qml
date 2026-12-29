@@ -129,7 +129,7 @@ Window {
         spacing: 10
         PushButton { glyph: "power"; color: Theme.background; onClicked: root.powerOpen = !root.powerOpen }
         PushButton { visible: root.powerOpen; text: qsTr("Turn off"); danger: true; onClicked: Device.power("poweroff") }
-        PushButton { visible: root.powerOpen; text: qsTr("Restart"); danger: true; onClicked: Device.power("reboot") }
+        PushButton { visible: root.powerOpen; text: qsTr("Restart"); danger: true; onClicked: Device.power("restart") }
     }
     Rectangle { visible: root.lift > 0 || pad.busy; width: parent.width; height: 2; anchors.bottom: parent.bottom; color: Theme.accent } // its edge
     Loader {

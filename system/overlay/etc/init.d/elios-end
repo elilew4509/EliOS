@@ -1,0 +1,21 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-2.0-or-later
+description="The last step of a shutdown: a fast restart, or letting go of a disk that is a file on the computer"
+depend() { after killprocs mount-ro savecache; }
+start() {
+    local disk end; read -r end 2> /dev/null < /run/elios-end
+    disk=$(pgrep -f '^@.*orchard-disk-usb' | head -n 1)
+    case "$end" in
+    again)
+        einfo "Starting again"
+        # What would go on by itself, or would not be found as at a start.
+        rmmod brcmfmac_wcc 2> /dev/null; rmmod brcmfmac 2> /dev/null
+        [ ! -e /sys/module/apple_a7_wlan/parameters/stop ] || echo 1 > /sys/module/apple_a7_wlan/parameters/stop
+        for module in powervr apple_vxd; do rmmod $module 2> /dev/null; done
+        /usr/libexec/elios/kernel again ;;
+    reboot|poweroff)
+        # Otherwise init does it, but it would need a disk that it has just ended.
+        [ -z "$disk" ] || /usr/libexec/elios/kernel "$end" "$disk" ;;
+    esac
+    return 0
+}

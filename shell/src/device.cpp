@@ -206,8 +206,19 @@ bool Device::endProcess(int pid)
 
 bool Device::power(const QString &what)
 {
-    if (what != "suspend" && what != "reboot" && what != "poweroff")
+    if (what != "suspend" && what != "restart" && what != "reboot" && what != "poweroff")
         return false;
     // The one thing the session may do as root; see system/overlay/etc/doas.d/elios.conf.
-    return QProcess::startDetached("doas", {"-n", "/usr/libexec/elios/power", what});
+    const QStringList command{"-n", "/usr/libexec/elios/power", what};
+    if (what != "restart")
+        return QProcess::startDetached("doas", command);
+    auto *process = new QProcess(this); // it says why, if it can't
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    connect(process, &QProcess::finished, this, [this, process](int code) {
+        if (code)
+            emit noRestart(QString::fromUtf8(process->readAll()).trimmed().section('\n', -1));
+        process->deleteLater();
+    });
+    process->start("doas", command);
+    return process->waitForStarted(1000);
 }

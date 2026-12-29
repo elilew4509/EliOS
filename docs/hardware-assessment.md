@@ -47,8 +47,9 @@ this device. It stays our reference and fallback.
 The A7's boot ROM has a permanent flaw (checkm8). It lets a computer start unsigned software over USB.
 Nothing is changed in the iPad's firmware, which has two consequences:
 
-- **Every start of EliOS needs a computer and a cable.** Switched off or with an empty battery, the
-  iPad starts iOS (or nothing, if iOS was removed) until it is connected again. Sleep is not affected.
+- **Every cold start of EliOS needs a computer and a cable.** Switched off or with an empty battery, the
+  iPad starts iOS (or nothing, if iOS was removed) until it is connected again. Sleep is not affected, and
+  "Restart" goes from Linux to Linux without either (project_log.md, D136).
 - A failed attempt is normally harmless: hold Power and Home for 10 seconds and iOS starts.
 
 Records for this model:

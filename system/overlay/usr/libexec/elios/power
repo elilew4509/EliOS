@@ -1,10 +1,15 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
 # The only thing the session may do as root (/etc/doas.d/elios.conf).
-[ $# = 1 ] || exit 2
-case "$1" in
-    poweroff) exec /sbin/poweroff ;;
-    reboot) exec /sbin/reboot ;;
-    suspend) sync; echo mem > /sys/power/state ;;
-    *) exit 2 ;;
+case "$#$1" in
+1poweroff|1reboot) echo "$1" > /run/elios-end; exec "/sbin/$1" ;;
+1restart) exec /usr/libexec/elios/restart ;; # Linux to Linux
+2restart) [ "$2" = check ] && exec /usr/libexec/elios/restart check; exit 2 ;;
+1suspend) sync; echo mem > /sys/power/state ;;
+2trial) # part of the way to sleep and back after 5 seconds, by the kernel's own means: tools/sleep-test
+    case "$2" in freezer|devices|platform) ;; *) exit 2 ;; esac
+    echo "$2" > /sys/power/pm_test || exit 1
+    trap 'echo none > /sys/power/pm_test' EXIT
+    sync; echo mem > /sys/power/state ;;
+*) exit 2 ;;
 esac

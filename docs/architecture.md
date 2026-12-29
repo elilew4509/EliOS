@@ -26,7 +26,7 @@ and apps on top. Orchard supplies the kernel, firmware, boot chain and installer
 - **A session that cannot start gives way to a console** after five tries, with Orchard's touch keyboard
   and buttons. SSH over USB does not depend on the session.
 - **The session has three privileges**, each a small helper in `/usr/libexec/elios` with fixed arguments: `power`
-  (`poweroff`, `reboot`, `suspend`), `pin` (check, set, clear) and `apps` (install or remove an app from the
+  (`poweroff`, `reboot`, `restart`, `suspend`, and trials of sleep), `pin` (check, set, clear) and `apps` (install or remove an app from the
   catalogue). `doas` is the only setuid program in the image.
 - **The lock is the compositor's.** Locked, it shows and feeds only the lock screen, whatever happens to the shell.
 - Compositor and shell talk over a small text socket: [compositor-protocol.md](compositor-protocol.md).
