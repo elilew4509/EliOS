@@ -1226,3 +1226,21 @@ shrinking iOS, erasing what the user has in it, and its system snapshot. It is n
 - Rehearsal of the installation with the release of 2026-12-29, tested on PC (virtual iPad): everything passed but `rights`. That was the test's fault: it expected "no boot entry" from Restart, and an installed system has one. There the restart
   gets as far as loading the kernel, which the virtual iPad's kernel can't do, says so and the system runs on. Test corrected; it passes on a plain and on an installed disk.
 - With the disk on the PC, `orchard install --disk` has ended by itself once the iPad was back in iOS (tested on iPad).
+
+### D139. The PC's usbmuxd was stuck; it is restarted before the next try to install
+2026-12-29. Two installation runs ended without a change to the iPad. From the logs of Orchard and of the PC's kernel:
+- 10:16: the iPad was in DFU mode while Orchard still downloaded its parts, and left it after a minute, before the exploit began. The parts are in the cache now.
+- 10:21: checkra1n's exploit failed at its first stage (`Failed issuing transaction abort`), the first time in six runs with a busy processor. After that the installer did nothing with the iPad's next DFU mode at 10:25.
+- **Found:** `usbmuxd` on the PC, running since 2026-12-26 12:08, takes no connections (measured: queue 6 of 5, connect gives EAGAIN, 45 min of processor time). Every program that asks it for the iPad gets nothing. This is the likely cause of
+  "iOS can't be reached from the PC (lockdown error -8)" in D124, which was taken for a property of this PC, and of the installer standing still. The resize talks to the iPad through the same service, so it could not have worked either.
+- Next: the user restarts it (`sudo systemctl restart usbmuxd`), then a read-only test whether iOS answers, then the installation. fwupd is masked until the next restart of the PC, since it comes back by itself.
+- **Result, 23:45:** after the restart iOS answers over the cable (three of three, version 12.5.8), and Orchard names the iPad while it runs iOS. D124's "iOS can't be reached from the PC" was the stuck service, no property of this PC. The old service didn't end
+  when asked and was killed by systemd after 90 s.
+
+### D140. EliOS is installed on the iPad's own storage
+2026-12-29, 23:55, tested on iPad: `orchard install ... --split --ramdisk --ssh --busy-cpu --ios 12.5.8`, orchard 0.4.66, release of 2026-12-29 (0.1.0_p202612290851), kernel package 20261230.0306. From iOS, over recovery mode into DFU mode.
+- Apple's restore system started through checkra1n and Pongo from this Linux PC, and the resize worked: for Orchard's records, a J72 and a Linux computer (its own notes name one J71 from a Mac).
+- iOS used 5.4 GB. The system snapshot was removed; before that iOS could have given up 0.3 GB only. Resized in 1:11 min: iOS 8 GB, EliOS 24 GB (root 21.5 GB, 20.5 free). Written in 38.7 s.
+- It runs from `asp0n1p3`; no program on the PC serves it any more. The user's 430 files from the disk-file system are back, except the sign-in key, which the new system has of its own.
+- Orchard refused the sign-in at first: its `known_hosts` still had the key of the disk-file system. That line was removed by hand (copy in `.work/device-day`).
+- Not checked yet: iOS starts, sleep and the fast restart by finger from the own storage, `orchard launch`, Wi-Fi (its password has to be typed again).
